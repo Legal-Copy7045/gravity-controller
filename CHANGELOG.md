@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.6.2] - 2026-11-29
+
+### Changed
+- The controller's firmware is built with ESPHome 2026.11.1 (was 2026.11.0).
+- `actions/download-artifact` 8.0.2: a download whose fingerprint doesn't match now fails the build.
+
+### Fixed
+- A Dependabot update merged on 29 Nov had rebuilt the Python test and build locks the wrong way: it left packages
+  out of the firmware build's lock (the next release build would have failed) and took Pillow in the integration
+  tests back to 12.3.0, which has known vulnerabilities (86 alerts). Every lock is rebuilt with its own uv command,
+  with Pillow 13.0.0.
+
+### Security
+- Dependabot's updates merge themselves only after this repository's own CI has passed on that exact commit (project
+  standard 1.3.0's auto-merge, run after CI); before, an update could merge as soon as it was opened while `ci-result`
+  wasn't yet a required check. The secret scan's image is pinned by digest and its allowlist always comes from `main`.
+- Dependabot no longer updates the Python locks (it can't rebuild them as they're made); the weekly maintenance
+  relocks them, and Dependabot's security alerts still watch them. GitHub Actions updates continue as before.
+
 ## [1.6.1] - 2026-11-28
 
 ### Changed
