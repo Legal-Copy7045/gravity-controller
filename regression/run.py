@@ -7,7 +7,7 @@ Answers the project standard's commands (STANDARD.md section 3.3; regression/pro
     python3 regression/run.py --with-walkthrough  # ... and the walkthrough's crawl, side by side
     python3 regression/run.py --stage page --stage ci
     python3 regression/run.py report [--walkthrough]   # this project's reports (report.py, walkthrough_report.py)
-    python3 regression/run.py brief|log|summary|manual|schema|walkthrough-due ...   # the standard's standard.py
+    python3 regression/run.py brief|log|summary|manual|schema|walkthrough-due|full-check-due ...   # standard.py
 
 Environment (paths to the venvs the suites need; see README.md):
     ESPHOME_PYTHON  python of a venv with esphome, aioesphomeapi and aiohttp (firmware, sim, device stages)
@@ -701,7 +701,7 @@ STAGES = {"ci": stage_ci, "quality": stage_quality, "core": stage_core, "firmwar
           "manual": stage_manual, "walkthrough": stage_walkthrough}
 
 
-TOOLING = {"brief", "log", "summary", "manual", "schema", "walkthrough-due"}
+TOOLING = {"brief", "log", "summary", "manual", "schema", "walkthrough-due", "full-check-due"}
 
 
 def main():

@@ -118,7 +118,7 @@ def test_the_walkthrough_inventory_in_the_standards_shape():
 
 
 def test_the_standard_commands_are_answered():
-    assert {"brief", "log", "summary", "manual", "schema", "walkthrough-due"} <= run.TOOLING
+    assert {"brief", "log", "summary", "manual", "schema", "walkthrough-due", "full-check-due"} <= run.TOOLING
     assert run.result_file("walkthrough") == "walkthrough-checks.json" and run.result_file("ci") == "ci.json"
 
 

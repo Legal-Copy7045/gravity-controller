@@ -12,14 +12,15 @@ names, credentials, his grill photo).
   version, plus a `CHANGELOG.md` entry (`.github/scripts/check_versions.py`). A push to `main` with a new VERSION
   builds, tests and creates release `v<VERSION>` (firmware, integration zip, package zip) and the web installer
   (GitHub Pages).
-- Owner's project standard 1.3.0 (`~/.claude/standards/STANDARD.md`; `.github/standard.yaml` lists what this repo
+- Owner's project standard 1.4.0 (`~/.claude/standards/STANDARD.md`; `.github/standard.yaml` lists what this repo
   keeps beyond it and its exceptions). CI is `.github/workflows/ci.yml`: pull requests (not drafts), a push to `main`
   that releases, weekly (Sun 01:17 UTC) and by hand; nothing on working-branch pushes. Slow groups start only when a
   pull request touches their files (`.github/changes.yaml`). `ci-result` is the one required check; keep job names.
   CodeQL weekly, Dependabot weekly with auto-merge of grouped minor/patch updates. Hand-pinned versions (ESPHome,
   Home Assistant, Python, Playwright) are listed in `.github/upstreams.yaml`: keep it current.
-- Work in a draft pull request; `python3 regression/run.py check` before marking it ready; merge when `ci-result` is
-  green. A merged VERSION bump is the release.
+- Work in a draft pull request; `python3 regression/run.py check` before marking it ready, and a `/full-check` first
+  when `python3 regression/run.py full-check-due` says so; merge when `ci-result` is green. A merged VERSION bump is
+  the release.
 - Brand files: edit `brand/`, then `python3 tools/brand_sync.py` (CI checks it).
 - Before pushing a release, run the quick suites locally (`make -C tests`, the host build compile, pytest
   `tests/integration`, `tests/ha_check.py`, `tests/ha_templates.py`, `tests/render_page.py`, and a scenario group only

@@ -33,6 +33,18 @@ stages:                     # run.py's own stages, in its order; IDs and prefixe
   manual: {prefix: MAN, what: "regression/manual.yaml; results with run.py manual KEY pass|fail"}
   walkthrough: {prefix: WT, what: "regression/walkthrough.py: both dashboards x desktop/phone x Basic/Advanced, plus Setup"}
 
+# Changes that need a full check before their release (project standard 3.7; run.py full-check-due): what keeps
+# code off the board, keys secret and the release signed. Never layout, pages' look, docs or tests.
+material_paths:
+  - '^components/standalone/(pin_auth|standalone|standalone_ai|standalone_update_guard|ai_photo|local_url)\.'
+  - '^components/cook_assistant/links\.h$'
+  - '^firmware/(base|core|gravity980-bridge|home-assistant)\.yaml$'
+  - '^custom_components/smoker/(__init__|journal|sharing|panel|device_pin|package_install|local_only)\.py$'
+  - '^homeassistant/packages/smoker\.yaml$'
+  - '^\.github/workflows/'
+  - '^\.github/scripts/'
+  - '^\.github/requirements/sign\.'
+
 walkthrough:
   ui_paths: ['^firmware/device-ui/', '^custom_components/smoker/frontend/', '^brand/', '^regression/walkthrough']
 

@@ -1,5 +1,9 @@
 # Regression runs
 
+| Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-26 10:00 | `110b112` | 1.4.10 | full (full check) | 772 | 19 | 2 | 11 | QA-001, WT-002, 015, 019, 034, 040, 046, 049, 053, 060, 066, 070 +7 | medium 4, low 7, info 11 | [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) · [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) |
+
 One entry per full run (newest first): version, totals, failing check IDs, finding IDs, report link.
 No real names, hosts or device ids: this file is public.
 
