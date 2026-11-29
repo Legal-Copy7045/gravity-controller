@@ -1,7 +1,10 @@
 # Weekly on Sunday, one grouped PR per ecosystem for minor and patch updates (they merge themselves when ci-result
 # passes: dependabot-automerge.yml); each major update on its own PR for the weekly maintenance session to judge.
-# Security updates arrive as soon as an advisory is published. The pip locks are hash-pinned
-# (.github/requirements/*.in -> *.txt; tests/requirements-integration.txt).
+# Security updates arrive as soon as an advisory is published.
+# No pip version updates: the Python locks (.github/requirements/*.txt) are built with uv for a set Python version,
+# and one with overrides for known vulnerabilities, which Dependabot can't reproduce (its 2026-11-29 update dropped
+# packages from the firmware locks and took Pillow back to a vulnerable 12.3.0). The weekly maintenance relocks them
+# with the command at the top of each .in file (.github/upstreams.yaml). Dependabot's security alerts still cover them.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -10,9 +13,3 @@ updates:
     open-pull-requests-limit: 3
     groups:
       actions: {patterns: ["*"], update-types: [minor, patch]}
-  - package-ecosystem: pip
-    directories: ["/.github/requirements", "/tests"]
-    schedule: {interval: weekly, day: sunday, time: "00:30"}
-    open-pull-requests-limit: 3
-    groups:
-      python: {patterns: ["*"], update-types: [minor, patch]}
