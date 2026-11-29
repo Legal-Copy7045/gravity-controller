@@ -5,7 +5,7 @@
 homeassistant==2026.11.3
 home-assistant-frontend==20261028.8
 colorlog
-hassil==3.12.1
+hassil==3.13.0
 home-assistant-intents==2026.10.27
 playwright==1.65.2
 # (what Home Assistant 2026.11's conversation component asks for: CI installs nothing at run time)
