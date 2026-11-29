@@ -5,3 +5,6 @@
 #     --generate-hashes --python-version 3.14.2 \
 #     --python-platform x86_64-unknown-linux-gnu --no-header -o .github/requirements/integration-tests.txt
 -r ../../tests/requirements-integration.txt
+# Named here too (the lock gets it through integration-overrides.txt), so tools that read this file see the fixed
+# version rather than the one Home Assistant's test framework pins.
+pillow>=13.0.0
