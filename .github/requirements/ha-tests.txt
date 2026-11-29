@@ -1391,9 +1391,9 @@ home-assistant-bluetooth==2.0.0 \
     --hash=sha256:3febd16b194812b156024d9bc8ce8ec7622cdd8d159047cac504cc77ca034ea1 \
     --hash=sha256:8d7c2ac48c303adacad73cb6cdfe7710f2fccd2a367d4c3106acf301b0d22b91
     # via homeassistant
-home-assistant-frontend==20261028.8 \
-    --hash=sha256:6df9f0fd2c39d108ad7ce6cffae42f3ca421a226e3328f3dec1111515f44f06d \
-    --hash=sha256:9a56bb82ea63344519d0d8ab4685b6877410f27c7446618d058ec94d2000ed04
+home-assistant-frontend==20261125.0 \
+    --hash=sha256:12ad62d53d330f339dc0a6414420613740236ecaf6e92ffee5587f499cd5a543 \
+    --hash=sha256:234beed4a18eca3493c3b9ee4bc85ff78ff6050eef107dcfe32dd29290c27772
     # via -r ha-tests.in
 home-assistant-intents==2026.10.27 \
     --hash=sha256:256eb1e4fc6e6f4943d0ba4e089c9639d74d0e9d62ccddeb7148bc168de55e40 \
