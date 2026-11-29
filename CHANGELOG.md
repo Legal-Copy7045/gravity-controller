@@ -13,6 +13,9 @@
   with Pillow 13.0.0.
 
 ### Security
+- Dependabot's updates merge themselves only after this repository's own CI has passed on that exact commit (project
+  standard 1.3.0's auto-merge, run after CI); before, an update could merge as soon as it was opened while `ci-result`
+  wasn't yet a required check. The secret scan's image is pinned by digest and its allowlist always comes from `main`.
 - Dependabot no longer updates the Python locks (it can't rebuild them as they're made); the weekly maintenance
   relocks them, and Dependabot's security alerts still watch them. GitHub Actions updates continue as before.
 
