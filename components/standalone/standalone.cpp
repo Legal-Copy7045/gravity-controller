@@ -1,4 +1,5 @@
 #include "standalone.h"
+#include "telegram_token.h"
 #include "local_url.h"
 #include "ai_photo.h"
 
@@ -52,19 +53,6 @@
 
 namespace esphome {
 namespace standalone {
-
-// A Telegram bot token: digits, ':', then letters, digits, '-' and '_' (as @BotFather gives them).
-static bool telegram_token_ok(const std::string &t) {
-  const size_t colon = t.find(':');
-  if (colon == std::string::npos || colon == 0 || colon + 1 >= t.size()) return false;
-  for (size_t i = 0; i < colon; i++)
-    if (t[i] < '0' || t[i] > '9') return false;
-  for (size_t i = colon + 1; i < t.size(); i++) {
-    const char c = t[i];
-    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return false;
-  }
-  return true;
-}
 
 static const char *const TAG = "standalone";
 static const char *const TOKEN_HEADER = "X-Smoker-Token";
@@ -1322,7 +1310,7 @@ std::string Standalone::api(const std::string &method, const std::string &path, 
           if (c < 0x20 || c > 0x7e) { status = 400; return err_json("Unexpected character"); }
         // The Telegram token goes into the request's address (bot<token>/sendMessage): only its own shape, so an
         // address that can't be read never reaches ESP-IDF's "Error parse url" log line with the token in it.
-        if (name == "telegram_token" && !value.empty() && !telegram_token_ok(value)) {
+        if (name == "telegram_token" && !value.empty() && !tgtoken::telegram_token_ok(value)) {
           status = 400;
           return err_json("That isn't a Telegram bot token (digits, a colon, then letters, digits, - and _)");
         }

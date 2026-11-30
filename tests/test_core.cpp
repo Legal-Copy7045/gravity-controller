@@ -16,6 +16,7 @@
 #include "../components/standalone/local_url.h"
 #include "../components/standalone/ai_photo.h"
 #include "../components/cook_assistant/links.h"
+#include "../components/standalone/telegram_token.h"
 #include "../components/gravity980/protocol.h"
 #include "../components/standalone/pin_auth.h"
 
@@ -1237,9 +1238,18 @@ static void test_links() {
   CHECK(n >= 30);
 }
 
+// A Telegram token is saved only in its own shape (it goes into the request's address).
+static void test_telegram_token() {
+  std::printf("telegram token shape\n");
+  CHECK(tgtoken::telegram_token_ok("123456789:AAH-x_9kQ"));
+  for (const char *t : {"123456: ABCdef", "abc:def", ":abc", "123456:", "123456", "123/456:abc", "12:ab cd", "12:ab%20cd"})
+    CHECK(!tgtoken::telegram_token_ok(t));
+}
+
 int main() {
   test_local_url();
   test_links();
+  test_telegram_token();
   test_ai_photo();
   test_pin_auth();
   test_protocol();

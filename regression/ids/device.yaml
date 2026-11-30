@@ -1,6 +1,6 @@
 # Stable check IDs for the device stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: DEV-201
+# highest issued: DEV-202
 DEV-001: "food 1 has a reading"
 DEV-002: "1440px › hero shows the pit temperature"
 DEV-003: "1440px › grill drawing rendered"
@@ -201,3 +201,4 @@ DEV-198: "PIN › Remove this cook needs a second tap"
 DEV-199: "PIN › before it's set up, the AI section says how"
 DEV-200: "PIN › Setup offers a factory reset, with a warning"
 DEV-201: "PIN › the factory reset is under Safety"
+DEV-202: "PIN › a Telegram token with a space in it is refused"

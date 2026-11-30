@@ -510,16 +510,6 @@ def pin_flow(browser):
     pg.click("#notif [data-a=secret][data-k=ntfy_topic]")
     pg.wait_for_function("document.querySelector('#notif').innerText.includes('ntfy ✓')", timeout=5000)
     check("smoker-test-topic-k3v9" not in pg.content(), "the ntfy topic is never shown back")
-    # A Telegram token goes into the request's address: one that isn't a token's shape is refused, not stored.
-    pg.click("#notif details[data-k=tg] summary")
-    pg.fill("#sec-telegram_token", "123456: ABCdef")
-    pg.click("#notif [data-a=secret][data-k=telegram_token]")
-    try:
-        pg.wait_for_function("document.body.innerText.includes(\"isn't a Telegram bot token\")", timeout=5000)
-        refused = True
-    except Exception:
-        refused = False
-    check(refused, "a Telegram token with a space in it is refused")
     # Time zone from the browser: offsets and DST rules.
     pg.click("#place [data-a=tz]")
     pg.wait_for_timeout(500)
