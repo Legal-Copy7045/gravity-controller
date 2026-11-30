@@ -113,6 +113,7 @@ STATES = dict([
     st("switch.smoker_control_over_bluetooth_experimental", "on", "Smoker Control over Bluetooth (experimental)"),
     st("button.smoker_restart", "unknown", "Smoker Restart"),
     st("switch.smoker_automatic_updates", "off", "Smoker Automatic updates"),
+    st("switch.smoker_resume_after_a_power_cut", "on", "Smoker Resume after a power cut"),
     st("button.smoker_grill_wi_fi_scan", "unknown", "Smoker Grill Wi-Fi: scan"),
     st("button.smoker_grill_wi_fi_join_saved_network", "unknown", "Smoker Grill Wi-Fi: join saved network"),
     st("sensor.smoker_grill_wi_fi_networks", "Grill-Network, Neighbour", "Smoker Grill Wi-Fi networks"),
@@ -519,7 +520,18 @@ def basic_mode(fr):
         fails.append("basic mode: no timer card")
     if fr.evaluate("localStorage.getItem('smoker-mode')") != "basic":
         fails.append("basic mode: choice not remembered")
+    # Basic's Setup: only Connection and Resume after a power cut; the rest appears in Advanced.
+    fr.click('#secbar a[href="#setup"]'); time.sleep(0.3)
+    bs = fr.evaluate("""() => { const v = e => e.offsetParent !== null, st = document.getElementById('setup');
+      return { groups: [...st.querySelectorAll('details.sgrp')].filter(v).map(d => d.dataset.g),
+               basic: v(document.getElementById('setbasic')) ? document.getElementById('setbasic').innerText : '',
+               toggles: [...st.querySelectorAll('button.tg')].filter(v).map(b => b.getAttribute('aria-label')).filter(l => !/Bluetooth|Bridge|Alerts/.test(l)) }; }""")
+    if bs["groups"] != ["conn"] or "Resume after a power cut" not in bs["basic"] or bs["toggles"] != ["Resume after a power cut"]:
+        fails.append(f"basic mode: Setup shows only Connection and power-cut resume: {bs}")
     fr.click('#modesw button[data-mode="advanced"]'); time.sleep(0.3)
+    if fr.evaluate("[...document.querySelectorAll('#setup details.sgrp')].filter(d => d.offsetParent !== null).length") != 3:
+        fails.append("advanced mode: Setup's groups not all shown")
+    fr.click("#setup .sect-back"); time.sleep(0.3)
     if fr.evaluate("document.querySelector('[data-sect=cook]').offsetParent === null"):
         fails.append("advanced mode: Cook still hidden")
     return fails
@@ -997,6 +1009,15 @@ def main():
                         failures.append("setup page: tapping its title folded it away")
                     if fr.evaluate("document.activeElement && document.activeElement.closest('#setup') === null"):
                         failures.append("setup page: focus didn't move to it")
+                    # No section bar on the Setup page, and exactly one Back to the cook, at its top.
+                    sb = fr.evaluate("""() => { const st = document.getElementById('setup'), backs = [...document.querySelectorAll('button')].filter(b => /Back to the cook/.test(b.textContent));
+                        return [getComputedStyle(document.getElementById('secbar')).display, backs.length, backs.filter(b => b.offsetParent !== null).length,
+                          backs.length === 1 && backs[0].compareDocumentPosition(st.querySelector('h2.sec')) === Node.DOCUMENT_POSITION_FOLLOWING]; }""")
+                    if sb != ["none", 1, 1, True]:
+                        failures.append(f"setup page: section bar hidden, one Back to the cook at the top: {sb}")
+                    ot = fr.inner_text("#setup .setup-other") if fr.locator("#setup .setup-other").count() == 1 else ""
+                    if "controller's own page" not in ot or "PIN" not in ot:
+                        failures.append(f"setup page: the line about the controller's own page: {ot!r}")
                     # Grill Wi-Fi setup (Setup → Connection): join saved network / scan press the controller's buttons.
                     fr.evaluate("document.querySelector('#controlcard details[data-k=wifi]').open = true")
                     if "Grill-Network" not in fr.inner_text("#controlcard"):
@@ -1018,6 +1039,10 @@ def main():
                     grp = fr.evaluate("[...document.querySelectorAll('#setup details.sgrp')].map(d => [d.querySelector('summary').textContent.trim(), d.open])")
                     if grp != [["Connection", True], ["Cook data", False], ["Maintenance", False]]:
                         failures.append(f"setup groups: {grp}")
+                    if fr.evaluate("document.getElementById('setbasic').offsetParent !== null"):
+                        failures.append("setup page: Basic's power-cut card shown in Advanced")
+                    if "Resume after a power cut" not in fr.evaluate("document.getElementById('diag').textContent"):
+                        failures.append("setup page: Resume after a power cut not in Maintenance")
                     fr.click("#setup details.sgrp[data-g=maint] summary"); time.sleep(0.2)
                     # Restart needs a second tap.
                     btn = "#diag button"
@@ -1031,6 +1056,8 @@ def main():
                                for c in pg.evaluate("window.calls")):
                         failures.append(f"restart not pressed after the second tap: {pg.evaluate('window.calls')[-2:]}")
                     fr.click("#setup .sect-back"); time.sleep(0.3)
+                    if fr.evaluate("getComputedStyle(document.getElementById('secbar')).display") == "none":
+                        failures.append("setup page: the section bar didn't come back after Back to the cook")
                     failures += [f"{scheme}/{name}: {f}" for f in section_chips(fr)]
                     failures += [f"{scheme}/{name}: {f}" for f in basic_mode(fr)]
                     # The timer: minutes and Start set the controller's Timer.
@@ -1120,9 +1147,22 @@ def main():
                           !!document.querySelector('#charcoal #supplycard'), !!document.querySelector('#setup #supplycard, #setup [data-k=bags]')]; }""")
                     if bags != [True, ["Bag size", "Bag price", "In stock"], True, False]:
                         failures.append(f"charcoal bags / upkeep: {bags}")
-                    fl = fr.evaluate("[...document.querySelectorAll('#probes .probe button.btn')].map(b => b.textContent).filter(t => /probe|food|Change/.test(t))")
-                    if "Change probe" not in fl or "Edit food" not in fl or "Change" in fl:
-                        failures.append(f"food card buttons: {fl}")
+                    # One Edit per food card, on one row with the food's cut, weight and probe; it opens the food in
+                    # Cook > Foods with its editor open (the probe is changed there).
+                    fc = fr.evaluate("""() => [...document.querySelectorAll('#probes .probe')].map(c => {
+                        const bs = [...c.querySelectorAll('button.btn')].filter(b => /probe|food|Change|Edit/.test(b.textContent));
+                        return { n: c.querySelector('h3').textContent.trim(), btns: bs.map(b => [b.textContent, b.getAttribute('aria-label')]),
+                                 row: bs.length ? bs[0].closest('.row').textContent.replace(/\\s+/g, ' ').trim() : '' }; })""")
+                    if (not fc or any(len(c["btns"]) != 1 or c["btns"][0][0] != "Edit" or not (c["btns"][0][1] or "").startswith("Edit ") for c in fc)
+                            or "Pork shoulder" not in fc[0]["row"] or "lb" not in fc[0]["row"] or "Grill probe 1" not in fc[0]["row"]):
+                        failures.append(f"food cards: one Edit with the food, weight and probe on its row: {fc}")
+                    fr.evaluate("document.querySelector('#probes .probe button[aria-label^=\"Edit \"]').click()"); time.sleep(0.4)
+                    ed = fr.evaluate("""() => [!!document.querySelector('#scancard .fd.open select[data-ff=src][data-n="1"]'),
+                        document.querySelector('#scancard h3').textContent.trim()]""")
+                    if not ed[0] or not ed[1].endswith("Foods"):
+                        failures.append(f"food card Edit: Cook > Foods with the food's editor (its probe menu) open: {ed}")
+                    if fr.locator("#scancard [data-fa=done]").count():
+                        fr.click("#scancard [data-fa=done]"); time.sleep(0.2)
                     # Fuel: 'Topped up to' then '1/2' calls the refill action with 50 %.
                     fr.click("#fuelcard .seg button:nth-child(3)")
                     time.sleep(0.3)

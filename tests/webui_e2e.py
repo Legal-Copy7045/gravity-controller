@@ -165,7 +165,18 @@ def basic_mode(fr):
         fails.append("basic mode: no timer card")
     if fr.evaluate("localStorage.getItem('smoker-mode')") != "basic":
         fails.append("basic mode: choice not remembered")
+    # Basic's Setup: only Connection and Resume after a power cut; the rest appears in Advanced.
+    fr.click('#secbar a[href="#s-setup"]'); time.sleep(0.4)
+    bs = fr.evaluate("""() => { const v = e => e.offsetParent !== null, st = document.getElementById('s-setup');
+      return { groups: [...st.querySelectorAll('details.sgrp')].filter(v).map(d => d.dataset.g),
+               basic: v(document.getElementById('setbasic')) ? document.getElementById('setbasic').innerText : '',
+               toggles: [...st.querySelectorAll('button.tg')].filter(v).map(b => b.getAttribute('aria-label')).filter(l => !/Bluetooth|Bridge|Alerts/.test(l)) }; }""")
+    if bs["groups"] != ["conn"] or "Resume after a power cut" not in bs["basic"] or bs["toggles"] != ["Resume after a power cut"]:
+        fails.append(f"basic mode: Setup shows only Connection and power-cut resume: {bs}")
     fr.click('#modesw button[data-mode="advanced"]'); time.sleep(0.3)
+    if fr.evaluate("[...document.querySelectorAll('#s-setup details.sgrp')].filter(d => d.offsetParent !== null).length") != 6:
+        fails.append("advanced mode: Setup's groups not all shown")
+    fr.click("[data-sect=setup] .sect-back"); time.sleep(0.4)
     if fr.evaluate("document.querySelector('[data-sect=cook]').offsetParent === null"):
         fails.append("advanced mode: Cook still hidden")
     return fails
@@ -243,13 +254,20 @@ def run_page(browser, width, height, shots):
     first = pg.evaluate("document.querySelector('#secbar a[aria-current=true]').getAttribute('href')")
     check(first == pg.evaluate("document.querySelector('#secbar a').getAttribute('href')"), f"scrolling back to the top marks the first section ({first})")
     # a select through REST: Food 1 reads the spare probe (135.5 °F), then back. Which probe a food reads is set from
-    # its Food card ("Change probe" opens it in Cook > What's cooking); Setup has no per-food probe menus.
+    # its Food card ("Edit" opens it in Cook > Foods with its editor open); Setup has no per-food probe menus.
     check(pg.locator("#sources select[data-n='Food 1 probe']").count() == 0, "no per-food probe menus in Setup")
-    pg.click("#food .food[data-slot='1'] [data-a=openfood][data-f=src]")
+    fc = pg.evaluate("""() => [...document.querySelectorAll('#food .food[data-slot]')].map(c => {
+        const bs = [...c.querySelectorAll('button.btn')].filter(b => /probe|food|Change|Edit/.test(b.textContent));
+        return [bs.map(b => b.textContent + '|' + b.getAttribute('aria-label')), bs.length ? bs[0].closest('.row').textContent : '']; })""")
+    check(fc and all(len(b) == 1 and b[0].startswith("Edit|Edit ") for b, _ in fc), f"one Edit button on each food card ({fc})")
+    check(bool(fc) and ("probe" in fc[0][1].lower() or "Spare" in fc[0][1] or "Grill" in fc[0][1]),
+          f"the Edit row shows the food's probe ({fc})")
+    pg.click("#food .food[data-slot='1'] [data-a=openfood]")
     src = pg.locator("#ckfoods select[data-ff=src][data-n='1']")
     src.wait_for(timeout=5000)
     pg.wait_for_timeout(700)
-    check(pg.evaluate("document.activeElement && document.activeElement.matches('#ckfoods select[data-ff=src]')"), "Change probe puts the focus on the food's probe menu")
+    check(pg.locator("#ckfoods .fd.open").count() == 1 and "Foods" in pg.inner_text("#cookfood h3"),
+          "Edit opens the food in Cook > Foods with its editor (and probe menu) open")
     first = src.input_value()
     src.select_option("Spare")
     check(wait(lambda: get("/select/Food 1 probe")["value"] == "Spare", 10, "the select"), "probe source select reached the device")
@@ -464,12 +482,19 @@ def pin_flow(browser):
     setup()
     check(pg.locator("#s-setup").is_visible() and pg.locator("#s-food").is_hidden() and pg.locator(".sect-back").is_visible(),
           "Setup opens as a page of its own, with Back to the cook")
+    sb = pg.evaluate("""() => { const st = document.getElementById('s-setup'), backs = [...document.querySelectorAll('button')].filter(b => /Back to the cook/.test(b.textContent));
+        return [getComputedStyle(document.getElementById('secbar')).display, backs.length,
+          backs.length === 1 && backs[0].compareDocumentPosition(st.querySelector('h2.sec')) === Node.DOCUMENT_POSITION_FOLLOWING]; }""")
+    check(sb == ["none", 1, True], f"Setup hides the section bar and has one Back to the cook, at its top ({sb})")
+    ot = pg.inner_text("#s-setup .setup-other") if pg.locator("#s-setup .setup-other").count() == 1 else ""
+    check("Home Assistant" in ot and "charcoal" in ot, f"Setup says what is set in Home Assistant instead ({ot!r})")
     grp = pg.evaluate("[...document.querySelectorAll('#s-setup details.sgrp')].map(d => d.querySelector('summary').textContent.trim())")
     check(grp == ["Connection", "Notifications and weather", "Cook data", "AI", "Safety", "Maintenance"], f"Setup's groups, in order ({grp})")
     check("not set" in pg.inner_text("#lock"), "a new controller asks for a PIN")
     pg.go_back()
     pg.wait_for_timeout(300)
     check(pg.locator("#s-setup").is_hidden() and pg.locator("#s-food").is_visible(), "the browser's back returns to the cook")
+    check(pg.locator("#secbar").is_visible(), "the section bar is back after leaving Setup")
     # First run without Home Assistant: the Get started checklist (the stand-in reports Home Assistant connected).
     pg.goto(BASE + "/?start")
     pg.wait_for_selector("#lock h3", state="attached", timeout=15000)
@@ -518,6 +543,17 @@ def pin_flow(browser):
     # Lock: a change is refused (401) and the grill target doesn't move; anyone without the PIN is refused too.
     pg.click("#lock [data-a=logout]")
     pg.wait_for_function("document.querySelector('#lock').innerText.includes('locked')", timeout=5000)
+    # Basic's Setup hides the PIN card, but a locked page can still be unlocked there.
+    pg.click('#modesw button[data-mode="basic"]')
+    pg.wait_for_timeout(300)
+    check(pg.locator("#lock").is_hidden() and pg.locator("#setbasic [data-a=unlock]").is_visible(),
+          "Basic's Setup: a locked page offers Unlock")
+    pg.click("#setbasic [data-a=unlock]")
+    pg.wait_for_timeout(300)
+    check(pg.locator("#pinsheet").is_visible(), "Basic's Setup: Unlock asks for the PIN")
+    pg.click("#pinsheet [data-a=pinsheetclose]")
+    pg.click('#modesw button[data-mode="advanced"]')
+    pg.wait_for_timeout(300)
     setup(False)
     before = value("number", "Pit target")
     pg.locator("#hero [data-a=pit][data-d='1']").click()
@@ -575,7 +611,8 @@ def pin_flow(browser):
     setup()  # (sharing is set up in Setup since 1.5.0, as on Home Assistant; the per-cook prompt stays in the journal)
     pg.click("#share [data-a=sharecfg][data-k=enabled]")
     setup(False)
-    check(pg.locator("[data-sect=setup] .setup-back button").count() == 1, "Setup has Back to the cook at its foot too")
+    check(pg.locator("[data-sect=setup] .setup-back").count() == 0 and pg.locator("[data-sect=setup] .sect-back").count() == 1,
+          "Setup has one Back to the cook (at its top, none at its foot)")
     pg.click('#secbar a[href="#s-journal"]')
     pg.wait_for_function("document.querySelector('#journal').innerText.includes('Share this cook')", timeout=5000)
     check("juicy" in pg.inner_text("#journal .sharebox"), "the share prompt shows the record in words")

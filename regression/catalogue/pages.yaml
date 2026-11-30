@@ -15,7 +15,7 @@
 - feature: "Food cards, probe sources, pull-at and recommendations"
   since: 0.2.0
   docs: docs/features-0.2.md
-  match: ["^device:.*(probe source|food 1 now reads)", "^page:HA dashboard: food cards"]
+  match: ["^device:.*(probe source|food 1 now reads|Edit button on each food card|the Edit row|Edit opens the food)", "^page:HA dashboard: food cards"]
 - feature: "One Cook section: what's cooking, when, build the cook"
   since: 1.4.0
   docs: docs/features.md
