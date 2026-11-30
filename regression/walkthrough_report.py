@@ -43,7 +43,7 @@ def from_standard(f, width):
     return {"id": f.get("id", ""), "group": STD_GROUP.get(f.get("group"), f.get("group", "flow")), "title": f.get("title", ""),
             "now": f.get("detail", ""), "proposal": f.get("proposal", ""), "affects": ", ".join(f.get("roles", [])),
             "effort": f.get("effort", "?"), "risk": f.get("value", "?") and f"value {f.get('value')}",
-            "evidence": [x.removeprefix("walkthrough/") for x in f.get("screenshots", [])],
+            "evidence": [x.removeprefix("regression/out/").removeprefix("walkthrough/") for x in f.get("screenshots", [])],
             "page": ", ".join(f.get("pages", [])) or "both", "width": width}
 
 

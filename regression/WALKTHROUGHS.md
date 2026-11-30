@@ -1,5 +1,9 @@
 # Walkthroughs
 
+| Date (UTC) | Commit | Version | Roles | Pages | UX checks failing | Findings | Report |
+|---|---|---|---|---|---|---|---|
+| 2026-11-30 12:16 | `d7a0b49` | 1.6.3 | 1 | 38 | 0 | 23 | [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) · [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) |
+
 One entry per `/walkthrough` (or `/full-check`) run, newest first: date, version, commit, views crawled, failing UX
 checks, findings by group, the report link. Public: no names, hosts or device ids.
 

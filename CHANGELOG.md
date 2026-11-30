@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.6.3] - 2026-11-30
+
+### Security
+- The integration tests' Python environment names Pillow 13.0.0 in its requirements too, so GitHub's dependency
+  graph stops reporting the vulnerable 12.3.0 that Home Assistant's test framework pins (43 alerts). Only CI uses it.
+
+### Changed
+- Project standard 1.4.0: `python3 regression/run.py full-check-due` says when a release needs a full check first
+  (the security-sensitive files are listed in `regression/profile.yaml`); the shared workflows are pinned at v1.4.0.
+
 ## [1.6.2] - 2026-11-29
 
 ### Changed
