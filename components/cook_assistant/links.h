@@ -1,45 +1,73 @@
 #pragma once
 // "Does this text hold a link?" for an AI's cook program, whose step notifications go straight to the owner's phone
-// (phones turn web addresses into tappable links). A link is http:/https:, anything with ://, www., or a bare domain
-// such as example.co/x: labels joined by dots ending in a common top-level domain, or in any 2+ letters with a path
-// after it (that's how phones decide what to make tappable). "2.5h", "225.0", "e.g." or "165F.Then" aren't.
+// (phones turn web addresses into tappable links). A link is http:/https:, anything with ://, www., or a bare domain:
+// labels joined by dots where a label with a letter in it is followed by a top-level domain of 2+ letters, written all
+// lower or all upper case (example.co, t.co/x, m.evil.com, brisket-tips.live, SMOKE.SHOP). Phones link any real
+// top-level domain, so there is no list of them. Not links: "2.5h", "225.0", "e.g.", and a sentence joined to the next
+// without a space ("foil.Be ready", "165F.Then"), because the word after the dot is capitalised. A lower-case run-on
+// ("rest.then slice") does count: the plan is refused, which is the safe side.
+// Fullwidth and ideographic dots (。．｡) count as dots. The Home Assistant package uses the same rule as a regular
+// expression (homeassistant/packages/smoker.yaml); tests/link_cases.txt holds the cases both must agree on.
 #include <cctype>
 #include <string>
+#include <vector>
 
 namespace links {
 
-inline bool has_link(const std::string &text) {
+inline std::string normalise_dots_(const std::string &text) {
   std::string t;
   t.reserve(text.size());
-  for (char c : text) t += char(std::tolower(static_cast<unsigned char>(c)));
-  if (t.find("http:") != std::string::npos || t.find("https:") != std::string::npos ||
-      t.find("://") != std::string::npos || t.find("www.") != std::string::npos)
+  for (size_t i = 0; i < text.size(); i++) {
+    const unsigned char c = text[i];
+    if (c == 0xE3 && i + 2 < text.size() && (unsigned char) text[i + 1] == 0x80 && (unsigned char) text[i + 2] == 0x82) {
+      t += '.';  // U+3002 ideographic full stop
+      i += 2;
+    } else if (c == 0xEF && i + 2 < text.size() &&
+               (((unsigned char) text[i + 1] == 0xBC && (unsigned char) text[i + 2] == 0x8E) ||    // U+FF0E fullwidth
+                ((unsigned char) text[i + 1] == 0xBD && (unsigned char) text[i + 2] == 0xA1))) {  // U+FF61 halfwidth
+      t += '.';
+      i += 2;
+    } else {
+      t += char(c);
+    }
+  }
+  return t;
+}
+
+inline bool has_link(const std::string &text) {
+  const std::string t = normalise_dots_(text);
+  std::string low = t;
+  for (char &c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+  if (low.find("http:") != std::string::npos || low.find("https:") != std::string::npos ||
+      low.find("://") != std::string::npos || low.find("www.") != std::string::npos)
     return true;
-  auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-'; };
-  // Each run of word characters and dots (a domain stops at '/', a space or other punctuation).
+  auto alpha = [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; };
+  auto label_char = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-'; };
+  auto tok_char = [&](char c) { return label_char(c) || c == '_' || c == '.'; };
   for (size_t i = 0; i < t.size();) {
-    if (!word(t[i])) { i++; continue; }
+    if (!tok_char(t[i])) { i++; continue; }
     size_t j = i;
-    while (j < t.size() && (word(t[j]) || t[j] == '.')) j++;
-    std::string tok = t.substr(i, j - i);
-    while (!tok.empty() && tok.back() == '.') tok.pop_back();  // a full stop isn't part of it
-    const size_t dot = tok.rfind('.');
-    if (dot != std::string::npos && dot > 0 && tok[dot - 1] != '.') {
-      const std::string tld = tok.substr(dot + 1), before = tok.substr(0, dot);
-      bool letters = tld.size() >= 2;
-      for (char c : tld) letters = letters && std::isalpha(static_cast<unsigned char>(c));
-      // the label before the last dot: 2+ characters with a letter in it ("e.g", "u.s" and "1.5" aren't domains)
-      const size_t lp = before.rfind('.');
-      const std::string label = lp == std::string::npos ? before : before.substr(lp + 1);
-      bool has_alpha = false;
-      for (char c : label) has_alpha = has_alpha || std::isalpha(static_cast<unsigned char>(c));
-      static const char *const TLDS[] = {"com", "net", "org", "io", "co", "uk", "us", "ca", "au", "de", "fr", "nl", "eu",
-                                         "info", "biz", "app", "dev", "shop", "store", "site", "online", "xyz", "me", "tv",
-                                         "ly", "gl", "ai", "link", "click", "top", "gg", "to", "be", "tk", "ru", "cn", "in"};
-      bool known = false;
-      for (const char *k : TLDS) known = known || tld == k;
-      const bool path = j < t.size() && t[j] == '/';
-      if (letters && label.size() >= 2 && has_alpha && (known || path)) return true;
+    while (j < t.size() && tok_char(t[j])) j++;
+    // The run's labels, split at the dots.
+    std::vector<std::string> seg(1);
+    for (size_t k = i; k < j; k++) {
+      if (t[k] == '.') seg.emplace_back();
+      else seg.back() += t[k];
+    }
+    bool prefix_ok = true;  // every label so far is non-empty and made of letters, digits and '-'
+    for (size_t k = 0; k + 1 < seg.size() && prefix_ok; k++) {
+      for (char c : seg[k]) prefix_ok = prefix_ok && label_char(c);
+      prefix_ok = prefix_ok && !seg[k].empty();
+      if (!prefix_ok) break;
+      bool letter = false;
+      for (char c : seg[k]) letter = letter || alpha(c);
+      const std::string &tld = seg[k + 1];
+      bool lower = tld.size() >= 2, upper = tld.size() >= 2;
+      for (char c : tld) {
+        lower = lower && std::islower(static_cast<unsigned char>(c));
+        upper = upper && std::isupper(static_cast<unsigned char>(c));
+      }
+      if (letter && (lower || upper)) return true;
     }
     i = j;
   }

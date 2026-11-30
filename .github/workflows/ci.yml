@@ -35,8 +35,6 @@ concurrency:
 
 env:
   ESPHOME_VERSION: "2026.11.1"
-  # A release run on the default branch (push, or workflow_dispatch with release: true): real key, no build cache.
-  IS_DEFAULT: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release)) }}
 
 jobs:
   # What this run has to test. Never for a draft pull request (every job needs this one, so a draft runs nothing).
@@ -128,6 +126,10 @@ jobs:
     if: needs.changes.outputs.firmware == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # A run that will really release (changes.release: a push or a release dispatch on main whose VERSION has no
+      # tag yet): no build cache here, the real key in the signing job. Never for a re-run of an existing release.
+      IS_DEFAULT: ${{ needs.changes.outputs.release == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     # The sha256 of every file it hands to the signing job, as a job output (another job can't rewrite this job's
     # outputs, but it could replace an artifact): `firmware` checks them before it signs anything.
     outputs:
@@ -197,16 +199,18 @@ jobs:
   # Signs the app and assembles the update image, the installer's factory image and the site. Only espsecure and
   # esptool run here (hash-pinned), with the key on disk for the signing step alone.
   firmware:
-    needs: firmware-build
+    needs: [changes, firmware-build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      IS_DEFAULT: ${{ needs.changes.outputs.release == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     # Fingerprints of what it publishes (the signed images, and the Pages bundle), checked by release and deploy.
     outputs:
       bins: ${{ steps.pubsums.outputs.bins }}
       site: ${{ steps.pubsums.outputs.site }}
     # The firmware signing key (OTA_SIGNING_KEY) is in the release-signing environment, which only the default branch
     # can use. Every other build is signed with a throwaway key made for that run (never published).
-    environment: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release)) && 'release-signing' || 'unsigned-build' }}
+    environment: ${{ needs.changes.outputs.release == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'release-signing' || 'unsigned-build' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -294,27 +298,6 @@ jobs:
           if [ -f "$RUNNER_TEMP/artifact.tar" ]; then
             echo "site=$(sha256sum "$RUNNER_TEMP/artifact.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           fi
-
-  # Provenance for the published firmware, on the default branch only (the only job besides release that can mint
-  # an OIDC token for attestations).
-  attest:
-    if: needs.changes.outputs.release == 'true'
-    needs: [changes, firmware]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: firmware
-          path: firmware-bin
-      - name: Attest the published firmware
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: firmware-bin/*.bin
 
   # Two side by side (each repeats the compile): the end-to-end test, the device page and scenario group A; then
   # scenario groups B and C (tests/e2e_scenarios.py, SCENARIO_GROUP).
@@ -433,7 +416,7 @@ jobs:
   # never names a tag that doesn't exist and a push that doesn't release changes nothing devices see.
   deploy:
     if: needs.release.outputs.publish == 'true'
-    needs: [privacy, privacy-denylist, firmware, attest, firmware-tests, unit-tests, home-assistant, integration, release]
+    needs: [privacy, privacy-denylist, firmware, firmware-tests, unit-tests, home-assistant, integration, release]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -540,7 +523,7 @@ jobs:
   # skipped (so jobs can be reshaped without touching branch protection).
   ci-result:
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    needs: [changes, versions, privacy, privacy-denylist, secrets, unit-tests, firmware-build, firmware, attest,
+    needs: [changes, versions, privacy, privacy-denylist, secrets, unit-tests, firmware-build, firmware,
             firmware-tests, home-assistant, integration, release, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 2

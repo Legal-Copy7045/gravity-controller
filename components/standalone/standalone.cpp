@@ -1015,7 +1015,7 @@ void Standalone::queue_(Job j) {
     xSemaphoreGive(static_cast<SemaphoreHandle_t>(this->jobs_sem_[lane]));
   }
 #else
-  ESP_LOGD(TAG, "(host build) would send %s to %s", j.what.c_str(), j.url.c_str());
+  ESP_LOGD(TAG, "(host build) would send %s", j.what.c_str());  // (never the URL: a Telegram one holds the key)
 #endif
 }
 

@@ -562,7 +562,11 @@ async def async_setup_sharing(hass: HomeAssistant, journal, version: str) -> Non
         return
     s = Sharing(hass, journal, version)
     # Its timers end with Home Assistant (a stop without an unload would otherwise leave them pending).
-    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, lambda _e: s.unload())
+    @callback
+    def _stop(_event) -> None:  # (a @callback runs on the event loop; a plain lambda would run in a worker thread)
+        s.unload()
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _stop)
     await s.async_load()
     hass.data[DATA] = s
     # Always there, even with sharing off (0 cooks, nothing similar): the package's AI prompts read it, and an entity

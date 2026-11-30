@@ -195,6 +195,7 @@ std::string Guard::replace_pin(const std::string &pin) {
   this->clients_.clear();
   this->global_on_ = false;
   this->overflow_ = false;
+  this->trusted_ip_.clear();  // a new PIN: no address is trusted until it unlocks with it
   return "";
 }
 
@@ -205,6 +206,7 @@ void Guard::clear() {
   this->clients_.clear();
   this->global_on_ = false;
   this->overflow_ = false;
+  this->trusted_ip_.clear();
   this->open_first_pin_();
 }
 
