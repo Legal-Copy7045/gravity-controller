@@ -1,16 +1,16 @@
 #pragma once
 // "Does this text hold a link?" for an AI's cook program, whose step notifications go straight to the owner's phone
-// (phones turn web addresses into tappable links). A link is http:/https:, anything with ://, www., or a bare domain:
-// labels joined by dots where a label with a letter in it is followed by a top-level domain of 2+ letters, written all
-// lower or all upper case (example.co, t.co/x, m.evil.com, brisket-tips.live, SMOKE.SHOP). Phones link any real
-// top-level domain, so there is no list of them. Not links: "2.5h", "225.0", "e.g.", and a sentence joined to the next
-// without a space ("foil.Be ready", "165F.Then"), because the word after the dot is capitalised. A lower-case run-on
-// ("rest.then slice") does count: the plan is refused, which is the safe side.
-// Fullwidth and ideographic dots (。．｡) count as dots. The Home Assistant package uses the same rule as a regular
-// expression (homeassistant/packages/smoker.yaml); tests/link_cases.txt holds the cases both must agree on.
+// (phones turn web addresses into tappable links, whatever their case). A link is http:/https:, anything with ://,
+// www., a dotted IP address followed by '/' or ':', or a bare domain: a label with a letter in it, a dot, and a
+// top-level domain of 2+ letters (example.co, t.co/x, m.evil.com, a_b.evil.com, brisket-tips.live, Evil.Com/x).
+// Phones link any real top-level domain, so there is no list to get past. The one exception is a sentence run on
+// without a space whose next word is capitalised and has nothing after it ("foil.Be ready", "165F.Then"): that word
+// isn't taken for a top-level domain unless it is a common one (Com, Net, Org, Shop...). A lower-case run-on ("rest.then
+// slice") does count: the plan is refused, which is the safe side. Fullwidth and ideographic dots (。．｡) count as dots.
+// The Home Assistant package uses the same rule as a regular expression (homeassistant/packages/smoker.yaml);
+// tests/link_cases.txt holds the cases both must agree on.
 #include <cctype>
 #include <string>
-#include <vector>
 
 namespace links {
 
@@ -34,6 +34,16 @@ inline std::string normalise_dots_(const std::string &text) {
   return t;
 }
 
+// Common top-level domains: a capitalised one after a run-on full stop still counts ("Smoke.Shop").
+inline bool common_tld_(const std::string &lower) {
+  static const char *const K[] = {"com", "net", "org", "io", "co", "uk", "us", "ca", "au", "de", "fr", "nl", "eu",
+                                  "info", "biz", "app", "dev", "shop", "store", "site", "online", "xyz", "tv", "ly",
+                                  "gl", "ai", "gg", "tk", "ru", "cn", "mx", "link", "click", "top", "club", "page", "live"};
+  for (const char *k : K)
+    if (lower == k) return true;
+  return false;
+}
+
 inline bool has_link(const std::string &text) {
   const std::string t = normalise_dots_(text);
   std::string low = t;
@@ -41,35 +51,49 @@ inline bool has_link(const std::string &text) {
   if (low.find("http:") != std::string::npos || low.find("https:") != std::string::npos ||
       low.find("://") != std::string::npos || low.find("www.") != std::string::npos)
     return true;
-  auto alpha = [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; };
-  auto label_char = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-'; };
-  auto tok_char = [&](char c) { return label_char(c) || c == '_' || c == '.'; };
-  for (size_t i = 0; i < t.size();) {
-    if (!tok_char(t[i])) { i++; continue; }
+  auto alnum = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; };
+  auto label_char = [&](char c) { return alnum(c) || c == '-'; };
+  auto digit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; };
+  const size_t n = t.size();
+  // A dotted IP address with a path or a port after it (1.2.3.4/x, 192.168.1.5:8080).
+  for (size_t i = 0; i < n; i++) {
+    if (!digit(t[i]) || (i > 0 && (label_char(t[i - 1]) || t[i - 1] == '.'))) continue;
     size_t j = i;
-    while (j < t.size() && tok_char(t[j])) j++;
-    // The run's labels, split at the dots.
-    std::vector<std::string> seg(1);
-    for (size_t k = i; k < j; k++) {
-      if (t[k] == '.') seg.emplace_back();
-      else seg.back() += t[k];
-    }
-    bool prefix_ok = true;  // every label so far is non-empty and made of letters, digits and '-'
-    for (size_t k = 0; k + 1 < seg.size() && prefix_ok; k++) {
-      for (char c : seg[k]) prefix_ok = prefix_ok && label_char(c);
-      prefix_ok = prefix_ok && !seg[k].empty();
-      if (!prefix_ok) break;
-      bool letter = false;
-      for (char c : seg[k]) letter = letter || alpha(c);
-      const std::string &tld = seg[k + 1];
-      bool lower = tld.size() >= 2, upper = tld.size() >= 2;
-      for (char c : tld) {
-        lower = lower && std::islower(static_cast<unsigned char>(c));
-        upper = upper && std::isupper(static_cast<unsigned char>(c));
+    int parts = 0;
+    while (parts < 4) {
+      size_t d = 0;
+      while (j < n && digit(t[j]) && d < 4) { j++; d++; }
+      if (d == 0 || d > 3) break;
+      parts++;
+      if (parts < 4) {
+        if (j < n && t[j] == '.') j++;
+        else break;
       }
-      if (letter && (lower || upper)) return true;
     }
-    i = j;
+    if (parts == 4 && j < n && (t[j] == '/' || t[j] == ':')) return true;
+  }
+  // A bare domain: at every dot, the label just before it and the top-level domain just after it.
+  for (size_t d = 1; d + 1 < n; d++) {
+    if (t[d] != '.') continue;
+    size_t s = d;
+    while (s > 0 && label_char(t[s - 1])) s--;
+    bool letter = false;
+    for (size_t k = s; k < d; k++) letter = letter || std::isalpha(static_cast<unsigned char>(t[k]));
+    if (!letter) continue;
+    size_t e = d + 1;
+    while (e < n && std::isalpha(static_cast<unsigned char>(t[e]))) e++;
+    const size_t len = e - d - 1;
+    if (len < 2) continue;
+    if (e < n && (alnum(t[e]) || t[e] == '-' || t[e] == '_')) continue;  // "5h", "com_x": not a top-level domain
+    bool lower = true, upper = true;
+    for (size_t k = d + 1; k < e; k++) {
+      lower = lower && std::islower(static_cast<unsigned char>(t[k]));
+      upper = upper && std::isupper(static_cast<unsigned char>(t[k]));
+    }
+    bool capitalised = std::isupper(static_cast<unsigned char>(t[d + 1])) != 0;
+    for (size_t k = d + 2; k < e; k++) capitalised = capitalised && std::islower(static_cast<unsigned char>(t[k]));
+    const bool path = e < n && (t[e] == '/' || t[e] == ':' || t[e] == '?');
+    if (lower || upper || path || !capitalised || common_tld_(low.substr(d + 1, len))) return true;
   }
   return false;
 }

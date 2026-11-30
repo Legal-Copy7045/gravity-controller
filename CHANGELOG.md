@@ -18,7 +18,8 @@ walkthrough.
 - Clearer buttons: "Edit food", "Change probe", "Edit <food>"; "Remove this cook" sits at the end of an entry and
   needs a second tap (now on the Home Assistant journal too, admins only).
 - The section bar no longer covers a section's heading; the star rating stays on one line on a phone; number fields
-  bring up the number keyboard; Basic mode says what's under Advanced.
+  bring up the number keyboard; Basic mode says what's under Advanced; the star buttons read "1 star"; the controller's
+  Thermometers card has a button to the Food section.
 
 ### Fixed
 - An AI plan whose pit was brought down to the AI max pit could wait forever for a pit it couldn't reach (`pit 600
@@ -27,7 +28,11 @@ walkthrough.
 
 ### Security
 - "No links" in AI programs: the controller and Home Assistant use one rule for bare domains, with any top-level
-  domain (smoke.page, tips.live, t.co/x, m.example.com) and fullwidth dots, checked against one shared test table.
+  domain in any case (smoke.page, tips.live, t.co/x, m.example.com, Smoke.Shop, evil.Com/x), hosts joined with an
+  underscore, IP addresses with a path or port, and fullwidth dots, checked against one shared test table. Only a
+  capitalised everyday word after a run-on full stop ("foil.Be ready") isn't taken for a link.
+- The controller refuses a Telegram bot token that isn't a token's shape (it goes into the request's address, and an
+  address ESP-IDF can't read was written to its log with the token in it).
 - A cleared or replaced device-page PIN no longer leaves the last unlocked address trusted.
 - Release builds: the real signing key is used only by a run that will really release, and the release's provenance
   is attested only after the fingerprint check (the separate attest job is gone).

@@ -305,6 +305,7 @@ const ACT = {
     const p = el.dataset.f === 'src' && doc.querySelector(`#ckfoods select[data-ff="src"][data-n="${n}"]`); if (p) setTimeout(() => p.focus({ preventScroll: true }), 400);
   },
   advmode() { SECT.mode(false); },
+  tofood() { const a = document.querySelector('#secbar a[href="#s-food"]'); if (a) a.click(); },
   aipick(el) { const f = $(el.dataset.k === 'cam' ? 'aicam' : 'aifile'); if (f) f.click(); },
   opencard(el) { openCard(el.dataset.c); },
   unlock() { needPin(); },
@@ -1071,7 +1072,7 @@ const PG = (() => {
         line('Then', `<select id="ps-wrap" data-ps="wrap" aria-label="Wrap">${opt(WRAPS, v.wrap)}</select>`) + line('And finish at', T('t2', 'Finish at', 1) + ' until it reaches ' + T('d2', 'Done at'));
       return `<div class="ps">
         ${line('Food', `<select id="ps-cut" data-ps="cut" aria-label="Food">${opt(COOKS.map(x => [x[0], x[1]]), v.cut)}</select>`)}
-        ${kind === '321' ? '' : line('Watch', `<select id="ps-probe" data-ps="probe" aria-label="Which food the cook follows">${opt(labels.map((l, j) => [j + 1, l]), v.probe)}</select>`)}
+        ${kind === '321' ? '' : line('Watch', `<select id="ps-probe" data-ps="probe" aria-label="Watch: the food the cook follows">${opt(labels.map((l, j) => [j + 1, l]), v.probe)}</select>`)}
         ${stages}
         ${line('When it\'s done', `<select id="ps-after" data-ps="after" aria-label="When it's done">${opt([['hold', 'Keep it warm at ' + (f ? '200' : '93') + u], ['off', 'Turn the grill off']], v.after)}</select>`)}
         <p class="pe-hint">${h(c[4])}${v.wrap !== 'none' && kind === 'two' ? ' You get a notification when it\'s time to wrap.' : ''}</p>
@@ -2010,7 +2011,7 @@ function renderJournal() {
     const chip = (c, t) => `<span class="chip ${c}">${t}</span>`;
     return `<div class="je"><div class="row"><span><b>${esc(e.profile || 'Cook')}</b>${w ? ' · ' + w : ''}</span><span class="muted small">${e.ended ? dayLabel(e.ended) : ''}</span></div>
       <div class="chips">${chip('', fmt(e.total_h, 1) + ' h total')}${e.stall_h ? chip('warn', 'stall ' + fmt(e.stall_h, 1) + ' h') : ''}${e.pit_c != null ? chip('hot', 'pit ' + fmt(tF(e.pit_c)) + u) : ''}${e.ambient_c != null ? chip('', 'outside ' + fmt(tF(e.ambient_c)) + u) : ''}${e.wrapped ? chip('', 'wrapped') : ''}${e.share === 'shared' ? chip('ok', 'shared') : e.share === 'sending' ? chip('', 'sharing…') : ''}</div>
-      <div class="row jrow"><span class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${(e.rating || 0) >= n ? 'on' : ''}" data-a="jrate" data-id="${e.id}" data-n="${n}" aria-label="${n} stars">★</button>`).join('')}</span></div>
+      <div class="row jrow"><span class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${(e.rating || 0) >= n ? 'on' : ''}" data-a="jrate" data-id="${e.id}" data-n="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</span></div>
       ${sh.enabled && e.share === 'declined' && e.record ? contrib(e.id, 'declined') : ''}
       <div class="btns"><button class="btn" data-a="jreplay" data-id="${esc(e.id)}">Replay</button><button class="btn" data-a="jimg" data-id="${esc(e.id)}" aria-label="Share image: a picture of this cook" title="A picture of this cook (its chart, times and stars) to send or save">Share image</button></div>
       <details class="more" data-k="t${e.id}"${e === newest ? ' open' : ''}><summary>How was it?${(e.tags || []).length ? ' · ' + esc(e.tags.join(', ')) : ''}${e.notes ? ' · ' + esc(e.notes.slice(0, 40)) + (e.notes.length > 40 ? '…' : '') : ''}</summary>
@@ -2097,6 +2098,7 @@ function renderSetup(u) {
   const perFood = [1, 2, 3, 4, 5, 6].some(i => E('select', 'Food ' + i + ' probe'));
   put('sources', `<h3>Thermometers</h3>
     <p class="note" style="margin-top:0">${perFood ? 'Which probe each food reads: "Change probe" on its Food card.' : 'This controller has fixed probes.'}</p>
+    ${perFood ? '<div class="btns"><button type="button" class="btn" data-a="tofood">Go to Food</button></div>' : ''}
     ${h5 ? row('H5198 thermometer', on(h5) ? 'receiving' + (rssi != null ? ' · ' + fmt(rssi) + ' dBm' : '') : 'not heard') + `<p class="note">${EXP('Direct H5198 readings follow Home Assistant\'s Govee decoder but haven\'t been checked against its display on a real cook yet.')} "Home Assistant" sources need Home Assistant running; the rest work without it.</p>` : ''}`);
   const ver = T('Firmware version'), rel = T('Release'), sig = S('Wi-Fi signal'), up = S('Uptime');
   const dur = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);

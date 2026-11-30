@@ -870,7 +870,7 @@ const PG = (() => {
         line('Then', `<select id="ps-wrap" data-ps="wrap" aria-label="Wrap">${opt(WRAPS, v.wrap)}</select>`) + line('And finish at', T('t2', 'Finish at', 1) + ' until it reaches ' + T('d2', 'Done at'));
       return `<div class="ps">
         ${line('Food', `<select id="ps-cut" data-ps="cut" aria-label="Food">${opt(COOKS.map(x => [x[0], x[1]]), v.cut)}</select>`)}
-        ${kind === '321' ? '' : line('Watch', `<select id="ps-probe" data-ps="probe" aria-label="Which food the cook follows">${opt(labels.map((l, j) => [j + 1, l]), v.probe)}</select>`)}
+        ${kind === '321' ? '' : line('Watch', `<select id="ps-probe" data-ps="probe" aria-label="Watch: the food the cook follows">${opt(labels.map((l, j) => [j + 1, l]), v.probe)}</select>`)}
         ${stages}
         ${line('When it\'s done', `<select id="ps-after" data-ps="after" aria-label="When it's done">${opt([['hold', 'Keep it warm at ' + (f ? '200' : '93') + u], ['off', 'Turn the grill off']], v.after)}</select>`)}
         <p class="pe-hint">${h(c[4])}${v.wrap !== 'none' && kind === 'two' ? ' You get a notification when it\'s time to wrap.' : ''}</p>
@@ -2004,7 +2004,7 @@ function renderJournal(force) {
         ${e.wrapped ? '<span class="chip">wrapped</span>' : ''}${(s => s && s.status === 'shared' ? '<span class="chip ok">shared</span>' : '')(shareFor(e.id))}</div>
       ${(e.items || []).length ? `<div class="small">${e.items.map(i => esc(i.name) + (i.weight_lb ? ' (' + fmt(i.weight_lb, 1) + ' lb)' : '')).join(' · ')}</div>` : ''}
       ${(e.photos || []).length ? `<div class="thumbs">${e.photos.map(n => `<img alt="package photo" src="${photo(n)}">`).join('')}</div>` : ''}
-      <div class="row jrow"><span class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${(e.rating || 0) >= n ? 'on' : ''}" data-act="rate" data-a="${esc(e.id)}" data-b="${n}" aria-label="${n} stars">★</button>`).join('')}</span>
+      <div class="row jrow"><span class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${(e.rating || 0) >= n ? 'on' : ''}" data-act="rate" data-a="${esc(e.id)}" data-b="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</span>
         <span><button class="btn" data-act="compare" data-a="${esc(e.id)}">Compare</button> <button class="btn" data-act="summary" data-a="${esc(e.id)}">Summary</button></span></div>
       ${(s => s && share.enabled && s.status === 'declined' ? contribHTML(e.id, 'declined') : '')(shareFor(e.id))}
       <div class="btns"><button class="btn" data-act="replay" data-a="${esc(e.id)}">Replay</button><button class="btn" data-act="shareImg" data-a="${esc(e.id)}" aria-label="Share image: a picture of this cook" title="A picture of this cook (its chart, times and stars) to send or save">Share image</button></div>

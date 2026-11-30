@@ -1203,7 +1203,7 @@ bool CookAssistant::fit_program(const std::string &text, std::string &fixed, std
     kept.push_back(back);
   }
   // A step that waits for the pit to reach a temperature it can't reach would never end: the AI max pit (or the step's
-  // own pit) less 5 degrees is as high as such a wait may ask (`pit 600 until pit >= 590` capped to 450 waits for 445).
+  // own pit) less 5 °C (9 °F) is as high as such a wait may ask (`pit 600 until pit >= 590` capped to 450 °F waits for 441).
   float in_force = NAN;  // the pit the program has set by this step
   for (size_t i = 0; i < kept.size(); i++) {
     auto &st = kept[i];
