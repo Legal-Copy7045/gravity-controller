@@ -872,7 +872,26 @@ def main():
                 if "Share my cooks" not in sh[0] or "42 shared cooks" not in sh[0] or "Share this cook?" not in sh[1] \
                         or "Pork shoulder · 8.5 lb · pit 250°F" not in sh[1] or "juicy, great bark" not in sh[1]:
                     failures.append(f"{scheme}/{name}: sharing: {sh!r}")
-                taste = fr.evaluate("[...document.querySelectorAll('#jlist .taste button')].map(b => b.textContent)")
+                # Sharing is switched in one place (Setup); the journal says which way and has one choice per cook.
+                js = fr.evaluate("""() => [document.getElementById('jstate').innerText,
+                    [...document.querySelectorAll('#jshare .choose button')].map(b => b.textContent),
+                    document.querySelectorAll('#jlist .choose button, #jshare button.pri').length]""")
+                if "Sharing with Open Pitmaster is on" not in js[0] or "Open Setup" not in js[0] \
+                        or js[1] != ["Contribute this cook", "Don't contribute"]:
+                    failures.append(f"{scheme}/{name}: journal sharing line / choice: {js!r}")
+                # Remove this cook: a quiet link at the end of each entry, away from Save notes; two taps.
+                rm = fr.evaluate("""async () => { const je = document.querySelector('#jlist .je'); if (!je) return 'no entry';
+                    const b = je.lastElementChild.querySelector('[data-act=jdel]'), save = je.querySelector('[data-act=note]');
+                    if (!b || !b.classList.contains('lnk')) return 'not the last thing in the entry';
+                    if (save && save.parentElement.contains(b)) return 'next to Save notes';
+                    const n0 = window.parent.calls.length; b.click(); await new Promise(r => setTimeout(r, 200));
+                    const del = () => window.parent.calls.slice(n0).filter(c => c[0] === 'api' && c[2] === 'DELETE').length;
+                    if (del()) return 'removed on the first tap';
+                    const b2 = document.querySelector('#jlist .je [data-act=jdel].arm'); if (!b2 || !/Tap again/.test(b2.textContent)) return 'not armed';
+                    b2.click(); await new Promise(r => setTimeout(r, 300)); return del() === 1 ? 'ok' : 'second tap: ' + del(); }""")
+                if rm != "ok":
+                    failures.append(f"{scheme}/{name}: remove this cook: {rm}")
+                taste =fr.evaluate("[...document.querySelectorAll('#jlist .taste button')].map(b => b.textContent)")
                 if "juicy" not in taste or "overcooked" not in taste:
                     failures.append(f"{scheme}/{name}: how was it? tags: {taste!r}")
                 okshare = fr.evaluate("window.hdHA.api('POST','/api/smoker/sharing/share/abc123def456').then(()=>'ok',e=>e.message)")
@@ -995,6 +1014,11 @@ def main():
                         window.hdHA.api = keep; return r; }""")
                     if "needs the Smoker integration" not in noapi:
                         failures.append(f"without the integration API: {noapi[:160]!r}")
+                    # Setup's cards are in folding groups, in the order both pages use; only Connection starts open.
+                    grp = fr.evaluate("[...document.querySelectorAll('#setup details.sgrp')].map(d => [d.querySelector('summary').textContent.trim(), d.open])")
+                    if grp != [["Connection", True], ["Cook data", False], ["Maintenance", False]]:
+                        failures.append(f"setup groups: {grp}")
+                    fr.click("#setup details.sgrp[data-g=maint] summary"); time.sleep(0.2)
                     # Restart needs a second tap.
                     btn = "#diag button"
                     fr.click(btn); time.sleep(0.2)
@@ -1090,6 +1114,15 @@ def main():
                     sc = fr.evaluate("document.getElementById('supplycard').textContent")
                     if "due" not in sc or "Door gasket" not in sc:
                         failures.append(f"maintenance card: {sc[:200]!r}")
+                    # The bags (size, price, stock) and the upkeep live in the Charcoal section, not in Setup.
+                    bags = fr.evaluate("""() => { const d = document.querySelector('#charcoal #fuelcard details[data-k=bags]');
+                        return [!!d && !d.open, d ? [...d.querySelectorAll('input')].map(i => i.getAttribute('aria-label')) : [],
+                          !!document.querySelector('#charcoal #supplycard'), !!document.querySelector('#setup #supplycard, #setup [data-k=bags]')]; }""")
+                    if bags != [True, ["Bag size", "Bag price", "In stock"], True, False]:
+                        failures.append(f"charcoal bags / upkeep: {bags}")
+                    fl = fr.evaluate("[...document.querySelectorAll('#probes .probe button.btn')].map(b => b.textContent).filter(t => /probe|food|Change/.test(t))")
+                    if "Change probe" not in fl or "Edit food" not in fl or "Change" in fl:
+                        failures.append(f"food card buttons: {fl}")
                     # Fuel: 'Topped up to' then '1/2' calls the refill action with 50 %.
                     fr.click("#fuelcard .seg button:nth-child(3)")
                     time.sleep(0.3)

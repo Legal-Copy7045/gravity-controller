@@ -36,7 +36,7 @@ html{background:#f2f4f6}
 .gx .secbar::-webkit-scrollbar{display:none}
 .gx .secbar a{flex:none;font:600 13px "Instrument Sans",system-ui,sans-serif;color:var(--ink-2);text-decoration:none;white-space:nowrap;padding:5px 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
 .gx .secbar a[aria-current="true"]{background:var(--page);border-color:var(--page);color:#fff}
-.gx .sect{display:flex;flex-direction:column;gap:12px;scroll-margin-top:56px}
+.gx .sect{display:flex;flex-direction:column;gap:12px;scroll-margin-top:var(--secbar-h,56px)}
 .gx h2.sec{font:700 21px/1.2 "Bricolage Grotesque","Instrument Sans",system-ui,sans-serif;padding-top:12px;border-top:2px solid var(--page);margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;letter-spacing:-.01em}
 .gx h2.sec small{font:500 13px "Instrument Sans",system-ui,sans-serif;color:var(--muted)}
 /* kpis, cards, rows */
@@ -334,8 +334,6 @@ html{background:#f2f4f6}
 
 .gx .cr-tip{position:absolute;top:6px;z-index:5;display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .gx .cr-tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
-html:not(.basic) .gx details.adv-more>summary,.gx:not(.basic) details.adv-more>summary{display:none}
-.gx details.adv-more{margin-top:12px}
 .gx .food-strip{display:none}
 @media (max-width:560px){.gx .food-strip{display:flex;flex-wrap:wrap;gap:6px 10px;margin:8px 0 0;text-decoration:none;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
   .gx .food-strip span{color:var(--ink);display:inline-flex;align-items:center;gap:5px;min-height:32px}.gx .food-strip span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}}
@@ -348,3 +346,41 @@ html:not(.basic) .gx details.adv-more>summary,.gx:not(.basic) details.adv-more>s
   .gx .entry .btn,.row .btn{min-width:40px}
 }
 @media (max-width:560px){.gx .taste button{min-height:40px;min-width:40px}}
+
+/* Layout fixes: a section jumped to clears the sticky bar (the bar's height, set by the sections block); the
+   journal's stars on one line; "Remove this cook" a quiet link at the end of the entry; one Contribute / Don't choice
+   per cook; Setup's cards in folding groups; Basic's pointer to Advanced; the cook builder's menus full width. */
+.gx [data-sect]{scroll-margin-top:var(--secbar-h,56px)}
+.gx .row>span.stars{flex:none;max-width:none;display:inline-flex;flex-wrap:nowrap;white-space:nowrap}
+.gx .row.jrow{flex-wrap:wrap}
+.gx .btn.lnk{background:none;border-color:transparent;color:var(--bad);font-weight:500;text-decoration:underline;text-underline-offset:3px;padding:7px 4px}
+.gx .btn.lnk.arm{background:var(--bad);border-color:var(--bad);color:#fff;text-decoration:none;padding:7px 12px}
+.gx .btns.jdel{justify-content:flex-end;margin-top:2px}
+.gx .choose{display:inline-grid;grid-template-columns:repeat(2,auto);max-width:100%;margin:8px 0 2px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.gx .choose button{border:0;background:var(--surface);color:var(--ink-2);font:600 14px "Instrument Sans",system-ui,sans-serif;padding:8px 14px;min-height:40px;cursor:pointer}
+.gx .choose button+button{border-left:1px solid var(--line)}
+.gx .choose button[aria-pressed="true"]{background:var(--page);color:var(--on-page,#fff)}
+.gx .choose button:disabled{cursor:default}
+.gx .choose button:disabled:not([aria-pressed="true"]){opacity:.45}
+.gx .jstate .btn{margin-left:6px;vertical-align:middle}
+.gx details.sgrp{border-top:1px solid var(--line)}
+.gx details.sgrp>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:4px 0}
+.gx details.sgrp>summary::-webkit-details-marker{display:none}
+.gx details.sgrp>summary h3{margin:0;font:700 12.5px "Instrument Sans",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+.gx details.sgrp>summary::after{content:"\25BE";color:var(--page);font-size:14px}
+.gx details.sgrp[open]>summary::after{content:"\25B4"}
+.gx details.sgrp>summary:hover h3,.gx details.sgrp>summary:focus-visible h3{color:var(--page)}
+.gx details.sgrp>.grid,.gx details.sgrp>.card{margin:4px 0 14px}
+.gx details.sgrp .card:empty{display:none}
+.gx:not(.basic) .basic-more{display:none}
+.gx .basic-more{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.gx .ps-v{flex:1 1 200px;min-width:0}
+.gx .ps-v>select{flex:1 1 100%;width:100%;max-width:100%}
+.gx .row.ck-preset select{flex:1 1 auto}
+@media (max-width:560px){
+  .gx .secbar{gap:4px}
+  .gx .secbar a{padding:8px 10px;gap:5px;font-size:12.5px}
+  .gx .stars button{font-size:24px;padding:0;min-width:40px}
+  .gx .choose{display:grid;grid-template-columns:1fr 1fr}
+  .gx .choose button{font-size:13.5px;padding:8px}
+}

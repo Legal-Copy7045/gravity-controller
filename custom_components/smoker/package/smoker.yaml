@@ -1764,7 +1764,7 @@ automation:
       - action: script.smoker_notify
         data:
           title: Smoker maintenance
-          message: "{{ job }}: {{ states(trigger.entity_id) | float(0) | round(0) }} burn hours since it was last done. Mark it done on the Smoker page (Setup > Supplies and maintenance)."
+          message: "{{ job }}: {{ states(trigger.entity_id) | float(0) | round(0) }} burn hours since it was last done. Mark it done on the Smoker page (Charcoal > Upkeep)."
           priority: 0
           tag: "maint_{{ trigger.id }}"
 
