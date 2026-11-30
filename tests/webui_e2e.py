@@ -242,19 +242,25 @@ def run_page(browser, width, height, shots):
     time.sleep(0.8)
     first = pg.evaluate("document.querySelector('#secbar a[aria-current=true]').getAttribute('href')")
     check(first == pg.evaluate("document.querySelector('#secbar a').getAttribute('href')"), f"scrolling back to the top marks the first section ({first})")
-    # a select through REST: Food 1 reads the spare probe (135.5 °F), then back (Setup: a page of its own)
-    pg.click('#secbar a[href="#s-setup"]')
-    src = pg.locator("#sources select[data-n='Food 1 probe']")
+    # a select through REST: Food 1 reads the spare probe (135.5 °F), then back. Which probe a food reads is set from
+    # its Food card ("Change probe" opens it in Cook > What's cooking); Setup has no per-food probe menus.
+    check(pg.locator("#sources select[data-n='Food 1 probe']").count() == 0, "no per-food probe menus in Setup")
+    pg.click("#food .food[data-slot='1'] [data-a=openfood][data-f=src]")
+    src = pg.locator("#ckfoods select[data-ff=src][data-n='1']")
+    src.wait_for(timeout=5000)
+    pg.wait_for_timeout(700)
+    check(pg.evaluate("document.activeElement && document.activeElement.matches('#ckfoods select[data-ff=src]')"), "Change probe puts the focus on the food's probe menu")
     first = src.input_value()
     src.select_option("Spare")
     check(wait(lambda: get("/select/Food 1 probe")["value"] == "Spare", 10, "the select"), "probe source select reached the device")
     check(wait(lambda: abs((value("sensor", "Food 1 temperature") or 0) - 135.5) < 0.6, 15, "food 1 on the spare probe"),
           f"food 1 now reads the spare probe ({value('sensor', 'Food 1 temperature')})")
     pg.locator("body").click(position={"x": 1, "y": 1})
-    pg.locator("#sources select[data-n='Food 1 probe']").select_option(first)
+    pg.locator("#ckfoods select[data-ff=src][data-n='1']").select_option(first)
     wait(lambda: abs((value("sensor", "Food 1 temperature") or 0) - 135.5) > 0.6, 15, "food 1 back on its probe")
     pg.locator("body").click(position={"x": 1, "y": 1})
-    pg.click("[data-sect=setup] .sect-back")
+    if pg.locator("#ckfoods [data-fa=done]").count():
+        pg.click("#ckfoods [data-fa=done]")
     pg.wait_for_timeout(3000)  # let the toast go
     # Your grill photo: with "Grill photo URL" set, the readings are pinned on the photo; cleared, the drawing returns.
     png = tiny_png()
@@ -449,6 +455,8 @@ def pin_flow(browser):
             else:
                 pg.click("[data-sect=setup] .sect-back")
             pg.wait_for_timeout(300)
+        if open_:  # (Setup's groups fold; only Connection starts open: the checks below use every card)
+            pg.evaluate("document.querySelectorAll('#s-setup details.sgrp').forEach(d => d.open = true)")
 
     pg.goto(BASE + "/")
     pg.wait_for_selector("#lock h3", state="attached", timeout=15000)
@@ -456,6 +464,8 @@ def pin_flow(browser):
     setup()
     check(pg.locator("#s-setup").is_visible() and pg.locator("#s-food").is_hidden() and pg.locator(".sect-back").is_visible(),
           "Setup opens as a page of its own, with Back to the cook")
+    grp = pg.evaluate("[...document.querySelectorAll('#s-setup details.sgrp')].map(d => d.querySelector('summary').textContent.trim())")
+    check(grp == ["Connection", "Notifications and weather", "Cook data", "AI", "Safety", "Maintenance"], f"Setup's groups, in order ({grp})")
     check("not set" in pg.inner_text("#lock"), "a new controller asks for a PIN")
     pg.go_back()
     pg.wait_for_timeout(300)
@@ -471,7 +481,7 @@ def pin_flow(browser):
     check(pg.locator("#notif details[data-k=ntfy]").count() == 1 and "Set a PIN" not in pg.inner_text("#s-setup"),
           "without a PIN nothing is locked: keys can be stored")
     check("Optional" in pg.inner_text("#lock"), "the PIN card says it's optional")
-    check(pg.evaluate("[...document.querySelectorAll('#s-setup .card')].pop().id") == "lock", "the PIN card is last in Setup")
+    check(pg.locator("#s-setup details.sgrp[data-g=safety] #lock").count() == 1, "the PIN card is under Safety")
     pg.fill("#pin1", "123456")
     pg.fill("#pin2", "123456")
     pg.click("#lock [data-a=pinset]")
@@ -556,6 +566,12 @@ def pin_flow(browser):
     pg.wait_for_timeout(400)
     j = json.loads(urllib.request.urlopen(BASE + "/local/journal", timeout=5).read())["entries"][0]
     check(j.get("rating") == 4 and j.get("tags") == ["juicy"], f"journal: stars and 'How was it?' saved ({j.get('rating')}, {j.get('tags')})")
+    # Remove this cook: a quiet link at the end of the entry (not beside Save notes); the first tap only arms it.
+    n0 = len(json.loads(urllib.request.urlopen(BASE + "/local/journal", timeout=5).read())["entries"])
+    pg.locator("#journal .je .jdel [data-a=jdel]").first.click()
+    pg.wait_for_timeout(400)
+    check(len(json.loads(urllib.request.urlopen(BASE + "/local/journal", timeout=5).read())["entries"]) == n0
+          and "Tap again" in pg.locator("#journal .je .jdel").first.inner_text(), "Remove this cook needs a second tap")
     setup()  # (sharing is set up in Setup since 1.5.0, as on Home Assistant; the per-cook prompt stays in the journal)
     pg.click("#share [data-a=sharecfg][data-k=enabled]")
     setup(False)
@@ -573,7 +589,10 @@ def pin_flow(browser):
     st = json.loads(urllib.request.urlopen(BASE + "/local/status", timeout=5).read())
     check(st["route"] == "both", f"notification route saved ({st['route']})")
     # Stage 3: the AI on the controller.
-    check(pg.locator("#s-ai").is_hidden(), "the AI section stays hidden until it's set up")
+    check(pg.locator("#s-ai").count() == 1 and not pg.evaluate("document.getElementById('s-ai').hidden")
+          and "Set up the AI with your own key" in pg.evaluate("document.getElementById('aiadv').textContent")
+          and pg.locator("#aiadv [data-a=opencard][data-c=aisetup]").count() == 1,
+          "before it's set up, the AI section says how (and opens Setup at the AI)")
     pg.select_option("#aisetup select[data-c=aiprov]", "claude")
     pg.wait_for_function("document.querySelector('#aisetup').innerText.includes('claude-opus-5-5')", timeout=5000)
     check(True, "AI provider picked; its default model shown")
@@ -648,18 +667,17 @@ def pin_flow(browser):
     check(wait(lambda: get("/update/Firmware")["installs"] == 1, 5, "the install"), "the second tap installs the update")
     pg.wait_for_function("document.querySelector('#dev').innerText.includes('installing')", timeout=5000)
     check(True, "the page shows it installing")
-    # Factory reset: at the bottom of This controller, with a warning; never one tap (the first arms it, red).
+    # Factory reset: under Safety (next to the PIN), with a warning; never one tap (the first arms it, red).
     resets = lambda: json.loads(urllib.request.urlopen(BASE + "/local/test/resets", timeout=5).read())["resets"]  # noqa: E731
-    dev = pg.inner_text("#dev")
-    check("Factory reset" in dev and "Erases everything" in dev, "This controller offers a factory reset, with a warning")
-    check(pg.evaluate("document.querySelector('#dev').lastElementChild.previousElementSibling.id") == "freset",
-          "the factory reset is the last item of This controller")
-    pg.click("#dev [data-a=freset]")
-    pg.wait_for_function("document.querySelector('#dev [data-a=freset]').classList.contains('arm')", timeout=5000)
-    check(resets() == 0 and "Tap again" in pg.inner_text("#dev [data-a=freset]"), "one tap only arms the factory reset (red)")
-    pg.click("#dev [data-a=freset]")
+    dev = pg.inner_text("#reset")
+    check("Factory reset" in dev and "Erases everything" in dev, "Setup offers a factory reset, with a warning")
+    check(pg.locator("#s-setup details.sgrp[data-g=safety] #reset #freset").count() == 1, "the factory reset is under Safety")
+    pg.click("#reset [data-a=freset]")
+    pg.wait_for_function("document.querySelector('#reset [data-a=freset]').classList.contains('arm')", timeout=5000)
+    check(resets() == 0 and "Tap again" in pg.inner_text("#reset [data-a=freset]"), "one tap only arms the factory reset (red)")
+    pg.click("#reset [data-a=freset]")
     pg.wait_for_function("document.getElementById('toast').innerText.includes('Erasing everything')", timeout=5000)
-    check(resets() == 1 and "arm" not in pg.get_attribute("#dev [data-a=freset]", "class"),
+    check(resets() == 1 and "arm" not in pg.get_attribute("#reset [data-a=freset]", "class"),
           "the second tap within 10 s erases the controller")
     check(not errors, f"no page errors in the PIN flow {errors[:3]}")
     ctx.close()

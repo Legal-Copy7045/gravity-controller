@@ -1,4 +1,5 @@
 #include "standalone.h"
+#include "telegram_token.h"
 #include "local_url.h"
 #include "ai_photo.h"
 
@@ -1015,7 +1016,7 @@ void Standalone::queue_(Job j) {
     xSemaphoreGive(static_cast<SemaphoreHandle_t>(this->jobs_sem_[lane]));
   }
 #else
-  ESP_LOGD(TAG, "(host build) would send %s to %s", j.what.c_str(), j.url.c_str());
+  ESP_LOGD(TAG, "(host build) would send %s", j.what.c_str());  // (never the URL: a Telegram one holds the key)
 #endif
 }
 
@@ -1307,6 +1308,12 @@ std::string Standalone::api(const std::string &method, const std::string &path, 
         if (value.size() >= f.n) { status = 400; return err_json("Too long"); }
         for (char c : value)
           if (c < 0x20 || c > 0x7e) { status = 400; return err_json("Unexpected character"); }
+        // The Telegram token goes into the request's address (bot<token>/sendMessage): only its own shape, so an
+        // address that can't be read never reaches ESP-IDF's "Error parse url" log line with the token in it.
+        if (name == "telegram_token" && !value.empty() && !tgtoken::telegram_token_ok(value)) {
+          status = 400;
+          return err_json("That isn't a Telegram bot token (digits, a colon, then letters, digits, - and _)");
+        }
         copy_field(f.dst, f.n, value);
         this->save_pending_ = true;
         return this->status_json_(true);

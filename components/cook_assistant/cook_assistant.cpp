@@ -1155,6 +1155,20 @@ bool CookAssistant::fit_program(const std::string &text, std::string &fixed, std
     const bool was_turbo = st.turbo >= 0;
     st.turbo = -1;
     const bool action = !std::isnan(st.pit_c) || st.hold || st.keep_probe >= 0 || !st.notify.empty() || st.shutdown;
+    bool pit_wait = false;
+    for (const auto &c : st.until)
+      pit_wait = pit_wait || (c.type == cook::Condition::PROBE_GTE && c.probe == 0);
+    if (prog.steps[i].turbo == 1 && action && std::isnan(st.pit_c) && !st.hold && st.keep_probe < 0 && !st.shutdown &&
+        pit_wait) {
+      // `turbo on until pit >= 600 notify "Searing"`: a sear with a notification, the same as one without (below).
+      st.pit_c = hi;
+      note += std::string(note.empty() ? "" : "; ") + "step " + std::to_string(i + 1) + ": the pit set to " +
+              this->fmt_temp_(hi) + " instead";
+      after_sear = true;
+      sear_restore = own_pit_before(i);
+      kept.push_back(st);
+      continue;
+    }
     if (was_turbo && !action) {
       if (st.until.empty())
         continue;  // a bare `turbo on|off`: nothing left of it
@@ -1187,6 +1201,23 @@ bool CookAssistant::fit_program(const std::string &text, std::string &fixed, std
     cook::Step back;
     back.pit_c = sear_restore;
     kept.push_back(back);
+  }
+  // A step that waits for the pit to reach a temperature it can't reach would never end: the AI max pit (or the step's
+  // own pit) less 5 °C (9 °F) is as high as such a wait may ask (`pit 600 until pit >= 590` capped to 450 °F waits for 441).
+  float in_force = NAN;  // the pit the program has set by this step
+  for (size_t i = 0; i < kept.size(); i++) {
+    auto &st = kept[i];
+    if (!std::isnan(st.pit_c))
+      in_force = st.pit_c;
+    else if (st.hold || st.keep_probe >= 0)
+      in_force = NAN;  // (the controller moves the pit itself)
+    const float reach = std::min(hi, std::isnan(in_force) ? hi : in_force) - 5.0f;
+    for (auto &c : st.until)
+      if (c.type == cook::Condition::PROBE_GTE && c.probe == 0 && c.value > reach + 0.01f) {
+        note += std::string(note.empty() ? "" : "; ") + "step " + std::to_string(i + 1) + ": waits for the pit to reach " +
+                this->fmt_temp_(reach) + " instead of " + this->fmt_temp_(c.value) + " (a pit it can reach)";
+        c.value = reach;
+      }
   }
   prog.steps = kept;
   if (prog.steps.empty()) {

@@ -1,0 +1,47 @@
+# Link cases both checks must agree on: the controller's links::has_link (tests/test_core.cpp) and the Home
+# Assistant package's regex (tests/ha_templates.py). "1<TAB>text" is a link, "0<TAB>text" isn't.
+1	see http://x.example
+1	go to www.example.com
+1	ftp://files
+1	see example.co/x
+1	order at smoke.shop
+1	t.co/abc123
+1	g.co/x
+1	m.evil.com
+1	x.evil.com/a
+1	a.b.c.com
+1	shop.bbq.recipes/rubs
+1	Visit brisket-tips.live for more
+1	see smoke.page now
+1	rub.recipes
+1	grill.academy
+1	tips.mx
+1	SMOKE.SHOP
+1	evil.party
+1	evil.example.zz/x
+1	evil。com
+1	evil．com/x
+1	bit.ly
+0	Wrap in foil.Be ready
+0	Pull at 203F.Then rest it
+0	rest 2.5h at 225.0F
+0	e.g. a brisket
+0	i.e. the flat
+0	food1 >= 165 for 30m
+0	pit 250 until food1 >= 203
+0	notify "Wrap it now"
+0	Spritz every 1.5 h
+0	Rest 30 min. Then slice.
+1	evil.Com/x
+1	Evil.Com
+1	bit.Ly/abc
+1	t.Co/x
+1	Smoke.Shop
+1	Check smoke-tips.Com/rub
+1	a_b.evil.com
+1	rub_v2.evil.shop/x
+1	x_evil.com
+1	details at 203.0.113.9/x
+1	192.168.1.5:8080/x
+0	v1.2.3 plan
+0	Pull at 203F.Then rest

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@
 #include "../components/standalone/local_url.h"
 #include "../components/standalone/ai_photo.h"
 #include "../components/cook_assistant/links.h"
+#include "../components/standalone/telegram_token.h"
 #include "../components/gravity980/protocol.h"
 #include "../components/standalone/pin_auth.h"
 
@@ -1118,6 +1120,11 @@ static void test_pin_auth() {
     f.set_trusted(e.trusted());
     for (int k = 0; k < 50; k++) f.login("999999", "192.168.1." + std::to_string(k / 3));
     CHECK(e.trusted() == "10.0.0.5" && f.locked_for("192.168.1.250") > 0 && f.locked_for("10.0.0.5") == 0);
+    // A PIN cleared or replaced (a new owner, say): no address stays trusted.
+    f.clear();
+    CHECK(f.trusted().empty());
+    e.replace_pin("771204");
+    CHECK(e.trusted().empty());
   }
 
   // Home Assistant sets or replaces the PIN whenever (no window, no current PIN), with the same rules; every session
@@ -1215,11 +1222,34 @@ static void test_links() {
   for (const char *t : {"Pork is done - rest it", "pit 225 until food1 >= 195", "2.5h on the grill", "225.0F", "e.g. wrap it",
                         "U.S. units", "Rest 1.5 h.", "a.m.", "Wrap at 165F.Then hold", "v2.0 plan"})
     CHECK(!links::has_link(t));
+  // The cases the Home Assistant package's regex must agree on (tests/link_cases.txt; run from tests/).
+  std::ifstream f("link_cases.txt");
+  CHECK(f.good());
+  std::string line;
+  int n = 0;
+  while (std::getline(f, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    const bool want = line[0] == '1';
+    const std::string text = line.substr(2);
+    if (links::has_link(text) != want) std::printf("  link case wrong: %s\n", line.c_str());
+    CHECK(links::has_link(text) == want);
+    n++;
+  }
+  CHECK(n >= 30);
+}
+
+// A Telegram token is saved only in its own shape (it goes into the request's address).
+static void test_telegram_token() {
+  std::printf("telegram token shape\n");
+  CHECK(tgtoken::telegram_token_ok("123456789:AAH-x_9kQ"));
+  for (const char *t : {"123456: ABCdef", "abc:def", ":abc", "123456:", "123456", "123/456:abc", "12:ab cd", "12:ab%20cd"})
+    CHECK(!tgtoken::telegram_token_ok(t));
 }
 
 int main() {
   test_local_url();
   test_links();
+  test_telegram_token();
   test_ai_photo();
   test_pin_auth();
   test_protocol();

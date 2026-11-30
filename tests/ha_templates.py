@@ -2,6 +2,7 @@
 """Render the package's trickiest templates with Home Assistant's own engine (runtime check that
 check_config can't do): the probe-key mapping in notification buttons, the buttons list, recommendation parsing."""
 
+from pathlib import Path
 import asyncio
 import os
 import sys
@@ -172,6 +173,13 @@ async def main():
     check(str(render(pv, program="pit 120", explanation="", max_pit=400.0) or "") == "", "°C controller: pit 120 is fine")
     check("link" in str(render(pv, program="pit 120", explanation="More at https://x.example", max_pit=400.0)),
           "a link in the explanation")
+    # The cases the controller's links::has_link agrees on (tests/link_cases.txt), through Home Assistant's own Jinja.
+    cases = [ln.rstrip("\n") for ln in open(Path(__file__).with_name("link_cases.txt"), encoding="utf-8")
+             if ln.strip() and not ln.startswith("#")]
+    for ln in cases:
+        want, text = ln[0] == "1", ln[2:]
+        got = "link" in str(render(pv, program="pit 120", explanation=text, max_pit=400.0))
+        check(got == want, f"link rule: {text!r} {'is' if want else 'is not'} a link")
 
     # 3. recommendation parsing in the advisor script
     adv = pkg["script"]["smoker_ai_advise"]["sequence"]

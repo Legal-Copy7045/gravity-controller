@@ -408,6 +408,18 @@ async def main():
             r = await fit_result("pit 225 until food1 >= 115; turbo on until pit >= 300; turbo off")
             st = steps_of(r)
             check("ok=1" in r and st and st[-1] == "pit 225", f"a sear as the last step ends back at the program's own pit ({st!r})")
+            # A wait for a pit the capped step can't reach would never end: it waits for the AI max pit less 5 instead.
+            r = await fit_result("pit 600 until pit >= 590 for 10m; pit 250 until food1 >= 203")
+            st = steps_of(r)
+            def reachable(step):
+                p, w = re.match(r"pit (\d+)", step or ""), re.search(r"until pit >= (\d+)", step or "")
+                return bool(p and w and int(w.group(1)) <= int(p.group(1)) - 5)
+            check("ok=1" in r and st and reachable(st[0]),
+                  f"a capped step's pit wait is one it can reach ({st!r})")
+            r = await fit_result('pit 225 until food1 >= 115; turbo on until pit >= 600 notify "Searing"; hold 200')
+            st = steps_of(r)
+            check("ok=1" in r and len(st) >= 3 and reachable(st[1]) and "Searing" in st[1],
+                  f"a sear with a notification gets the AI max pit and a wait it can reach ({st!r})")
             r = await fit_result("pit 225 until food1 >= 115; turbo on until pit >= 300; turbo off; hold 200")
             check("ok=1" in r and "turbo" not in r.split("note=")[0].lower() and "Turbo left out" in r,
                   f"Turbo taken out of an AI plan leaves a program the controller can read ({r[-160:]!r})")
