@@ -36,7 +36,7 @@ function start() {
   <section class="sect" id="s-chart" data-sect="chart"><h2 class="sec">${ic('chart')}Temperatures <span class="seg" id="range"></span></h2><div class="card"><div class="chart" id="chart"></div><div class="legend" id="legend"></div></div></section>
   <section class="sect" id="s-ai" data-sect="ai" hidden><h2 class="sec">${ic('flame')}AI pitmaster <small id="aisub"></small></h2><div class="card" id="aiadv"></div></section>
   <section class="sect" id="s-cook" data-sect="cook"><h2 class="sec">${ic('plan')}Cook <small id="cooksub"></small></h2><div class="cookgrid">
-    <div class="card ck-what" id="cookfood"><h3><span><span class="ck-n" aria-hidden="true">1</span>What's cooking</span></h3><div id="ailabel"></div><div id="ckfoods"></div></div>
+    <div class="card ck-what" id="cookfood"><h3><span><span class="ck-n" aria-hidden="true">1</span>Foods</span></h3><div id="ailabel"></div><div id="ckfoods"></div></div>
     <div class="card ck-build" id="prog"><h3 id="proghead"></h3>
       <div class="ctabs" role="tablist" aria-label="How to build the cook"><button type="button" role="tab" id="ctab-ai" aria-controls="aiplan" data-a="cooktab" data-t="ai">Plan with AI</button><button type="button" role="tab" id="ctab-build" aria-controls="cookbuild" data-a="cooktab" data-t="build">Build it yourself</button></div>
       <div id="aiplan" role="tabpanel" aria-labelledby="ctab-ai"></div>
@@ -46,12 +46,14 @@ function start() {
     <input id="aicam" type="file" accept="image/*" capture="environment" hidden><input id="aifile" type="file" accept="image/*" hidden></section>
   <section class="sect" id="s-journal" data-sect="journal"><h2 class="sec">${ic('book')}Cook journal</h2><div class="card" id="journal"></div></section>
   <section class="sect" id="s-setup" data-sect="setup"><h2 class="sec">${ic('setup')}Setup</h2>
+    <p class="note setup-other">Set in Home Assistant instead: notifications for Home Assistant users (the Smoker package), and charcoal stock and bags, upkeep and the grill photo (its Smoker dashboard).</p>
     <details class="sgrp" data-g="conn" open><summary><h3>Connection</h3></summary><div class="grid g-pair"><div class="card" id="conn"></div><div class="card" id="sources"></div></div></details>
-    <details class="sgrp" data-g="notify"><summary><h3>Notifications and weather</h3></summary><div class="grid g-pair"><div class="card" id="notif"></div><div class="card" id="place"></div></div></details>
-    <details class="sgrp" data-g="data"><summary><h3>Cook data</h3></summary><div class="card" id="share"></div></details>
-    <details class="sgrp" data-g="ai"><summary><h3>AI</h3></summary><div class="card" id="aisetup"></div></details>
-    <details class="sgrp" data-g="safety"><summary><h3>Safety</h3></summary><div class="grid g-pair"><div class="card" id="lock"></div><div class="card" id="reset"></div></div></details>
-    <details class="sgrp" data-g="maint"><summary><h3>Maintenance</h3></summary><div class="card" id="dev"></div></details></section>
+    <div class="card sbasic" id="setbasic"></div>
+    <details class="sgrp adv" data-g="notify"><summary><h3>Notifications and weather</h3></summary><div class="grid g-pair"><div class="card" id="notif"></div><div class="card" id="place"></div></div></details>
+    <details class="sgrp adv" data-g="data"><summary><h3>Cook data</h3></summary><div class="card" id="share"></div></details>
+    <details class="sgrp adv" data-g="ai"><summary><h3>AI</h3></summary><div class="card" id="aisetup"></div></details>
+    <details class="sgrp adv" data-g="safety"><summary><h3>Safety</h3></summary><div class="grid g-pair"><div class="card" id="lock"></div><div class="card" id="reset"></div></div></details>
+    <details class="sgrp adv" data-g="maint"><summary><h3>Maintenance</h3></summary><div class="card" id="dev"></div></details></section>
   <footer id="foot"></footer></div><div id="toast" role="status" aria-live="polite"></div>`);
   SECT.init();
   wire();
@@ -296,13 +298,11 @@ const ACT = {
     }
   },
   aidrop(el) { labelsAdded.done.add(+el.dataset.i); renderAI(); },
-  // A Food card's "Edit food" / "Change probe": that food opened in Cook > What's cooking (the one place for its probe,
-  // cut and weight); "Change probe" puts the focus on its probe menu.
+  // A Food card's "Edit": that food opened in Cook > Foods (the one place for its cut, weight and probe).
   openfood(el) {
     const n = +el.dataset.n; FOODS.open = n; if (!FENV.slots().some(x => x.n === n && foodUsed(x))) FOODS.fresh.add(n);
     renderFoods(); const c = $('s-cook'); if (c && c.classList.contains('folded')) SECT.toggle('cook');
     const t = $('cookfood'); if (t) setTimeout(() => t.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-    const p = el.dataset.f === 'src' && doc.querySelector(`#ckfoods select[data-ff="src"][data-n="${n}"]`); if (p) setTimeout(() => p.focus({ preventScroll: true }), 400);
   },
   advmode() { SECT.mode(false); },
   tofood() { const a = document.querySelector('#secbar a[href="#s-food"]'); if (a) a.click(); },
@@ -418,6 +418,7 @@ const ACT = {
   ip() { const v = $('ipin').value.trim(); post('text', 'Grill IP address', 'set', { value: v }).then(ok => { if (ok) { delete $('ipin').dataset.dirty; toast(v ? 'Grill address set' : 'Finding the grill automatically'); } }); },
 };
 function wire() {
+  doc.addEventListener('toggle', e => { const d = e.target; if (d && d.matches && d.matches('#journal details.jtaste')) tasteToggle(d); }, true);
   doc.addEventListener('click', e => {  // a part of the grill drawing -> its section
     const g = e.target.closest('#grillpic [data-go]'); if (!g) return;
     const el = $(g.dataset.go), bar = $('secbar');
@@ -702,17 +703,16 @@ function renderFood(u) {
       <div class="adv">${(pl => { const d = planDeviation(pl, t, Date.now()); return d == null ? '' : row('Plan', `<span class="chip ${Math.abs(d) <= 10 ? 'ok' : d < 0 ? 'warn' : ''}">${esc(planWords(d))}</span>`); })(parsePlan(T(L + ' plan'), u === '°F'))}
       ${pull != null ? row('Pull at', `${fmt(pull)}${esc(u)} <span class="muted">(coasts to target)</span>${pullExp(info) ? ' ' + EXP('A default until a couple of rests have been measured for this kind of meat: check with your thermometer.') : ''}`) : ''}
       ${pulled ? row('Ready to slice', rest != null ? (rest <= 0 ? 'now' : 'in ' + mins(rest)) : 'measuring…') : ''}
-      ${(() => { const bits = [prot && !/^Auto/i.test(prot) ? prot : '', num(w) > 0 ? fmt(num(w), 1) + ' ' + (w.uom || (isF() ? 'lb' : 'kg')) : ''].filter(Boolean);
-        // (The probe, cut and weight are set in one place: Cook > What's cooking. Which probe a food reads is set here.)
-        return `<div class="row adv"><span class="small muted">${esc(src ? 'Probe: ' + src : 'Probe')}</span><button class="btn" data-a="openfood" data-n="${i}" data-f="src" aria-label="Change probe: ${esc(fname || L)}">Change probe</button></div>
-        <div class="row adv"><span class="small muted">${esc(bits.join(' · ') || 'Cut and weight not set')}</span><button class="btn" data-a="openfood" data-n="${i}" aria-label="Edit food: ${esc(fname || L)}">Edit food</button></div>`; })()}
+      ${(() => { const bits = [prot && !/^Auto/i.test(prot) ? prot : '', num(w) > 0 ? fmt(num(w), 1) + ' ' + (w.uom || (isF() ? 'lb' : 'kg')) : '', src].filter(Boolean);
+        // (The cut, weight and probe are set in one place: Cook > Foods. Edit opens this food there.)
+        return `<div class="row adv"><span class="small muted">${esc(bits.join(' · ') || 'Cut, weight and probe not set')}</span><button class="btn" data-a="openfood" data-n="${i}" aria-label="Edit ${esc(fname || L)}">Edit</button></div>`; })()}
       <details class="more" data-k="more${i}"><summary>Cook details</summary>
         ${tog(L + ' wrapped', 'Wrapped')}${tog(L + ' pulled', 'Off the grill, resting')}
         ${rate ? row('Rising', num(rate) != null ? fmt(num(rate), 1) + ' ' + esc(rate.uom || '') : '--') : ''}
         ${info ? `<p class="note">${esc(info)}</p>` : ''}</details></div></article>`);
   }
   $('foodsub').textContent = cards.length ? cards.length + ' on the grill' : '';
-  put('food', (cards.join('') || '<div class="empty">No food probe is reading. Plug one in, or pick a thermometer for a food under Cook (What\'s cooking).</div>') + timerCard());
+  put('food', (cards.join('') || '<div class="empty">No food probe is reading. Plug one in, or pick a thermometer for a food under Cook › Foods.</div>') + timerCard());
 }
 
 let fuelMode = 'check';
@@ -1248,7 +1248,7 @@ function renderProg() {
   const cs = $('cooksub'); if (cs && cs.textContent !== sum) cs.textContent = sum;
   SECT.want('cook', false, sum || 'plan the next cook');
 }
-// What's cooking: the foods on the grill (the shared food list block below), with the photo buttons when the AI is set
+// Cook › Foods: the foods on the grill (the shared food list block below), with the photo buttons when the AI is set
 // up (Setup > AI).
 const FENV = {
   slots() {
@@ -1378,7 +1378,7 @@ const dayLabel = t => { const d = new Date(t * 1000), now = new Date(); const da
   return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); };
 
 // ==== BEGIN food list (shared block) ====
-// What's cooking, as foods rather than food slots. Identical in the integration's page.html and the controller's ui.js
+// Cook › Foods, as foods rather than food slots. Identical in the integration's page.html and the controller's ui.js
 // (tests/render_page.py checks). Each of the controller's six food slots reads one probe; a food is the slots that
 // share a food name ("Food N name"), so one food can have several probes (a turkey's breast and thigh), each with
 // where it is ("Food N spot") and its own target. A slot is in use once it has a name, a cut or a weight; the others
@@ -1992,10 +1992,20 @@ function renderPlan() {
 const recWords = r => [r.cut, r.weight_lb != null ? r.weight_lb + ' lb' : '', r.pit_f != null ? 'pit ' + r.pit_f + '°F' : '', r.stall_h != null ? 'stall ' + r.stall_h + ' h' : '',
   r.total_h + ' h total', r.wrapped === true ? 'wrapped' : '', r.outside_f != null ? r.outside_f + '–' + (r.outside_f + 5) + '°F outside' : '', r.season, r.rating ? r.rating + '★' : '', (r.tags || []).join(', ')].filter(Boolean).join(' · ');
 let journalAll = false;
+// "How was it?" is open for one cook at a time: the newest cook not yet rated to start with (null once you close it;
+// opening another closes the rest).
+let tasteOpen;
+function tasteToggle(d) {
+  const id = d.dataset.id;
+  if (d.open) {
+    tasteOpen = id;
+    document.querySelectorAll('#journal details.jtaste[open]').forEach(x => { if (x !== d) x.open = false; });
+  } else if (tasteOpen === id) tasteOpen = null;
+}
 function renderJournal() {
-  // The newest three (older ones behind "Show older"); "How was it?" starts open only on the newest cook not yet rated.
+  // The newest three (older ones behind "Show older").
   const J = JOURNAL, list = J.entries || [], shown = journalAll ? list : list.slice(0, 3), u = TU();
-  const newest = list.find(e => !e.rating && !(e.tags || []).length);
+  if (tasteOpen === undefined && list.length) { const n = list.find(e => !e.rating && !(e.tags || []).length); tasteOpen = n ? String(n.id) : null; }
   const sh = J.share || {}, pend = sh.enabled && !sh.auto ? list.find(e => e.share === 'pending' && e.record) : null;
   // One choice per cook (Contribute / Don't), shown as a pair: the pressed one is what was chosen. Sharing itself (on or
   // off, automatic) is set in one place: Setup > Cook data.
@@ -2014,7 +2024,7 @@ function renderJournal() {
       <div class="row jrow"><span class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${(e.rating || 0) >= n ? 'on' : ''}" data-a="jrate" data-id="${e.id}" data-n="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</span></div>
       ${sh.enabled && e.share === 'declined' && e.record ? contrib(e.id, 'declined') : ''}
       <div class="btns"><button class="btn" data-a="jreplay" data-id="${esc(e.id)}">Replay</button><button class="btn" data-a="jimg" data-id="${esc(e.id)}" aria-label="Share image: a picture of this cook" title="A picture of this cook (its chart, times and stars) to send or save">Share image</button></div>
-      <details class="more" data-k="t${e.id}"${e === newest ? ' open' : ''}><summary>How was it?${(e.tags || []).length ? ' · ' + esc(e.tags.join(', ')) : ''}${e.notes ? ' · ' + esc(e.notes.slice(0, 40)) + (e.notes.length > 40 ? '…' : '') : ''}</summary>
+      <details class="more jtaste" data-k="t${e.id}" data-id="${esc(e.id)}"${String(e.id) === tasteOpen ? ' open' : ''}><summary>How was it?${(e.tags || []).length ? ' · ' + esc(e.tags.join(', ')) : ''}${e.notes ? ' · ' + esc(e.notes.slice(0, 40)) + (e.notes.length > 40 ? '…' : '') : ''}</summary>
         <div class="taste">${TASTE.map((g, k) => `<span class="grp">${TASTE_GROUPS[k]}</span>` + g.map(t => `<button aria-pressed="${(e.tags || []).includes(t)}" data-a="jtag" data-id="${e.id}" data-t="${t}">${t}</button>`).join('')).join('')}</div>
         <label class="jnote"><span class="small muted">Notes: bark, tenderness, what you'd change</span><textarea id="jn-${e.id}" rows="2" maxlength="99" aria-label="Notes">${esc(e.notes || '')}</textarea></label>
         <div class="btns"><button class="btn pri" data-a="jnote" data-id="${e.id}">Save notes</button></div></details>
@@ -2094,11 +2104,11 @@ function renderSetup(u) {
     ${E('text_sensor', 'Grill Wi-Fi') ? row('Grill\'s Wi-Fi', esc(wifi && wifi !== 'unknown' ? wifi : 'not reported yet')) : ''}
     ${wifiSetup()}`);
   const h5 = E('binary_sensor', 'H5198 connected'), rssi = S('H5198 signal');
-  // (Which probe each food reads is set on its Food card, "Change probe": one place for it, not here as well.)
+  // (Which probe each food reads is set in Cook › Foods, "Edit" on its Food card: one place for it, not here as well.)
   const perFood = [1, 2, 3, 4, 5, 6].some(i => E('select', 'Food ' + i + ' probe'));
   put('sources', `<h3>Thermometers</h3>
-    <p class="note" style="margin-top:0">${perFood ? 'Which probe each food reads: "Change probe" on its Food card.' : 'This controller has fixed probes.'}</p>
-    ${perFood ? '<div class="btns"><button type="button" class="btn" data-a="tofood">Go to Food</button></div>' : ''}
+    <p class="note" style="margin-top:0">${perFood ? 'Which probe each food reads: "Edit" on its Food card (Cook › Foods)<span class="sbasic">, under Advanced</span>.' : 'This controller has fixed probes.'}</p>
+    ${perFood ? '<div class="btns adv"><button type="button" class="btn" data-a="tofood">Go to Food</button></div>' : ''}
     ${h5 ? row('H5198 thermometer', on(h5) ? 'receiving' + (rssi != null ? ' · ' + fmt(rssi) + ' dBm' : '') : 'not heard') + `<p class="note">${EXP('Direct H5198 readings follow Home Assistant\'s Govee decoder but haven\'t been checked against its display on a real cook yet.')} "Home Assistant" sources need Home Assistant running; the rest work without it.</p>` : ''}`);
   const ver = T('Firmware version'), rel = T('Release'), sig = S('Wi-Fi signal'), up = S('Uptime');
   const dur = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
@@ -2114,6 +2124,11 @@ function renderSetup(u) {
     ${E('button', 'Restart') ? `<div class="row"><span>Restart the controller<br><span class="muted small">Settings and learned cooks are kept; back in about 20 s.</span></span>
       <button class="btn${armed['Restart'] ? ' arm' : ''}" data-a="press" data-n="Restart" data-confirm="1">${armed['Restart'] ? 'Tap again to restart' : 'Restart'}</button></div>` : ''}`);
   const rs = resetRow(); put('reset', rs ? '<h3>Erase this controller</h3>' + rs : '');
+  // Basic's Setup: Connection and this (the rest is under Advanced). A locked page can still be unlocked here.
+  const rp = tog('Resume after a power cut', 'Resume after a power cut', 'After a cut during a cook (up to an hour): turns the grill back on if it was on, sends the targets again and resumes the program, then tells you.');
+  const lk = LOCAL && LOCAL.pin && !LOCAL.authed;
+  put('setbasic', rp || lk ? `${rp ? '<h3>Power cut</h3>' + rp : ''}${lk ? `<h3><span>This page's PIN</span><span class="chip bad">locked</span></h3>
+    <div class="row"><span>Enter the PIN to change anything from this browser.</span><button class="btn pri" data-a="unlock">Unlock</button></div>` : ''}` : '');
   put('foot', `<span>${esc(cfg.title || 'Smoker')}${T('Release') ? ' ' + esc(T('Release')) : ''} · served by the controller, works without Home Assistant</span><span>${Object.keys(ents).length} entities</span>`);
 }
 
@@ -2150,6 +2165,7 @@ function wizHidden() { try { return localStorage.getItem(WIZ_KEY) === '1'; } cat
 function openCard(id) {
   SECT.openSetup();
   const c = $(id), g = c && c.closest('details'); if (g) g.open = true;
+  if (c && c.closest('.adv') && SECT.basic()) SECT.mode(false);  // (Basic's Setup shows only Connection and power cuts)
   if (c) setTimeout(() => c.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
 }
 function renderStart() {
@@ -2280,8 +2296,8 @@ function renderAI() {
 // Assistant's): tests/render_page.py checks. Both pages have the same sections (data-sect), in the same order, and
 // every section folds from its heading. Planning comes first while nothing is cooking; during a cook, the cook does.
 // A section's starting fold is set by the page (SECT.want); a fold this browser chooses is remembered and wins.
-// Setup is a page of its own: the section bar's Setup button shows it alone (with "Back to the cook"), so the cook
-// isn't buried under settings; the phone's back gesture returns too.
+// Setup is a page of its own: the section bar's Setup button shows it alone, without the section bar, with one "Back to
+// the cook" at its top, so the cook isn't buried under settings; the browser's (and the phone's) back returns too.
 const SECT = (() => {
   const KEY = 'smoker-sections', MODE_KEY = 'smoker-mode';
   // Basic: what the Char-Griller app does (pit and food temperatures and targets, a timer, turbo/fan/lid, the chart,
@@ -2462,10 +2478,6 @@ const SECT = (() => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sect-back';
       b.textContent = '← Back to the cook'; b.addEventListener('click', closeSetup);
       st.insertBefore(b, h);
-      // ...and at its foot, so a long Setup page on a phone needn't be scrolled back up.
-      const f = document.createElement('div'); f.className = 'btns setup-back';
-      const b2 = b.cloneNode(true); b2.classList.remove('sect-back'); b2.addEventListener('click', closeSetup); f.appendChild(b2);
-      st.appendChild(f);
     }
     // A settings row with one switch in it toggles from anywhere on the row (not just the small knob).
     document.addEventListener('click', e => {

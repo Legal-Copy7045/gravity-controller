@@ -132,7 +132,9 @@ def crawl_view(pg, fr, page, width, mode, shots, errors):
         view["setup_page"] = {"screenshot": f"shots/{tag}-setup-page.png", "screens": ds["screens"]}
         results += [(k.replace(f"{page} {width} {mode} ›", f"{page} {width} {mode} setup ›"), c.replace(f"{mode}:", f"{mode} setup page:"), ok, det)
                     for k, c, ok, det in checks_for(page, width, mode, ds, list(errors)) if "menu label" not in k]
-        setup.first.click()
+        # (The Setup page hides the section bar: its one "Back to the cook" leaves it.)
+        back = fr.locator("[data-sect=setup] .sect-back")
+        (back.first if back.count() else setup.first).click()
         time.sleep(0.4)
     return view, results
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.7.1] - 2026-11-30
+
+The owner's choices from the 1.7.0 walkthrough, and its clear fixes.
+
+### Changed
+- Each Food card has one **Edit** button, on a row with the food, its weight and its probe; it opens the food in
+  Cook › Foods, where the probe is changed too.
+- **Setup** has no section bar and one "← Back to the cook", at the top; a line at the top says what's set on the other
+  dashboard instead.
+- **Basic mode's Setup** shows only Connection and "Resume after a power cut" (and Unlock on a locked controller
+  page); everything else is under Advanced. Get started's links switch to Advanced when they need to.
+- The Cook section's first card is called **Foods** (was "What's cooking").
+- The Home Assistant dashboard's Charcoal section is headed **Charcoal and upkeep**.
+- Controller page journal: one "How was it?" open at a time, and a closed one stays closed.
+
 ## [1.7.0] - 2026-11-30
 
 What the full check of 1.6.3 found (fixed without asking, per the project's rule), and the owner's choices from its

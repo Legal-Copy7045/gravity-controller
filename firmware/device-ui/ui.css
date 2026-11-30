@@ -242,7 +242,7 @@ html{background:#f2f4f6}
 .gx .start-item code{font:500 12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--sunk);padding:1px 6px;border-radius:6px;word-break:break-all}
 /* Setup on a page of its own (shared sections block) */
 .gx .view-off{display:none!important}
-.gx.setup-view .hero,.gx.setup-view #s-start{display:none!important}
+.gx.setup-view .hero,.gx.setup-view #s-start,.gx.setup-view #secbar{display:none!important}
 .gx .sect-back{display:none;align-self:flex-start}
 .gx.setup-view .sect-back{display:inline-flex}
 .gx.setup-view [data-sect="setup"] h2.sec .fold{display:none}
@@ -278,7 +278,7 @@ html{background:#f2f4f6}
 /* header: what the old Pit card added (the grill's own target, held steady, the last lid opening); page.html has the same */
 .gx .hero-st{margin:0;color:var(--ink-2)}
 .gx .hero-facts{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;color:var(--ink-2)}
-/* Cook: what's cooking · build the cook · when (phones: in that order; wide screens: build on the right) */
+/* Cook: foods · build the cook · when (phones: in that order; wide screens: build on the right) */
 .gx .cookgrid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start}
 @media (min-width:821px){.gx .cookgrid{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);grid-template-areas:"what build" "when when"}
   .gx .ck-what{grid-area:what}.gx .ck-build{grid-area:build}.gx .ck-when{grid-area:when}}
@@ -329,7 +329,6 @@ html{background:#f2f4f6}
   .gx .fracs .btn{min-height:44px;min-width:0}
   .gx .grillpic svg,.gx .grillpic img{max-height:170px;width:auto;max-width:100%;display:block;margin:0 auto}
 }
-.gx .setup-back{margin-top:16px}
 .gx .row.swrow{cursor:pointer}
 
 .gx .cr-tip{position:absolute;top:6px;z-index:5;display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}
@@ -373,6 +372,8 @@ html{background:#f2f4f6}
 .gx details.sgrp>.grid,.gx details.sgrp>.card{margin:4px 0 14px}
 .gx details.sgrp .card:empty{display:none}
 .gx:not(.basic) .basic-more{display:none}
+.gx:not(.basic) .sbasic,.gx .sbasic:empty{display:none}
+.gx .setup-other{margin:0 0 4px}
 .gx .basic-more{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .gx .ps-v{flex:1 1 200px;min-width:0}
 .gx .ps-v>select{flex:1 1 100%;width:100%;max-width:100%}
