@@ -1,6 +1,6 @@
 # Stable check IDs for the device stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: DEV-191
+# highest issued: DEV-201
 DEV-001: "food 1 has a reading"
 DEV-002: "1440px › hero shows the pit temperature"
 DEV-003: "1440px › grill drawing rendered"
@@ -191,3 +191,13 @@ DEV-188: "1440px › Remove takes a probe out of the food"
 DEV-189: "1440px › Remove this food clears it"
 DEV-190: "1440px › and the list is empty again"
 DEV-191: "PIN › Setup has Back to the cook at its foot too"
+DEV-192: "1440px › no per-food probe menus in Setup"
+DEV-193: "1440px › Change probe puts the focus on the food's probe menu"
+DEV-194: "390px › no per-food probe menus in Setup"
+DEV-195: "390px › Change probe puts the focus on the food's probe menu"
+DEV-196: "PIN › Setup's groups, in order"
+DEV-197: "PIN › the PIN card is under Safety"
+DEV-198: "PIN › Remove this cook needs a second tap"
+DEV-199: "PIN › before it's set up, the AI section says how"
+DEV-200: "PIN › Setup offers a factory reset, with a warning"
+DEV-201: "PIN › the factory reset is under Safety"
