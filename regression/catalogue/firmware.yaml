@@ -60,3 +60,11 @@
   since: 0.2.40
   docs: docs/standalone.md
   match: ["factory reset", "erases the controller"]
+- feature: "Smoker display (JC3248W535): cook, food, pit history, alerts, power, offline; controls through Home Assistant"
+  since: 1.8.0
+  docs: docs/display.md
+  match: ["^core:core tests: display:", "smoker-display", "^firmware:firmware config: display:", "^manual:.*[Ss]moker display"]
+- feature: "Last alert entity for the smoker display"
+  since: 1.8.0
+  docs: docs/display.md
+  match: ["^core:core tests: display: alerts", "^manual:.*alert screen"]

@@ -125,7 +125,7 @@ jobs:
     needs: [changes, versions]
     if: needs.changes.outputs.firmware == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       # A run that will really release (changes.release: a push or a release dispatch on main whose VERSION has no
       # tag yet): no build cache here, the real key in the signing job. Never for a re-run of an existing release.
@@ -134,6 +134,7 @@ jobs:
     # outputs, but it could replace an artifact): `firmware` checks them before it signs anything.
     outputs:
       sums: ${{ steps.sums.outputs.sums }}
+      display_sums: ${{ steps.sums.outputs.display_sums }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,11 +163,13 @@ jobs:
         run: |
           umask 077
           espsecure generate-signing-key --version 2 --scheme rsa3072 signing_key.pem >/dev/null
-      - name: Compile ESP32-S3 firmware
+          cp signing_key.pem display/signing_key.pem
+      - name: Compile ESP32-S3 firmware (the controller, then the smoker display)
         working-directory: firmware
         run: |
-          trap 'rm -f signing_key.pem' EXIT
+          trap 'rm -f signing_key.pem display/signing_key.pem' EXIT
           esphome compile gravity980-bridge.yaml
+          esphome compile display/smoker-display.yaml
       - name: Save the ESPHome toolchain cache
         if: env.IS_DEFAULT != 'true' && steps.fwcache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -177,12 +180,15 @@ jobs:
         run: esphome config tests/configs/no-ha.yaml
       - name: Fingerprints of the files for the signing job
         id: sums
-        working-directory: firmware/.esphome/build/gravity980/build
         run: |
-          sums=$(sha256sum gravity980-unsigned.bin bootloader/bootloader.bin partition_table/partition-table.bin \
-                 ota_data_initial.bin flasher_args.json | awk '{print $1 ":" $2}' | tr '\n' ' ')
+          parts="bootloader/bootloader.bin partition_table/partition-table.bin ota_data_initial.bin flasher_args.json"
+          sums=$(cd firmware/.esphome/build/gravity980/build && sha256sum gravity980-unsigned.bin $parts \
+                 | awk '{print $1 ":" $2}' | tr '\n' ' ')
+          display_sums=$(cd firmware/display/.esphome/build/smoker-display/build && \
+                         sha256sum smoker-display-unsigned.bin $parts | awk '{print $1 ":" $2}' | tr '\n' ' ')
           echo "sums=$sums" >> "$GITHUB_OUTPUT"
-          echo "$sums"
+          echo "display_sums=$display_sums" >> "$GITHUB_OUTPUT"
+          echo "$sums"; echo "$display_sums"
       - name: Upload the unsigned app and the flash parts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -193,6 +199,18 @@ jobs:
             firmware/.esphome/build/gravity980/build/partition_table/partition-table.bin
             firmware/.esphome/build/gravity980/build/ota_data_initial.bin
             firmware/.esphome/build/gravity980/build/flasher_args.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Upload the smoker display's unsigned app and flash parts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: display-unsigned
+          path: |
+            firmware/display/.esphome/build/smoker-display/build/smoker-display-unsigned.bin
+            firmware/display/.esphome/build/smoker-display/build/bootloader/bootloader.bin
+            firmware/display/.esphome/build/smoker-display/build/partition_table/partition-table.bin
+            firmware/display/.esphome/build/smoker-display/build/ota_data_initial.bin
+            firmware/display/.esphome/build/smoker-display/build/flasher_args.json
           if-no-files-found: error
           retention-days: 3
 
@@ -233,23 +251,33 @@ jobs:
         with:
           name: firmware-unsigned
           path: build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: display-unsigned
+          path: build-display
       # The files are the ones firmware-build made (its job output): nothing else gets signed.
       - name: Check the fingerprints before signing
         env:
           SUMS: ${{ needs.firmware-build.outputs.sums }}
+          DISPLAY_SUMS: ${{ needs.firmware-build.outputs.display_sums }}
         run: |
-          [ -n "$SUMS" ] || { echo "::error::firmware-build gave no fingerprints"; exit 1; }
-          n=0
-          for e in $SUMS; do
-            want="${e%%:*}"; f="${e#*:}"
-            got=$(sha256sum "build/$f" | cut -d' ' -f1) || { echo "::error::missing build/$f"; exit 1; }
-            [ "$got" = "$want" ] || { echo "::error::build/$f isn't the file firmware-build made"; exit 1; }
-            n=$((n + 1))
-          done
-          [ "$n" = 5 ] || { echo "::error::expected 5 fingerprints, got $n"; exit 1; }
-          echo "all $n files match"
-      # Released firmware is signed, and controllers only accept updates signed with the same key
-      # (firmware/gravity980-bridge.yaml, signed_ota_verification). The key exists only for this step.
+          check() {
+            local dir="$1" sums="$2" n=0
+            [ -n "$sums" ] || { echo "::error::firmware-build gave no fingerprints for $dir"; exit 1; }
+            for e in $sums; do
+              want="${e%%:*}"; f="${e#*:}"
+              got=$(sha256sum "$dir/$f" | cut -d' ' -f1) || { echo "::error::missing $dir/$f"; exit 1; }
+              [ "$got" = "$want" ] || { echo "::error::$dir/$f isn't the file firmware-build made"; exit 1; }
+              n=$((n + 1))
+            done
+            [ "$n" = 5 ] || { echo "::error::expected 5 fingerprints for $dir, got $n"; exit 1; }
+            echo "$dir: all $n files match"
+          }
+          check build "$SUMS"
+          check build-display "$DISPLAY_SUMS"
+      # Released firmware is signed, and controllers and displays only accept updates signed with the same key
+      # (firmware/gravity980-bridge.yaml, firmware/display/smoker-display.yaml: signed_ota_verification). The key
+      # exists only for this step.
       - name: Sign the app
         env:
           OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
@@ -264,20 +292,25 @@ jobs:
           fi
           espsecure sign-data --version 2 --keyfile signing_key.pem --output build/gravity980.bin build/gravity980-unsigned.bin
           espsecure verify-signature --version 2 --keyfile signing_key.pem build/gravity980.bin
+          espsecure sign-data --version 2 --keyfile signing_key.pem --output build-display/smoker-display.bin \
+            build-display/smoker-display-unsigned.bin
+          espsecure verify-signature --version 2 --keyfile signing_key.pem build-display/smoker-display.bin
       - name: Update image and factory image (as ESPHome makes them)
         run: |
           cp build/gravity980.bin build/firmware.ota.bin
+          cp build-display/smoker-display.bin build-display/firmware.ota.bin
           python3 - <<'PY'
           import json, subprocess
-          fa = json.load(open("build/flasher_args.json"))
-          parts = []
-          for addr, f in sorted(fa["flash_files"].items(), key=lambda kv: int(kv[0], 16)):
-              parts += [addr, "build/" + f]
-          subprocess.run(["esptool", "--chip", fa["extra_esptool_args"]["chip"], "merge-bin", "--flash-size", "16MB",
-                          "-o", "build/firmware.factory.bin"] + parts, check=True)
+          for d in ("build", "build-display"):
+              fa = json.load(open(f"{d}/flasher_args.json"))
+              parts = []
+              for addr, f in sorted(fa["flash_files"].items(), key=lambda kv: int(kv[0], 16)):
+                  parts += [addr, f"{d}/{f}"]
+              subprocess.run(["esptool", "--chip", fa["extra_esptool_args"]["chip"], "merge-bin", "--flash-size", "16MB",
+                              "-o", f"{d}/firmware.factory.bin"] + parts, check=True)
           PY
       - name: Assemble site
-        run: python3 .github/scripts/make_site.py _site build firmware/base.yaml
+        run: python3 .github/scripts/make_site.py _site build firmware/base.yaml --display build-display
       - name: Upload Pages artifact
         if: env.IS_DEFAULT == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

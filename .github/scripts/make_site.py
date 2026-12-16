@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Assemble the GitHub Pages site: web installer page, firmware and manifest.
 
-Usage: make_site.py <output dir> <esphome build dir> <device yaml>
+Usage: make_site.py <output dir> <esphome build dir> <device yaml> [--display <display build dir>] [--no-vendor]
+
+With --display, the smoker display's images and firmware/display-manifest.json are added the same way (its version is
+the same as the controller's).
 
 firmware/manifest.json serves two purposes:
   * ESP Web Tools reads `builds[].parts` to flash a new board from the browser.
@@ -66,6 +69,35 @@ def vendor_esp_web_tools(out: Path) -> None:
         sys.exit("esp-web-tools: install-button.js missing from the package")
 
 
+def add_display(fw: Path, build_dir: Path, version: str) -> None:
+    title, slug = "Smoker display", "smoker-display"
+    factory, ota = build_dir / "firmware.factory.bin", build_dir / "firmware.ota.bin"
+    for f in (factory, ota):
+        if not f.is_file():
+            sys.exit(f"missing display build output: {f}")
+    shutil.copy(factory, fw / f"{slug}.factory.bin")
+    shutil.copy(ota, fw / f"{slug}.ota.bin")
+    manifest = {
+        "name": title,
+        "version": version,
+        "home_assistant_domain": "esphome",
+        "new_install_prompt_erase": True,
+        "builds": [
+            {
+                "chipFamily": "ESP32-S3",
+                "parts": [{"path": f"{slug}.factory.bin", "offset": 0}],
+                "ota": {
+                    "path": f"{slug}.ota.bin",
+                    "md5": hashlib.md5(ota.read_bytes()).hexdigest(),
+                    "summary": f"{title} {version}",
+                    "release_url": f"{RELEASES}/tag/v{version}",
+                },
+            }
+        ],
+    }
+    (fw / "display-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+
 def main() -> None:
     out, build_dir, yaml_path = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
     version = project_version(yaml_path)
@@ -96,6 +128,8 @@ def main() -> None:
         ],
     }
     (fw / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    if "--display" in sys.argv:
+        add_display(fw, Path(sys.argv[sys.argv.index("--display") + 1]), version)
     page = (REPO / "web" / "index.html").read_text().replace("{{VERSION}}", version)
     (out / "index.html").write_text(page)
     if "--no-vendor" not in sys.argv:

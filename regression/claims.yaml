@@ -3,7 +3,7 @@
 - id: CLM-001
   claim: Only firmware signed with this project's key is installed over the network, never an older version.
   where: [docs/security.md, README.md]
-  code: ["firmware/*.yaml", "components/standalone/standalone_update_guard.cpp", ".github/workflows/ci.yml"]
+  code: ["firmware/*.yaml", "firmware/display/*.yaml", "components/standalone/standalone_update_guard.cpp", ".github/workflows/ci.yml"]
 - id: CLM-002
   claim: No firmware upload over the LAN (no ESPHome OTA port, no upload on the device page).
   where: [docs/security.md]
@@ -64,3 +64,7 @@
   claim: Power off needs two taps, and Home Assistant's factory reset needs two presses within 10 s.
   where: [docs/security.md, docs/features.md]
   code: ["firmware/device-ui/*", "custom_components/smoker/frontend/*", "homeassistant/packages/smoker.yaml", "firmware/*.yaml"]
+- id: CLM-017
+  claim: The smoker display installs only firmware signed with the project's key, has no web page and no firmware upload over the network, takes Wi-Fi setup only in its 15-minute window (Bluetooth after a BOOT press), never talks to the controller directly, and acts only on the smoker's pit target, program, power and food Wrapped/Pulled entities through Home Assistant; turning the grill off or on still takes the controller's two presses.
+  where: [docs/display.md, docs/security.md]
+  code: ["firmware/display/*", ".github/workflows/ci.yml", ".github/scripts/make_site.py"]

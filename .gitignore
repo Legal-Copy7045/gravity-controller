@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 tests/test_core
+tests/test_display
 secrets.yaml
 /build/
 tests/screens/
@@ -10,5 +11,6 @@ tests/e2e-scen-*.log
 tests/webui-*.log
 .pytest_cache/
 firmware/signing_key.pem
+firmware/display/signing_key.pem
 *.pem
 regression/out/

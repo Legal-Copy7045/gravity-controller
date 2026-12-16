@@ -1,6 +1,6 @@
 # Stable check IDs for the firmware stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: FW-017
+# highest issued: FW-023
 FW-001: "config valid: firmware/gravity980-bridge.yaml"
 FW-002: "compiles: firmware/gravity980-bridge.yaml"
 FW-003: "config valid: tests/configs/no-ha.yaml"
@@ -17,3 +17,9 @@ FW-013: "local only: update checks go nowhere"
 FW-015: "Home Assistant keeps the Clear PIN and Factory reset buttons (convenience, 1.4.2)"
 FW-016: "no firmware upload over the network (web_server ota off, no esphome OTA port)"
 FW-017: "Bluetooth Wi-Fi setup needs the BOOT button"
+FW-018: "config valid: firmware/display/smoker-display.yaml"
+FW-019: "compiles: firmware/display/smoker-display.yaml"
+FW-020: "display: signed OTA verification and downgrade protection on"
+FW-021: "display: no web page and no firmware upload over the network"
+FW-022: "display: Bluetooth Wi-Fi setup needs the BOOT button"
+FW-023: "display: only the pit target, program, power and food switches are acted on"

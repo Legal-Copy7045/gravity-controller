@@ -1,0 +1,176 @@
+# Smoker display: a touch screen for the kitchen or the patio that shows what the smoker is doing and has its main
+# controls (docs/display.md). Hardware: Guition JC3248W535 (ESP32-S3, 16 MB flash, 8 MB PSRAM, 3.5" 320x480
+# capacitive touch, AXS15231B), used in landscape. It reads the smoker's entities from Home Assistant and acts through
+# Home Assistant actions (allow it to: Settings > Devices > ESPHome > the display > Configure > "Allow the device to
+# perform Home Assistant actions"). It never talks to the controller itself.
+#
+# Prebuilt and signed like the controller (GitHub Pages installer, updates over the air). Building your own? Override
+# the substitutions: `smoker` is the start of the controller's entity ids (sensor.smoker_pit_temperature).
+
+substitutions:
+  project_version: "1.8.0"
+  name: smoker-display
+  friendly_name: Smoker display
+  smoker: smoker                   # the controller's entity id prefix in Home Assistant
+  temperature_unit: "F"            # F or C, as Home Assistant shows the smoker's temperatures
+  clock_24h: "false"               # "true" for a 24-hour clock
+  update_manifest: https://legal-copy7045.github.io/gravity-controller/firmware/display-manifest.json
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  name_add_mac_suffix: false
+  min_version: 2026.11.0
+  project:
+    name: legal-copy7045.smoker-display
+    version: ${project_version}
+  includes:
+    - smoker_display.h
+    - display_ui.h
+  build_flags:
+    - -Werror=misleading-indentation
+
+# Signed updates, as on the controller (firmware/gravity980-bridge.yaml): the released firmware is signed with the
+# project's key and the display only takes updates signed with it, never an older version. CI compiles with a
+# throwaway key and signs afterwards. No eFuses are burned.
+esp32:
+  variant: esp32s3
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    advanced:
+      signed_ota_verification:
+        signing_key: signing_key.pem
+      enable_ota_downgrade_protection: true
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: INFO
+
+safe_mode:
+  boot_is_good_after: 10min
+packages:
+  screens: !include screens.yaml
+
+# ------------------------------------------------------------------ network, Home Assistant, updates
+
+wifi:
+  reboot_timeout: 0s
+  ap:
+    # Open setup hotspot after 90 s without Wi-Fi, only in the setup window below (as on the controller).
+    ssid: "${friendly_name} setup"
+  on_connect:
+    - lambda: wifi::global_wifi_component->set_ap_timeout(0);
+
+# Setup window: the setup hotspot, Improv and Home Assistant adopting the display work only in the first 15 minutes
+# after it's powered on; once Home Assistant has set the API key, the API needs it.
+provisioning:
+  timeout: 15min
+
+captive_portal:
+improv_serial:
+improv_ble:
+  # Wi-Fi setup over Bluetooth only after a press of the BOOT button on the back (someone holding the display).
+  authorizer: boot_button
+
+api:
+  encryption: {}
+  reboot_timeout: 0s             # no Home Assistant: show the last readings rather than restart
+  homeassistant_services: true   # the controls (Home Assistant asks you to allow them)
+  homeassistant_states: true
+
+# No web page and no firmware upload on the LAN: updates come signed from this project's releases only.
+ota:
+  - platform: http_request
+
+http_request:
+  timeout: 15s
+
+update:
+  - platform: http_request
+    id: firmware_update
+    name: Firmware
+    source: ${update_manifest}
+    update_interval: 6h
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+# ------------------------------------------------------------------ hardware
+
+spi:
+  id: quad_spi
+  type: quad
+  clk_pin: 47
+  data_pins: [21, 48, 40, 39]
+
+i2c:
+  sda: 4
+  scl: 8
+  id: touch_bus
+
+display:
+  - platform: mipi_spi
+    id: screen
+    model: JC3248W535
+    auto_clear_enabled: false
+    update_interval: never
+
+touchscreen:
+  - platform: axs15231
+    id: touch
+    display: screen
+    i2c_id: touch_bus
+    interrupt_pin: 3
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: 1
+    frequency: 20kHz
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Screen
+    icon: mdi:brightness-6
+    output: backlight_pwm
+    restore_mode: RESTORE_DEFAULT_ON
+    default_transition_length: 250ms
+
+binary_sensor:
+  - platform: gpio
+    id: boot_button
+    internal: true
+    pin:
+      number: GPIO0
+      ignore_strapping_warning: true
+      inverted: true
+      mode: {input: true, pullup: true}
+
+sensor:
+  - platform: wifi_signal
+    name: Wi-Fi signal
+    update_interval: 60s
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: version
+    name: ESPHome version
+    hide_timestamp: true
+    entity_category: diagnostic
+  - platform: wifi_info
+    ip_address:
+      id: ip
+      entity_category: diagnostic
+
+lvgl:
+  displays: [screen]
+  touchscreens: [touch]
+  rotation: 90
+  buffer_size: 25%

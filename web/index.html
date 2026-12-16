@@ -74,6 +74,17 @@
   </section>
 
   <section class="card">
+    <h2>Optional: the smoker display</h2>
+    <p style="margin:0 0 12px">A 3.5" touch screen (Guition JC3248W535) that shows the cook and has the main controls, through Home Assistant. See <a href="https://github.com/Legal-Copy7045/gravity-controller/blob/HEAD/docs/display.md">the display guide</a>.</p>
+    <esp-web-install-button manifest="firmware/display-manifest.json">
+      <button slot="activate">Install the smoker display</button>
+      <span slot="unsupported" class="warn">Your browser can't flash boards. Open this page in Chrome or Edge on a computer.</span>
+      <span slot="not-allowed" class="warn">This page must be opened over HTTPS.</span>
+    </esp-web-install-button>
+    <p class="muted" style="margin-top:12px">Then add “Smoker display” in Home Assistant and turn <em>Allow the device to perform Home Assistant actions</em> <strong>on</strong> for the display (only the display: its buttons work through Home Assistant).</p>
+  </section>
+
+  <section class="card">
     <h2>No Home Assistant?</h2>
     <p style="margin:0">Open <code>http://gravity980.local</code> (or the controller's IP address; on Android use the IP) on your phone, on the same Wi-Fi. A <em>Get started</em> list sets up a PIN, the grill, phone alerts and the weather. See <a href="https://github.com/Legal-Copy7045/gravity-controller/blob/HEAD/docs/standalone.md">running without Home Assistant</a>.</p>
   </section>

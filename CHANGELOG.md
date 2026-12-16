@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.0] - 2026-12-16
+
+### Added
+- **Smoker display**: firmware for a 3.5" touch screen (Guition JC3248W535, landscape) that shows the cook and has the
+  main controls, through Home Assistant (docs/display.md). Screens: the cook (pit, target with -/+, up to three foods,
+  the program, Pause/Resume), one food (estimate, range, rate, Wrapped it / Pulled it), the pit history (a graph of
+  the last hour, three hours or the whole cook against the target, with the average, low/high and time within the
+  band), alerts, grill off (turn it on, settings), turning the grill off (the controller's two presses) and the last
+  readings when the connection drops. Signed and updated over the air like the controller; installed from the same
+  web installer.
+- The controller has a **Last alert** entity (the newest alert worth a look), which the display shows.
+
 ## [1.7.1] - 2026-11-30
 
 The owner's choices from the 1.7.0 walkthrough, and its clear fixes.

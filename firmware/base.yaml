@@ -4,7 +4,7 @@
 # that will never see Home Assistant can include this file alone. Override any substitution.
 
 substitutions:
-  project_version: "1.7.1"
+  project_version: "1.8.0"
   name: gravity980
   friendly_name: Smoker
   temperature_unit: "F"            # F or C: the controller's own unit (HA converts for display anyway)
@@ -407,6 +407,12 @@ text_sensor:
     icon: mdi:power
     update_interval: 2s
     lambda: return id(grill).power_prompt();
+  # The newest alert (on_notify, below), for the smoker display.
+  - platform: template
+    id: last_alert
+    name: Last alert
+    icon: mdi:alert-outline
+    update_interval: never
   # The loaded cook program as the controller parsed it (its own syntax; empty = none), so Home Assistant can check
   # what it actually runs. Home Assistant keeps states to 255 characters: a longer one says so instead.
   - platform: template
@@ -821,6 +827,25 @@ cook_assistant:
     # Straight to your phone (ntfy, Pushover, Telegram), as chosen on the device page (Setup > Notifications);
     # home-assistant.yaml adds the copy via Home Assistant. Critical alarms always go direct too.
     - lambda: id(local).notify(title, message, priority, tag);
+    # The newest alert worth a look (priority 1-2) for the smoker display (firmware/display): "P HH:MM", the title
+    # and the message on three lines, cut to Home Assistant's 255 characters.
+    - lambda: |-
+        if (priority < 1) return;
+        std::string s = std::to_string(priority > 2 ? 2 : priority);
+        auto t = id(sntp_time).now();
+        if (t.is_valid()) {
+          char b[8];
+          std::snprintf(b, sizeof(b), " %02d:%02d", t.hour, t.minute);
+          s += b;
+        }
+        s += "\n" + title + "\n" + message;
+        if (s.size() > 255) {
+          s.resize(252);
+          while (!s.empty() && (s.back() & 0xC0) == 0x80) s.pop_back();   // not in the middle of a character
+          if (!s.empty() && (s.back() & 0x80)) s.pop_back();
+          s += "...";
+        }
+        id(last_alert).publish_state(s);
   on_cook_complete:
     - lambda: id(local).add_cook(json);   # the controller's own journal (device page)
   presets:

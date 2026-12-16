@@ -6,8 +6,12 @@ SRC = test_core.cpp ../components/gravity980/protocol.cpp ../components/cook_ass
 test_core: $(SRC) $(wildcard ../components/*/*.h)
 	$(CXX) $(CXXFLAGS) -o $@ $(SRC)
 
-run: test_core
+test_display: test_display.cpp ../firmware/display/smoker_display.h
+	$(CXX) $(CXXFLAGS) -o $@ test_display.cpp
+
+run: test_core test_display
 	./test_core
+	./test_display
 
 .PHONY: run
 .DEFAULT_GOAL := run

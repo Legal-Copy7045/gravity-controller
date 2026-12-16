@@ -11,9 +11,8 @@ external_components:
 # A statement indented as if it were inside an `if` without braces fails the build (it would run unconditionally:
 # the 1.0.0 device page's plan/fuel/journal/sharing routes were broken by exactly that).
 esphome:
-  platformio_options:
-    build_flags:
-      - -Werror=misleading-indentation
+  build_flags:
+    - -Werror=misleading-indentation
 
 # Signed updates: the released firmware is signed with the project's key, and a controller running it only accepts
 # updates signed with the same key, and never an older version (downgrade protection). CI compiles with a throwaway

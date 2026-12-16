@@ -48,3 +48,11 @@
   check: "GitHub Settings: the release-signing (and github-pages) environments allow only the default branch"
   steps: "Settings > Environments > release-signing: Deployment branches = Selected branches, only main (optionally a required reviewer). The same for github-pages. The signing key is only safe if this holds; the repository can't show it."
   last: "2026-11-26: checked by the owner in GitHub Settings"
+- key: smoker display on the real screen
+  check: "Smoker display (JC3248W535): every screen draws in landscape with the right colours, touch lands where tapped, and the pit graph fills in during a cook"
+  steps: "Flash the display from the web installer, add it to Home Assistant. Check Cooking, a food, Tap the pit (1 h / 3 h / Cook), Grill off, Settings (brightness slider) and No connection (stop Home Assistant for 30 s). Text fits, nothing upside down or mirrored, taps hit the button under the finger."
+  last: "not done yet"
+- key: smoker display controls through Home Assistant
+  check: "Smoker display controls: target -/+, Pause/Resume, Wrapped/Pulled, turn off (two taps) and on (two taps) reach the controller; an alert appears and Got it clears it"
+  steps: "With 'Allow the device to perform Home Assistant actions' on for the display only. Grill unlit: -/+ changes Pit target in Home Assistant; Pause/Resume a test program; Wrapped it/Pulled it toggle Food 1's switches; power button then Turn off turns the grill off, Keep it on doesn't; Turn the grill on twice turns it on. Trigger an alert (lid open 2 min): the alert screen shows it."
+  last: "not done yet"

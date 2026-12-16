@@ -1,0 +1,82 @@
+# Smoker display
+
+An optional 3.5" touch screen that shows what the smoker is doing and has its main controls. Put it in the kitchen
+or on the patio. It works through Home Assistant: it reads the smoker's entities there and its buttons run Home
+Assistant actions. It never talks to the controller directly, so it adds nothing to the controller's network exposure.
+
+## Hardware
+
+**Guition JC3248W535** (sold as "JC3248W535C", "-I-Y" with a case): ESP32-S3 with 16 MB flash and 8 MB PSRAM, a 320x480
+IPS panel (AXS15231B, QSPI) with capacitive touch, USB-C. The display runs it in landscape (480x320). Other boards
+need their own YAML (display, touch and backlight pins).
+
+Pins used: display QSPI CS 45, CLK 47, D0-D3 21/48/40/39; backlight GPIO 1 (PWM); touch I2C SDA 4, SCL 8, INT 3;
+BOOT button GPIO 0. The speaker, SD card slot and battery connector aren't used.
+
+## Install
+
+1. Open the [web installer](https://legal-copy7045.github.io/gravity-controller/) in Chrome or Edge on a computer, plug
+   the display in with a USB-C data cable and click **Install the smoker display**. Enter your Wi-Fi when asked
+   (2.4 GHz). Not asked? Within 15 minutes of powering it on, join the **Smoker display setup** hotspot from your phone
+   (it appears after 90 s without Wi-Fi), or press the BOOT button on the back and use Bluetooth (Improv).
+2. In Home Assistant, add the discovered **Smoker display** (within 15 minutes of powering it on).
+3. On its ESPHome device page, click **Configure** and turn on **Allow the device to perform Home Assistant actions**.
+   Without it the screen shows everything but its buttons do nothing. (Leave it off for the controller itself.)
+4. Restart the controller once after updating it to 1.8.0, so Home Assistant has its new **Last alert** entity.
+
+Updates come over the air like the controller's: an update appears on the display's device in Home Assistant. They're
+signed with the project's key, and the display refuses anything else (see [security](security.md)).
+
+### Your own entity names
+
+The display looks for the controller's default entity ids (`sensor.smoker_pit_temperature`, `number.smoker_pit_target`,
+`sensor.smoker_food_1_temperature` and so on). If your controller's entities start with something other than `smoker_`,
+or you use °C or a 24-hour clock, build the display yourself: copy the `firmware/display` folder, change the
+substitutions at the top of `smoker-display.yaml` and compile it with ESPHome 2026.11 or newer:
+
+```yaml
+substitutions:
+  smoker: smoker            # the controller's entity id prefix
+  temperature_unit: "F"     # or "C"
+  clock_24h: "false"        # "true" for 14:47
+```
+
+A build of your own needs a signing key of your own (`espsecure generate-signing-key --version 2 --scheme rsa3072
+signing_key.pem` next to the YAML), and from then on takes only updates signed with it.
+
+## The screens
+
+The display picks the screen that fits: the cook while the grill is on, a cook is active or a program is running;
+"Grill off" otherwise; an alert as soon as the controller sends one; the last readings when the connection drops. A
+screen you opened (a food, the pit history, settings) goes back to the cook after 3 minutes without a touch.
+
+- **Cooking:** the grill's link and how long the cook has run; the pit temperature and how it's doing against the
+  target; the target with **-** and **+** (5 °F or 2 °C a tap, sent to Home Assistant at once); up to three foods in
+  use (temperature, target, stall or rate, estimated finish); the program's step and **Pause**/**Resume**; the power
+  button.
+- **Tap the pit:** the pit temperature as a graph against the target (dashed) for the last hour, three hours or the
+  whole cook, with the average, low and high and the share of time within 10 °F (5 °C) of the target. The display
+  records this itself, a reading every 30 seconds for up to 24 hours: it starts afresh when the display restarts.
+- **Tap a food:** its temperature, the stage it's in, where to pull it, the estimated finish and range, how fast it's
+  rising, and **Wrapped it** / **Pulled it** (tap again to undo).
+- **Alert:** the controller's newest alert (fire out, pit off target, food done, charcoal, lid...), red when urgent.
+  **Got it** clears it; an alert already there when the display starts isn't shown again.
+- **Turning the grill off:** the controller turns the grill off only on a second press within 10 seconds. The power
+  button is the first press; this screen's **Turn off** is the second. **Keep it on**, or waiting, does nothing.
+- **Grill off:** the pit reading, the program loaded, the charcoal level, **Turn the grill on** (tap twice, the same
+  way) and **Settings** (brightness, version, address).
+- **No connection:** when Home Assistant, or the controller, goes away: the last readings and when they were taken.
+  The controls come back with the connection.
+
+The mock-ups the screens were built from are in the project's design notes (not in the repository).
+
+## Security
+
+- No web page and no firmware upload over the network; updates only from this project's signed releases.
+- The setup hotspot, Improv and Home Assistant adoption only in the 15 minutes after power-on; Bluetooth setup only
+  after a press of the BOOT button.
+- The display can run any Home Assistant action once you allow it to (that's Home Assistant's switch, all or
+  nothing); the firmware itself only runs: `number.set_value` on the pit target, `button.press` on the controller's
+  Pause/Resume program and Turn the grill off/on buttons, and `switch.toggle` on a food's Wrapped/Pulled switches.
+- Anyone who can touch the screen can change the pit target, pause the program and turn the grill off or on (with the
+  two taps). Put it where you'd put the grill's own control panel.
