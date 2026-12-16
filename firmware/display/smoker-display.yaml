@@ -80,7 +80,7 @@ improv_ble:
 api:
   encryption: {}
   reboot_timeout: 0s             # no Home Assistant: show the last readings rather than restart
-  homeassistant_services: true   # the controls (Home Assistant asks you to allow them)
+  homeassistant_services: true   # the controls, sent as esphome.smoker_display events (no Home Assistant actions)
   homeassistant_states: true
 
 # No web page and no firmware upload on the LAN: updates come signed from this project's releases only.

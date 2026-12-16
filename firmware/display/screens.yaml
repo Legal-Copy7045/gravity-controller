@@ -84,7 +84,26 @@ text_sensor:
 
 # ------------------------------------------------------------------ state
 
+# The display secret: Home Assistant's Smoker integration hands it over (action set_display_secret) each time the
+# display connects, and it goes with every control the display sends, so the integration knows the event came from a
+# display and not from some other ESPHome device (custom_components/smoker/display_events.py).
+api:
+  actions:
+    - action: set_display_secret
+      variables:
+        secret: string
+      then:
+        - lambda: |-
+            if (secret.size() > 64) return;
+            for (char c : secret)
+              if (c < 0x20 || c > 0x7e) return;
+            if (secret != id(display_secret)) id(display_secret) = secret;
+
 globals:
+  - id: display_secret
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 64
   - id: clock_offset      # seconds added to the uptime for the history's clock (0 here; a test build sets it)
     type: uint32_t
     initial_value: "0"
@@ -314,7 +333,7 @@ script:
           } else if (page == 2) {  // ---------------- pit history
             text(id(p_title), "Pit " + temp(p));
             text(id(p_sub), "target " + temp(tgt));
-            const uint32_t t = now / 1000 + id(clock_offset);
+            const uint32_t t = smoker_display::uptime_s(now) + id(clock_offset);
             uint32_t from;
             if (id(pit_window) > 0) {
               from = t > uint32_t(id(pit_window)) ? t - id(pit_window) : 0;
@@ -432,30 +451,36 @@ script:
           condition:
             lambda: return !std::isnan(id(want_target));
           then:
-            - homeassistant.action:
-                action: number.set_value
+            - homeassistant.event:
+                event: esphome.smoker_display
                 data:
-                  entity_id: number.${smoker}_pit_target
+                  command: set_target
                   value: !lambda return to_string(int(id(want_target)));
+                  secret: !lambda return id(display_secret);
             - script.execute: draw
 
   - id: press
     parameters:
       button: string
     then:
-      - homeassistant.action:
-          action: button.press
+      - homeassistant.event:
+          event: esphome.smoker_display
           data:
-            entity_id: !lambda return "button.${smoker}_" + button;
+            command: press
+            button: !lambda return button;
+            secret: !lambda return id(display_secret);
 
   - id: toggle_food
     parameters:
       what: string
     then:
-      - homeassistant.action:
-          action: switch.toggle
+      - homeassistant.event:
+          event: esphome.smoker_display
           data:
-            entity_id: !lambda return "switch.${smoker}_food_" + to_string(id(sel_food) + 1) + "_" + what;
+            command: toggle
+            food: !lambda return to_string(id(sel_food) + 1);
+            what: !lambda return what;
+            secret: !lambda return id(display_secret);
       - lambda: id(nav_since) = millis();
 
 interval:
@@ -464,7 +489,7 @@ interval:
       - script.execute: route
   - interval: 5s
     then:
-      - lambda: smoker_display::history().add(millis() / 1000 + id(clock_offset), id(pit).state, id(pit_target).state);
+      - lambda: smoker_display::history().add(smoker_display::uptime_s(millis()) + id(clock_offset), id(pit).state, id(pit_target).state);
 
 # ------------------------------------------------------------------ the screens (docs/display.md has the mock-ups)
 

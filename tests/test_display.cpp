@@ -121,6 +121,18 @@ static void history() {
   CHECK(xs[m - 1] == 407);
   CHECK(ys[0] > ys[m - 1]);  // 225 is lower on the screen than 250
   CHECK(p.plot(100, 100, 408, 150, sc, false, xs, ys, 60) == 0);
+
+  // millis() wraps after 49.7 days: the clock carries on, and history keeps recording (and restarts if time goes back).
+  Uptime up;
+  CHECK(up.seconds(4294960000u) == 4294960u);
+  CHECK(up.seconds(5000u) == uint32_t((4294967296ull + 5000) / 1000));
+  PitHistory w;
+  CHECK(w.add(4294900, 250, 250));
+  CHECK(w.add(4294960, 250, 250));
+  int kept = 0;
+  for (uint32_t s = 4294990; s < 4294990 + 3600; s += 5) kept += w.add(s, 250, 250);
+  CHECK(kept >= 110);
+  CHECK(w.add(100, 240, 250) && w.size() == 1);  // a clock that went backwards starts the history again
 }
 
 static void foods() {

@@ -363,9 +363,12 @@ def stage_firmware(st, args):
                      ("Bluetooth Wi-Fi setup needs the BOOT button", r"improv_ble:\s*\n(\s*#.*\n)*\s*authorizer: boot_button")]:
         ok = re.search(pat, base) is not None
         st.add(key, f"firmware config: {key}", "pass" if ok else "fail", "" if ok else f"pattern {pat!r} not found")
-    # The smoker display (firmware/display): the same hard lines, and the only Home Assistant actions it runs.
+    # The smoker display (firmware/display): the same hard lines, and no Home Assistant actions: only signed
+    # esphome.smoker_display events with the three commands the Smoker integration carries out.
     disp = "".join((ROOT / "firmware/display" / f).read_text() for f in ("smoker-display.yaml", "screens.yaml", "food.yaml"))
-    acts = set(re.findall(r"action:\s*([a-z_]+\.[a-z_]+)", disp))
+    acts = set(re.findall(r"homeassistant\.action", disp))
+    events = set(re.findall(r"event:\s*([a-z_]+\.[a-z_]+)", disp))
+    commands = set(re.findall(r"command:\s*([a-z_]+)", disp))
     pressed = set(re.findall(r"button:\s*([a-z_]+)\}", disp))
     toggled = set(re.findall(r"what:\s*([a-z_]+)\}", disp))
     for key, ok in [
@@ -377,7 +380,8 @@ def stage_firmware(st, args):
             ("display: Bluetooth Wi-Fi setup needs the BOOT button",
              re.search(r"improv_ble:\s*\n(\s*#.*\n)*\s*authorizer: boot_button", disp)),
             ("display: only the pit target, program, power and food switches are acted on",
-             acts <= {"number.set_value", "button.press", "switch.toggle"}
+             not acts and events == {"esphome.smoker_display"} and commands == {"set_target", "press", "toggle"}
+             and "secret: !lambda return id(display_secret);" in disp
              and pressed <= {"pause_program", "resume_program", "turn_the_grill_off", "turn_the_grill_on"}
              and toggled <= {"wrapped", "pulled"} and bool(pressed) and bool(toggled))]:
         st.add(key, f"firmware config: {key}", "pass" if ok else "fail", "" if ok else "not as the display's claims say")

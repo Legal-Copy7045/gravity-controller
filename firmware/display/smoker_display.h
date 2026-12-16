@@ -147,6 +147,7 @@ class PitHistory {
   // Adds a sample if `step` seconds have passed since the last one (and drops what's older than `keep`).
   bool add(uint32_t t, float pit, float target) {
     if (std::isnan(pit)) return false;
+    if (!s_.empty() && t < s_.back().t) s_.clear();  // the clock went backwards: start again rather than stall
     if (!s_.empty() && t < s_.back().t + step_) return false;
     s_.push_back({t, pit, target});
     size_t old = 0;
@@ -268,6 +269,24 @@ class PitHistory {
 };
 
 // The display's one history (ESPHome declares its globals before these headers are included, so it lives here).
+// Seconds since start from millis(), carried past millis()' wrap at 49.7 days (good for 136 years). Call it at least
+// once every 49 days (the display calls it every few seconds).
+class Uptime {
+ public:
+  uint32_t seconds(uint32_t ms) {
+    if (ms < last_) wraps_++;
+    last_ = ms;
+    return uint32_t(((uint64_t(wraps_) << 32) | ms) / 1000);
+  }
+
+ private:
+  uint32_t last_{0}, wraps_{0};
+};
+inline uint32_t uptime_s(uint32_t ms) {
+  static Uptime u;
+  return u.seconds(ms);
+}
+
 inline PitHistory &history() {
   static PitHistory h;
   return h;

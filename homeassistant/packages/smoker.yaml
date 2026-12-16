@@ -28,6 +28,8 @@ recorder:
       - esphome.smoker_notify
       - esphome.smoker_context
       - esphome.smoker_cook_complete
+      # The smoker display's controls carry the display secret (checked by the Smoker integration).
+      - esphome.smoker_display
 
 # ------------------------------------------------------------------- helpers
 
@@ -645,7 +647,7 @@ script:
             {% set bare = p | regex_replace('"[^"]*"|\'[^\']*\'', ' "" ') | lower %}
             {% if not p %}{% set ns.why = 'the AI wrote no program' %}
             {% elif p | length > 600 %}{% set ns.why = 'the program is too long' %}
-            {% elif (p ~ ' ' ~ (explanation | default('') | string)) is search('(?i:https?:|www[.。．｡])|://|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?=[/:])|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![\\w-])|[A-Z]{2,}(?![\\w-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![\\w-]))[A-Za-z]{2,}(?![\\w-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![\\w-]))\\S*') %}
+            {% elif (p ~ ' ' ~ (explanation | default('') | string)) is search('(?i:https?:|www[.。．｡])|://|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?![.。．｡]?\\d)|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![A-Za-z0-9_-])|[A-Z]{2,}(?![A-Za-z0-9_-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![A-Za-z0-9_-]))[A-Za-z]{2,}(?![A-Za-z0-9_-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![A-Za-z0-9_-]))\\S*') %}
               {% set ns.why = 'it contains a link' %}
             {% elif '"' in bare | replace('""', '') or "'" in bare %}{% set ns.why = 'its quotes are unbalanced' %}
             {% endif %}
@@ -1004,12 +1006,12 @@ script:
       - variables:
           summary: >
             {{ ((advice.data.summary | default('') or '') | string
-                | regex_replace('(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?=[/:])\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![\\w-])|[A-Z]{2,}(?![\\w-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![\\w-]))[A-Za-z]{2,}(?![\\w-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![\\w-]))\\S*', '') | trim)[:250] }}
+                | regex_replace('(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?![.。．｡]?\\d)\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![A-Za-z0-9_-])|[A-Z]{2,}(?![A-Za-z0-9_-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![A-Za-z0-9_-]))[A-Za-z]{2,}(?![A-Za-z0-9_-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![A-Za-z0-9_-]))\\S*', '') | trim)[:250] }}
           suggestion: >
             {{ ((advice.data.suggestion | default('') or '') | string
-                | regex_replace('(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?=[/:])\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![\\w-])|[A-Z]{2,}(?![\\w-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![\\w-]))[A-Za-z]{2,}(?![\\w-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![\\w-]))\\S*', '') | trim)[:250] }}
+                | regex_replace('(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?![.。．｡]?\\d)\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![A-Za-z0-9_-])|[A-Z]{2,}(?![A-Za-z0-9_-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![A-Za-z0-9_-]))[A-Za-z]{2,}(?![A-Za-z0-9_-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![A-Za-z0-9_-]))\\S*', '') | trim)[:250] }}
           items: >
-            {% set rx = '(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?=[/:])\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![\\w-])|[A-Z]{2,}(?![\\w-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![\\w-]))[A-Za-z]{2,}(?![\\w-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![\\w-]))\\S*' %}
+            {% set rx = '(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?![.。．｡]?\\d)\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![A-Za-z0-9_-])|[A-Z]{2,}(?![A-Za-z0-9_-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![A-Za-z0-9_-]))[A-Za-z]{2,}(?![A-Za-z0-9_-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![A-Za-z0-9_-]))\\S*' %}
             {% set out = namespace(l=[]) %}
             {% for line in (advice.data.recommendations | default('') | string).split('\n') if '|' in line %}
               {% set p = line | regex_replace(rx, '') %}
@@ -1816,7 +1818,7 @@ automation:
               began: "{{ as_local(as_datetime(ev.start)).strftime('%a %-I:%M %p') }}"
               # The event's name, cut short and without links (anyone who can add to the calendar writes it).
               what: >
-                {{ ((ev.summary | default('') | string) | regex_replace('(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?=[/:])\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![\\w-])|[A-Z]{2,}(?![\\w-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![\\w-]))[A-Za-z]{2,}(?![\\w-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![\\w-]))\\S*', '')
+                {{ ((ev.summary | default('') | string) | regex_replace('(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?![.。．｡]?\\d)\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![A-Za-z0-9_-])|[A-Z]{2,}(?![A-Za-z0-9_-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![A-Za-z0-9_-]))[A-Za-z]{2,}(?![A-Za-z0-9_-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![A-Za-z0-9_-]))\\S*', '')
                    | regex_replace('\\s+', ' ') | trim)[:60] }}
           - if: >
               {{ cur in ['unknown', ''] or as_datetime(cur) is none or
@@ -1911,7 +1913,7 @@ automation:
               # Links taken out of the AI's words before they reach the dashboard and your phone.
               said: >
                 {{ ((review.data | default('') or '') | string
-                    | regex_replace('(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?=[/:])\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![\\w-])|[A-Z]{2,}(?![\\w-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![\\w-]))[A-Za-z]{2,}(?![\\w-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![\\w-]))\\S*', '') | trim)[:1000] }}
+                    | regex_replace('(?i:https?:|www[.。．｡])\\S*|\\S*://\\S*|(?<![A-Za-z0-9.。．｡-])\\d{1,3}(?:[.。．｡]\\d{1,3}){3}(?![.。．｡]?\\d)\\S*|(?<![A-Za-z0-9-])[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*[.。．｡](?:[a-z]{2,}(?![A-Za-z0-9_-])|[A-Z]{2,}(?![A-Za-z0-9_-])|[A-Za-z]{2,}(?=[/:?])|(?![A-Z][a-z]+(?![A-Za-z0-9_-]))[A-Za-z]{2,}(?![A-Za-z0-9_-])|(?i:com|net|org|io|co|uk|us|ca|au|de|fr|nl|eu|info|biz|app|dev|shop|store|site|online|xyz|tv|ly|gl|ai|gg|tk|ru|cn|mx|link|click|top|club|page|live)(?![A-Za-z0-9_-]))\\S*', '') | trim)[:1000] }}
           - action: input_text.set_value
             target: {entity_id: input_text.smoker_ai_last_cook}
             data: {value: "{{ (said | string)[:250] }}"}

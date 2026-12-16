@@ -1,8 +1,8 @@
 # Smoker display
 
 An optional 3.5" touch screen that shows what the smoker is doing and has its main controls. Put it in the kitchen
-or on the patio. It works through Home Assistant: it reads the smoker's entities there and its buttons run Home
-Assistant actions. It never talks to the controller directly, so it adds nothing to the controller's network exposure.
+or on the patio. It works through Home Assistant: it reads the smoker's entities there, and its buttons send events
+that the Smoker integration checks and carries out. It never talks to the controller directly, so it adds nothing to the controller's network exposure.
 
 ## Hardware
 
@@ -17,11 +17,12 @@ BOOT button GPIO 0. The speaker, SD card slot and battery connector aren't used.
 
 1. Open the [web installer](https://legal-copy7045.github.io/gravity-controller/) in Chrome or Edge on a computer, plug
    the display in with a USB-C data cable and click **Install the smoker display**. Enter your Wi-Fi when asked
-   (2.4 GHz). Not asked? Within 15 minutes of powering it on, join the **Smoker display setup** hotspot from your phone
+   (2.4 GHz). Not asked? Within 15 minutes of it starting, join the **Smoker display setup** hotspot from your phone
    (it appears after 90 s without Wi-Fi), or press the BOOT button on the back and use Bluetooth (Improv).
-2. In Home Assistant, add the discovered **Smoker display** (within 15 minutes of powering it on).
-3. On its ESPHome device page, click **Configure** and turn on **Allow the device to perform Home Assistant actions**.
-   Without it the screen shows everything but its buttons do nothing. (Leave it off for the controller itself.)
+2. In Home Assistant, add the discovered **Smoker display** (within 15 minutes of it starting). Leave **Allow the
+   device to perform Home Assistant actions** off, as for the controller: the buttons don't need it.
+3. Update the Smoker integration to 1.8.0 or later (it carries out the display's buttons). The integration hands the
+   display a secret when it connects; until then the screen shows everything but its buttons do nothing.
 4. Restart the controller once after updating it to 1.8.0, so Home Assistant has its new **Last alert** entity.
 
 Updates come over the air like the controller's: an update appears on the display's device in Home Assistant. They're
@@ -72,11 +73,16 @@ The mock-ups the screens were built from are in the project's design notes (not 
 
 ## Security
 
-- No web page and no firmware upload over the network; updates only from this project's signed releases.
-- The setup hotspot, Improv and Home Assistant adoption only in the 15 minutes after power-on; Bluetooth setup only
-  after a press of the BOOT button.
-- The display can run any Home Assistant action once you allow it to (that's Home Assistant's switch, all or
-  nothing); the firmware itself only runs: `number.set_value` on the pit target, `button.press` on the controller's
-  Pause/Resume program and Turn the grill off/on buttons, and `switch.toggle` on a food's Wrapped/Pulled switches.
+- No web page and no firmware upload over the network; updates only from this project's signed releases. (While the
+  setup hotspot is up, ESPHome's setup page there also takes an update, and the display installs it only if it's
+  signed with the project's key and not older.)
+- The setup hotspot, Improv and Home Assistant adoption only in the 15 minutes after a start (power-on or a restart);
+  Bluetooth setup only after a press of the BOOT button.
+- No Home Assistant actions: leave "Allow the device to perform Home Assistant actions" off (it allows every action
+  in Home Assistant, so a display whose firmware someone replaced over its USB port could unlock a door). The buttons
+  send `esphome.smoker_display` events with the display secret; the Smoker integration (`display_events.py`) carries
+  out only these, on the smoker controller's own entities: the pit target (within its range), Pause/Resume program,
+  Turn the grill off/on, and a food's Wrapped/Pulled switches. Another ESPHome device can fire the event but doesn't
+  have the secret (only devices with a `set_display_secret` action are given it).
 - Anyone who can touch the screen can change the pit target, pause the program and turn the grill off or on (with the
   two taps). Put it where you'd put the grill's own control panel.

@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 
 from .controller_events import async_setup_controller_events, async_unload_controller_events
+from .display_events import async_setup_display_events, async_unload_display_events
 from .device_pin import async_setup_device_pin, async_unload_device_pin
 from .journal import async_setup_journal, async_unload_journal
 from .sharing import async_setup_sharing, async_unload_sharing
@@ -29,6 +30,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Checks the controller's esphome.smoker_* events and passes the genuine ones on as smoker_controller_* (the
     # journal and the package listen to those).
     await async_setup_controller_events(hass)
+    # The smoker display's controls (esphome.smoker_display events, signed with the display secret).
+    await async_setup_display_events(hass)
     journal = await async_setup_journal(hass)
     await async_setup_panel(hass)
     version = await hass.async_add_executor_job(
@@ -43,6 +46,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async_unload_controller_events(hass)
+    async_unload_display_events(hass)
     async_unload_journal(hass)
     async_unload_sharing(hass)
     async_remove_panel(hass)

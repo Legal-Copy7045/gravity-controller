@@ -55,7 +55,7 @@ inline bool has_link(const std::string &text) {
   auto label_char = [&](char c) { return alnum(c) || c == '-'; };
   auto digit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; };
   const size_t n = t.size();
-  // A dotted IP address with a path or a port after it (1.2.3.4/x, 192.168.1.5:8080).
+  // A dotted IP address (1.2.3.4, 1.2.3.4/x, 192.168.1.5:8080), not followed by more digits.
   for (size_t i = 0; i < n; i++) {
     if (!digit(t[i]) || (i > 0 && (label_char(t[i - 1]) || t[i - 1] == '.'))) continue;
     size_t j = i;
@@ -70,7 +70,7 @@ inline bool has_link(const std::string &text) {
         else break;
       }
     }
-    if (parts == 4 && j < n && (t[j] == '/' || t[j] == ':')) return true;
+    if (parts == 4 && !(j < n && (digit(t[j]) || (t[j] == '.' && j + 1 < n && digit(t[j + 1]))))) return true;
   }
   // A bare domain: at every dot, the label just before it and the top-level domain just after it.
   for (size_t d = 1; d + 1 < n; d++) {
