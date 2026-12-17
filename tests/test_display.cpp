@@ -67,6 +67,40 @@ static void alerts() {
   CHECK(!parse_alert("").valid);
   CHECK(!parse_alert("unknown").valid);
   CHECK(!parse_alert("1 10:00\n\nno title").valid);
+  // From 1.9.0 the head carries the alert's tag (the phone's copy has it too): with or without the time.
+  auto c = parse_alert("1 18:02 fuel_short\nCharcoal won't last\nTop it up.");
+  EQ(c.when, "18:02");
+  EQ(c.tag, "fuel_short");
+  CHECK(fuel_tag(c.tag) && fuel_tag("fuel") && !fuel_tag("lid") && !fuel_tag("fire_dying"));
+  auto d = parse_alert("2 lid\nLid open\nThe lid has been open.");
+  EQ(d.when, "");
+  EQ(d.tag, "lid");
+  EQ(parse_alert("1 10:00 Bad-Tag!\nT\nM").tag, "");  // only a-z, 0-9 and _ count as a tag
+}
+
+static void alarm_and_screen() {
+  // Every alert rings at once; urgent ones every 15 s for 10 minutes; others once more after a minute.
+  CHECK(ring_now(1, 0, 4000000000u, 0) && ring_now(2, 0, 4000000000u, 0));
+  CHECK(!ring_now(2, 10000, 10000, 1) && ring_now(2, 16000, 15000, 1) && !ring_now(2, 600000, 20000, 9));
+  CHECK(!ring_now(1, 30000, 30000, 1) && ring_now(1, 60000, 60000, 1) && !ring_now(1, 120000, 60000, 2));
+  // Brightness: full in use or with an alert, a quarter after a minute, off after 5 minutes without a cook.
+  CHECK(screen_level(1000, false, false, 80) == 80);
+  CHECK(screen_level(61000, true, false, 80) == 20);
+  CHECK(screen_level(400000, true, false, 80) == 20);
+  CHECK(screen_level(400000, false, false, 80) == 0);
+  CHECK(screen_level(400000, false, true, 80) == 80);
+  CHECK(screen_level(70000, true, false, 10) == 5);
+  CHECK(night_hour(23) && night_hour(5) && !night_hour(6) && !night_hour(21));
+  EQ(countdown(725), "12:05");
+  EQ(countdown(3725), "1:02:05");
+  EQ(countdown(-3), "0:00");
+  EQ(countdown(NAN), "");
+  CHECK(iso_epoch("1970-01-01T00:00:00+00:00") == 0);
+  CHECK(iso_epoch("2026-12-17T18:40:05+00:00") == 1797532805LL);
+  CHECK(iso_epoch("2026-12-17T13:40:05.123456-05:00") == 1797532805LL);
+  CHECK(iso_epoch("2026-12-17T18:40:05Z") == 1797532805LL);
+  CHECK(iso_epoch("unknown") == -1 && iso_epoch("2026-13-01T00:00:00") == -1);
+  EQ(food_line("No probe", NAN, false), "No food assigned");
 }
 
 static void history() {
@@ -150,6 +184,7 @@ static void section(const char *name, void (*fn)()) {
 int main() {
   section("text from Home Assistant's states", text_helpers);
   section("alerts", alerts);
+  section("alarm, brightness and timers", alarm_and_screen);
   section("pit history, graph and numbers", history);
   section("which foods the main screen shows", foods);
   std::printf("  %d display checks, %d failed\n", checks, failures);

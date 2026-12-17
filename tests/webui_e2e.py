@@ -589,17 +589,24 @@ def pin_flow(browser):
     pg.click("#s-chart [data-a=range][data-h='12']")
     pg.wait_for_timeout(400)
     check(pg.locator("#range [aria-pressed=true]").inner_text() == "12h", "chart range buttons")
-    pg.click("#fuel [data-a=fuelmode][data-m=start]")
+    pg.click("#fuel [data-a=fuelmode][data-m=refill]")
     pg.click("#fuel [data-a=fuel][data-p='75']")
     pg.wait_for_timeout(400)
-    check("Started at 75%" in pg.inner_text("#toast"), "charcoal logged from the controller's page")
-    pg.fill("#servein", "2030-01-01T18:00")
+    check("Topped up to 75%" in pg.inner_text("#toast"), "charcoal logged from the controller's page")
+    pg.fill("#servein", "18:00")
     pg.dispatch_event("#servein", "change")  # (saved as it changes: no Save button since 1.5.0)
     try:
         pg.wait_for_function("document.querySelector('#plan').innerText.includes('Light the grill by')", timeout=8000)
         check(True, "plan saved, light-by shown")
     except Exception:
         check(False, f"plan saved, light-by shown (toast {pg.inner_text('#toast')!r}; plan {pg.inner_text('#plan')[:200]!r})")
+    # A rest change sends only the rest: Serve by is time-only, so re-sending it could move the serve time a day.
+    if pg.locator("#restin").count():
+        with pg.expect_request(lambda r: "/local/plan" in r.url and r.method == "POST", timeout=8000) as rq:
+            pg.fill("#restin", "45")
+            pg.dispatch_event("#restin", "change")
+        body = json.loads(rq.value.post_data or "{}")
+        check(body.get("rest_min") == 45 and "serve_by" not in body, f"a rest change keeps Serve by ({body})")
     pg.click('#secbar a[href="#s-journal"]')  # (folded during a cook: the simulated one may have started by now)
     pg.wait_for_timeout(600)
     pg.click("#journal [data-a=jrate][data-n='4']")

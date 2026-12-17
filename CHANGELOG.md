@@ -1,5 +1,43 @@
 # Changelog
 
+## [1.9.0] - 2026-12-17
+
+The smoker display grows up, and four walkthrough points on both dashboards.
+
+### Added
+- Smoker display: an **alarm** for alerts through a small speaker on the board's speaker header (a chime for an alert
+  worth a look, repeated every 15 s for up to 10 minutes for an urgent one). **Got it** (or **Show the cook**) stops it
+  and also clears the same alert on your phone (Home Assistant companion app). Alarm sound on/off in Settings.
+- Smoker display: **dims** after a minute without a touch and turns **off** after 5 minutes when nothing is cooking;
+  an alert or a touch wakes it (a touch on the dark screen only wakes it). A separate **night brightness** (10 PM to
+  6 AM).
+- Smoker display: a **glance screen** during a cook (after a minute untouched): the pit in big digits, the target, the
+  first two foods with their finish times, timers and charcoal.
+- Smoker display: the kitchen **timer** and the **rest** timer count down on screen; the end of the rest rings and
+  shows as an alert.
+- Smoker display: **Topped up** for the charcoal (Grill off screen and the pit history, two taps), and **I topped it
+  up (full)** on a charcoal alert.
+- The controller's Last alert carries the alert's tag, so the display can clear the phone's copy.
+
+### Changed
+- Both dashboards: the charcoal log has three choices, **Level now**, **Topped up to** and **Finished with**, with a
+  line saying when to use each (Started at and Added are gone: Topped up to covers lighting it).
+- Both dashboards: **Serve by** is a time of day (the next time it comes round: today, or tomorrow once it has
+  passed), shown with "today" or "tomorrow".
+- Both dashboards: on a phone the section bar's edges fade where more sections are off to the side.
+- Both dashboards: one name per probe: a food's probe is "Food 1 (Grill probe 1)", and a slot that reads but isn't
+  on a food says "No food assigned" instead of "No probe" (on the display too).
+
+### Fixed (found by the 1.9.0 full check before release)
+- Smoker display: dismissing the display's own Rest complete alert could let an old, already dismissed controller alert
+  come back and ring again when the display reconnected to Home Assistant. Rest complete also no longer covers an
+  urgent alert that is still on screen.
+- Controller page: changing only the Rest minutes no longer re-saves Serve by (a late cook could have its serve time
+  moved to the next day).
+- Smoker display: "I topped it up (full)" is offered only on low-charcoal alerts, not on "fire may be out" (which can
+  also mean a jam or ash). Home Assistant logs a warning when a top-up from the display reaches no controller.
+- The walkthrough now checks the Setup button's label against the Setup page.
+
 ## [1.8.1] - 2026-12-17
 
 The owner's choices from the 1.8.0 walkthrough, and its clear fixes.

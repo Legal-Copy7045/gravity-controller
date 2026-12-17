@@ -27,16 +27,16 @@ Tell it what you see; it estimates the burn in between and learns your grill.
 
 | When | Dashboard (Charcoal card) | Voice |
 |---|---|---|
-| You light it | **Started at** → ¾ | "the hopper is three quarters full" |
-| You look in | **It's at** → ½ | "the hopper is half full" |
-| You top up and see the new level | **Topped up to** → ½ | "I topped up the hopper to half full" |
-| You know how much you added | **Added** → ¼ | "I added a quarter of a hopper" |
+| You light it, or top it up | **Topped up to** → ¾ | "I topped up the hopper to three quarters full" |
+| You look in | **Level now** → ½ | "the hopper is half full" |
 | The cook is over | **Finished with** → ⅛ | — |
+| You know how much you added | (voice only) | "I added a quarter of a hopper" |
 
 The burn rate is modelled from the pit temperature over outdoor temperature and how much the fan runs. Every
 stretch with a known start, known additions and an observed level at the end (a check or the finish) re-learns it,
 separately for **briquettes** and **lump** (choose under *Charcoal type*). "Topped up to ½" without knowing the level
-before can't teach it anything, but the estimate carries on from ½; "Added ¼" keeps the stretch learnable.
+before can't teach it anything, but the estimate carries on from ½: a **Level now** just before topping up keeps the
+stretch learnable (as does saying "I added a quarter of a hopper").
 
 You get **Charcoal level / left / hours left / empty at / burn rate**, a "running low" alert under 1.5 h, and a
 "won't last" alert when the hopper should run out before the food is done.

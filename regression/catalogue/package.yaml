@@ -20,3 +20,7 @@
   since: 0.2.10
   docs: docs/features.md
   match: ["^package:forecast lists"]
+- feature: "An alert dismissed on the smoker display clears the phone's copy"
+  since: 1.9.0
+  docs: docs/display.md
+  match: ["^package:templates: display dismissal"]

@@ -719,6 +719,44 @@ def test_display_command_parsing():
     assert command({"command": "toggle", "food": "0", "what": "pulled"}) is None
     assert command({"command": "toggle", "food": "1", "what": "on"}) is None
     assert command({"command": "call", "domain": "lock"}) is None
+    assert command({"command": "fuel_full"}) == ("esphome", "fuel_refilled", "", {"percent": 100.0})
+    assert command({"command": "dismiss_alert", "tag": "fire_dying"}) == ("event", "smoker_display_alert_dismissed", "",
+                                                                          {"tag": "fire_dying"})
+    for bad in ("", "Fuel", "a b", "x" * 41, "rest}}{{", None, 5):
+        assert command({"command": "dismiss_alert", "tag": bad}) is None
+
+
+async def test_display_fuel_and_dismiss(hass: HomeAssistant, tmp_path, fake_esphome):
+    """The display's "Topped up" runs the controller's fuel_refilled (100 %) straight over its API, and "Got it" fires
+    smoker_display_alert_dismissed with the alert's tag (for the package to clear the phone's copy): both only with the
+    display secret, fired inside Home Assistant."""
+    from homeassistant.core import Context, EventOrigin
+
+    from custom_components.smoker import display_events as de
+
+    fake_esphome("legal-copy7045.smoker-display", {"set_display_secret": ["secret"]})
+    ctl = fake_esphome("legal-copy7045.gravity980-bridge", {"fuel_refilled": ["percent"]}, host="192.0.2.30")
+    other = fake_esphome("acme.gadget", {"fuel_refilled": ["percent"]}, host="192.0.2.31")
+    dismissed = []
+    hass.bus.async_listen(de.DISMISSED_EVENT, lambda e: dismissed.append((dict(e.data), e.origin, e.context.user_id)))
+    await _setup(hass, tmp_path)
+    await hass.async_block_till_done()
+    d = hass.data[de.DATA]
+
+    async def fire(data, origin=EventOrigin.local, context=None):
+        hass.bus.async_fire("esphome.smoker_display", data, origin, context)
+        await hass.async_block_till_done()
+
+    await fire({"command": "fuel_full"})  # no secret
+    await fire({"command": "fuel_full", "secret": d.secret}, EventOrigin.remote)
+    await fire({"command": "dismiss_alert", "tag": "lid", "secret": d.secret},
+               context=Context(user_id="0123456789abcdef0123456789abcdef"))
+    assert [x for x in ctl.sent if x[0] == "fuel_refilled"] == [] and dismissed == []
+    await fire({"command": "fuel_full", "secret": d.secret})
+    assert ctl.sent == [("fuel_refilled", {"percent": 100.0})] and other.sent == []
+    await fire({"command": "dismiss_alert", "tag": "fire_dying", "secret": d.secret})
+    await fire({"command": "dismiss_alert", "tag": "../x", "secret": d.secret})
+    assert dismissed == [({"tag": "fire_dying"}, EventOrigin.local, None)]
 
 
 def test_direct_action_data():

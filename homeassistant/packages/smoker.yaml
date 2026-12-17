@@ -1924,6 +1924,27 @@ automation:
               priority: 0
               tag: review
 
+  # An alert dismissed on the smoker display (firmware/display): clear the phone's copy too. The Smoker integration
+  # fires this after checking the display's secret; the tag is only a-z, 0-9 and _.
+  - id: smoker_display_alert_dismissed
+    alias: Smoker - alert dismissed on the display
+    mode: queued
+    triggers:
+      - trigger: event
+        event_type: smoker_display_alert_dismissed
+    conditions:
+      - condition: template
+        value_template: >
+          {{ trigger.event.origin | string == 'LOCAL' and trigger.event.context.user_id is none and
+             (trigger.event.data.tag | default('') | string) is match('^[a-z0-9_]{1,40}$') }}
+    actions:
+      - action: notify.mobile_app_your_phone
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: "smoker_{{ trigger.event.data.tag }}"
+
   - id: smoker_rest_done
     alias: Smoker - rest finished
     triggers:

@@ -15,7 +15,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = ROOT / "tests/.esphome/build/smoker-display-host/.pioenvs/smoker-display-host/program"
-SCREENS = ["main", "food", "pit", "pit3h", "alert", "idle", "power", "settings", "offline"]
+SCREENS = ["main", "glance", "food", "pit", "pit3h", "alert", "idle", "power", "settings", "offline"]
 
 
 def shoot(program: Path, demo: str, out: Path, display: int) -> str:

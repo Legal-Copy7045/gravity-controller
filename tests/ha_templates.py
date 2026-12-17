@@ -291,6 +291,20 @@ async def main():
     check("Put the pork shoulder on now (Food 1)" in msg and "plus a 45 min rest" in msg, f"put it on: message {msg!r}")
     hass.states.async_set("input_text.smoker_put_on_sent", f"{s_ts - 60}:13")  # sent for an earlier serve time
     check(render(trig) is True, "put it on: a new serve time starts afresh")
+
+    # An alert dismissed on the smoker display clears the phone's copy (same tag), only for the integration's event.
+    dis = autos["smoker_display_alert_dismissed"]
+    cond = dis["conditions"][0]["value_template"]
+    def ev(tag, origin="LOCAL", user=None):
+        return {"event": {"origin": origin, "context": {"user_id": user}, "data": {"tag": tag}}}
+    check(render(cond, trigger=ev("fire_dying")) is True, "display dismissal: the integration's event clears the alert")
+    check(render(cond, trigger=ev("fire_dying", "REMOTE")) is False, "display dismissal: not from the API")
+    check(render(cond, trigger=ev("lid", user="abc")) is False, "display dismissal: not from a user")
+    check(render(cond, trigger=ev("x}}{{")) is False, "display dismissal: only a plain tag")
+    act = dis["actions"][0]
+    tag = render(act["data"]["data"]["tag"], trigger=ev("fire_dying"))
+    check(act["action"] == "notify.mobile_app_your_phone" and act["data"]["message"] == "clear_notification"
+          and tag == "smoker_fire_dying", f"display dismissal: clears smoker_<tag> on the phone ({tag!r})")
     await hass.async_stop()
 
 

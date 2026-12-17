@@ -11,7 +11,11 @@ IPS panel (AXS15231B, QSPI) with capacitive touch, USB-C. The display runs it in
 need their own YAML (display, touch and backlight pins).
 
 Pins used: display QSPI CS 45, CLK 47, D0-D3 21/48/40/39; backlight GPIO 1 (PWM); touch I2C SDA 4, SCL 8, INT 3;
-BOOT button GPIO 0. The speaker, SD card slot and battery connector aren't used.
+BOOT button GPIO 0; speaker (header P6, the board's own amplifier) I2S DIN 41, BCLK 42, LRCLK 2. The SD card slot
+and battery connector aren't used.
+
+**Speaker (optional, from 1.9.0):** the alarm needs a small speaker on the 2-pin P6 header (8 Ω, 1-3 W, such as a 28 or
+40 mm "JST 1.25" speaker; some boards come with one). Without it the display still wakes and shows the alert.
 
 ## Install
 
@@ -24,6 +28,8 @@ BOOT button GPIO 0. The speaker, SD card slot and battery connector aren't used.
 3. Update the Smoker integration to 1.8.0 or later (it carries out the display's buttons). The integration hands the
    display a secret when it connects; until then the screen shows everything but its buttons do nothing.
 4. Restart the controller once after updating it to 1.8.0, so Home Assistant has its new **Last alert** entity.
+5. For the alarm to clear the phone's copy of an alert, and for "I topped it up" on the display, use the Smoker
+   integration, the package and the controller at 1.9.0 or later.
 
 Updates come over the air like the controller's: an update appears on the display's device in Home Assistant. They're
 signed with the project's key, and the display refuses anything else (see [security](security.md)).
@@ -60,12 +66,26 @@ screen you opened (a food, the pit history, settings) goes back to the cook afte
   records this itself, a reading every 30 seconds for up to 24 hours: it starts afresh when the display restarts.
 - **Tap a food:** its temperature, the stage it's in, where to pull it, the estimated finish and range, how fast it's
   rising, and **Wrapped it** / **Pulled it** (tap again to undo).
+- **Glance:** during a cook, after a minute without a touch: the pit in big digits, the target, the first two foods
+  with their estimated finish, the kitchen timer and rest countdowns and the charcoal level, readable from across the
+  patio. A tap brings back the cooking screen.
 - **Alert:** the controller's newest alert (fire out, pit off target, food done, charcoal, lid...), red when urgent.
-  **Got it** clears it; an alert already there when the display starts isn't shown again.
+  The screen wakes and, with a speaker, rings: once (and again a minute later) for an alert worth a look, every 15
+  seconds for up to 10 minutes for an urgent one. **Got it** (or **Show the cook**) stops it, clears it and clears the same alert on your
+  phone (Home Assistant's companion app; alerts the controller sends straight to ntfy, Pushover or Telegram stay). A
+  low-charcoal alert offers **I topped it up (full)** in place of Show the cook, which sets the charcoal level to full. The end of the rest timer
+  shows here too (never over an urgent alert). An alert already there when the display starts isn't shown again.
+- **Timers:** the controller's kitchen timer and the package's rest timer count down in the cooking screen's header
+  (and on the glance and Grill off screens).
 - **Turning the grill off:** the controller turns the grill off only on a second press within 10 seconds. The power
   button is the first press; this screen's **Turn off** is the second. **Keep it on**, or waiting, does nothing.
-- **Grill off:** the pit reading, the program loaded, the charcoal level, **Turn the grill on** (tap twice, the same
-  way) and **Settings** (brightness, version, address).
+- **Grill off:** the pit reading, the program loaded, the charcoal level with **Topped up** (tap twice: the hopper is
+  full again), **Turn the grill on** (tap twice, the same way) and **Settings**: brightness by day and from 10 PM to
+  6 AM, the alarm sound on or off, version and address. The pit history's **Charcoal** box has the same Topped up.
+- **Brightness:** full while you use it or an alert is up, a quarter after a minute without a touch, off after 5
+  minutes when nothing is cooking. A touch on the dark screen only wakes it (it doesn't press what's under your
+  finger). The display sets its own backlight, so the **Screen** light in Home Assistant is overridden at the next
+  change.
 - **No connection:** when Home Assistant, or the controller, goes away: the last readings and when they were taken.
   The controls come back with the connection.
 
@@ -82,10 +102,13 @@ The mock-ups the screens were built from are in the project's design notes (not 
   in Home Assistant, so a display whose firmware someone replaced over its USB port could unlock a door). The buttons
   send `esphome.smoker_display` events with the display secret; the Smoker integration (`display_events.py`) carries
   out only these, on the smoker controller's own entities: the pit target (within its range), Pause/Resume program,
-  Turn the grill off/on, and a food's Wrapped/Pulled switches. The integration hands the secret only to devices
+  Turn the grill off/on, a food's Wrapped/Pulled switches, "topped up" (the controller's charcoal level to full) and
+  "alert dismissed" (an event with the alert's tag, letters, digits and _ only, that the package uses to clear the
+  phone's copy). The integration hands the secret only to devices
   running the smoker display's firmware, straight over their ESPHome connection (so it never goes through Home
   Assistant's actions, which the history database records), and again whenever the display comes back online or
   sends a command without it (a display that was reflashed or reset). Another ESPHome device can fire the event but
-  isn't given the secret.
+  isn't given the secret, unless its firmware reports the display's ESPHome project (the name is the device's own
+  claim, so only adopt devices you trust).
 - Anyone who can touch the screen can change the pit target, pause the program and turn the grill off or on (with the
   two taps). Put it where you'd put the grill's own control panel.

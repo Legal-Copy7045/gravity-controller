@@ -1,6 +1,6 @@
 # Stable check IDs for the package stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: PKG-163
+# highest issued: PKG-168
 PKG-001: "ha_check: integration import + page build"
 PKG-002: "ha_check: HA config check with the package"
 PKG-003: "button key SMOKER_FOOD_PLUS_5_FOOD1"
@@ -164,3 +164,8 @@ PKG-160: "link rule [51]"
 PKG-161: "link rule [52]"
 PKG-162: "link rule [53]"
 PKG-163: "link rule [54]"
+PKG-164: "display dismissal: the integration's event clears the alert"
+PKG-165: "display dismissal: not from the API"
+PKG-166: "display dismissal: not from a user"
+PKG-167: "display dismissal: only a plain tag"
+PKG-168: "display dismissal: clears smoker_<tag> on the phone"
