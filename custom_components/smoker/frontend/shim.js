@@ -44,6 +44,15 @@
   window.hdHA = {
     live: function () { var h = getHass(); return !!(h && h.states && h.callService); },
     state: function (eid) { var h = getHass(); return (h && h.states && h.states[eid]) || null; },
+    // The controller's own page (its address as ESPHome reports it in Home Assistant's device registry), for a link.
+    controllerPage: function () {
+      var h = getHass(); if (!h || !h.devices) return null;
+      for (var id in h.devices) {
+        var d = h.devices[id] || {}, u = String(d.configuration_url || '');
+        if (/gravity980/i.test(String(d.model || '')) && /^https?:\/\/[^\s"'<>]+$/i.test(u)) return u;
+      }
+      return null;
+    },
     find: function (name, doms) {
       var h = getHass(); if (!h || !h.states) return null;
       var best = null, bs = -1;

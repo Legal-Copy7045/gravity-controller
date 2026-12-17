@@ -5,7 +5,7 @@
 The same on the Home Assistant dashboard and the controller's own page
 ([more on the device page](standalone.md#on-the-device-page-no-home-assistant-needed)):
 
-- **Basic / Advanced** (the switch above the section bar; each browser remembers its choice). **Basic** is what the
+- **Basic / Advanced** (the switch above the section bar, next to the Setup gear button; each browser remembers its choice). **Basic** is what the
   Char-Griller app does: pit and food temperatures and targets, a timer, Turbo, turning the grill on or off, the fan,
   lid and turbo state, the chart and Setup. **Advanced** is everything: programs, AI, charcoal, planning, the journal,
   estimates. **A browser new to the page starts in Basic, where Plan, AI, Journal and Charcoal are hidden:

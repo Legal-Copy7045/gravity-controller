@@ -1,6 +1,6 @@
 # Stable check IDs for the device stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: DEV-214
+# highest issued: DEV-216
 DEV-001: "food 1 has a reading"
 DEV-002: "1440px › hero shows the pit temperature"
 DEV-003: "1440px › grill drawing rendered"
@@ -214,3 +214,5 @@ DEV-211: "PIN › the section bar is back after leaving Setup"
 DEV-212: "PIN › Basic's Setup: a locked page offers Unlock"
 DEV-213: "PIN › Basic's Setup: Unlock asks for the PIN"
 DEV-214: "PIN › Setup has one Back to the cook"
+DEV-215: "1440px › Plan in the section bar"
+DEV-216: "390px › Plan in the section bar"

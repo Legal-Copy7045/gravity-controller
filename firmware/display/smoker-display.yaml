@@ -8,7 +8,7 @@
 # the substitutions: `smoker` is the start of the controller's entity ids (sensor.smoker_pit_temperature).
 
 substitutions:
-  project_version: "1.8.0"
+  project_version: "1.8.1"
   name: smoker-display
   friendly_name: Smoker display
   smoker: smoker                   # the controller's entity id prefix in Home Assistant

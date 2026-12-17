@@ -19,7 +19,7 @@
 - feature: "One Cook section: what's cooking, when, build the cook"
   since: 1.4.0
   docs: docs/features.md
-  match: ["^device:.*(Pit & program|Cook in the section bar|What's cooking|Build the cook|When:)", "^page:HA dashboard: Cook section"]
+  match: ["^device:.*(Pit & program|(Cook|Plan) in the section bar|What's cooking|Build the cook|When:)", "^page:HA dashboard: Cook section"]
 - feature: "What's cooking as foods: several probes in one food (name, spot, target), Add food, label Add"
   since: 1.4.10
   docs: docs/install.md

@@ -265,7 +265,7 @@ def editor_text(fr):
 
 
 def program_editor(pg, fr):
-    """The step editor in Cook → Build the cook → Build it yourself."""
+    """The step editor in Plan → Build the cook → Build it yourself."""
     fails = []
     fr.evaluate("document.activeElement && document.activeElement.blur()")
     # A program is loaded (and running): "Build it yourself" is the tab shown.
@@ -512,7 +512,7 @@ def basic_mode(fr):
     if set(vis) - {"food", "chart"} or "food" not in vis or "chart" not in vis:
         fails.append(f"basic mode: sections shown {vis}")
     links = fr.evaluate("""() => [...document.querySelectorAll('#secbar a')].filter(a => a.offsetParent !== null).map(a => a.textContent.trim())""")
-    if set(links) != {"Food", "Temperatures", "Setup"}:
+    if set(links) != {"Food", "Temperatures"}:
         fails.append(f"basic mode: section bar {links}")
     if fr.evaluate("[...document.querySelectorAll('.adv')].some(e => e.offsetParent !== null)"):
         fails.append("basic mode: advanced parts of the food cards still shown")
@@ -521,19 +521,24 @@ def basic_mode(fr):
     if fr.evaluate("localStorage.getItem('smoker-mode')") != "basic":
         fails.append("basic mode: choice not remembered")
     # Basic's Setup: only Connection and Resume after a power cut; the rest appears in Advanced.
-    fr.click('#secbar a[href="#setup"]'); time.sleep(0.3)
+    fr.click('#setupbtn'); time.sleep(0.3)
     bs = fr.evaluate("""() => { const v = e => e.offsetParent !== null, st = document.getElementById('setup');
       return { groups: [...st.querySelectorAll('details.sgrp')].filter(v).map(d => d.dataset.g),
                basic: v(document.getElementById('setbasic')) ? document.getElementById('setbasic').innerText : '',
                toggles: [...st.querySelectorAll('button.tg')].filter(v).map(b => b.getAttribute('aria-label')).filter(l => !/Bluetooth|Bridge|Alerts/.test(l)) }; }""")
     if bs["groups"] != ["conn"] or "Resume after a power cut" not in bs["basic"] or bs["toggles"] != ["Resume after a power cut"]:
         fails.append(f"basic mode: Setup shows only Connection and power-cut resume: {bs}")
+    # The Basic/Advanced switch sits beside the Setup button, not on the Setup page.
+    if fr.evaluate("document.getElementById('modesw').offsetParent !== null"):
+        fails.append("basic mode: the Basic/Advanced switch is shown on the Setup page")
+    fr.click("#setup .sect-back"); time.sleep(0.3)
     fr.click('#modesw button[data-mode="advanced"]'); time.sleep(0.3)
+    fr.click('#setupbtn'); time.sleep(0.3)
     if fr.evaluate("[...document.querySelectorAll('#setup details.sgrp')].filter(d => d.offsetParent !== null).length") != 3:
         fails.append("advanced mode: Setup's groups not all shown")
     fr.click("#setup .sect-back"); time.sleep(0.3)
     if fr.evaluate("document.querySelector('[data-sect=cook]').offsetParent === null"):
-        fails.append("advanced mode: Cook still hidden")
+        fails.append("advanced mode: Plan still hidden")
     return fails
 
 
@@ -937,7 +942,7 @@ def main():
                     return r; }""")
                 if not photo["img"] or photo["pins"] < 6 or "251" not in photo["text"] or "62%" not in photo["text"] or not photo["back"]:
                     failures.append(f"{scheme}/{name}: photo mode {photo}")
-                if checks["secbar"] != ["Food", "Cook", "Charcoal", "Temperatures", "AI", "Journal", "Setup"]:
+                if checks["secbar"] != ["Food", "Plan", "Charcoal", "Temperatures", "AI", "Journal"]:
                     failures.append(f"{scheme}/{name}: section bar {checks['secbar']}")
                 if "Pork shoulder" not in checks["heronext"] or "Poultry" not in checks["heronext"]:
                     failures.append(f"{scheme}/{name}: coming up: {checks['heronext'][:160]!r}")
@@ -997,8 +1002,12 @@ def main():
                         failures.append("program card did not re-render on state change")
                     if fr.input_value("#progtext") != "pit 300 until food1 >= 190":
                         failures.append("typed program text was lost on re-render")
-                    # Setup is a page of its own: the section bar's Setup button shows it alone, Back returns.
-                    fr.click('#secbar a[href="#setup"]'); time.sleep(0.3)
+                    # Setup is a page of its own: the gear button beside Basic/Advanced shows it alone, Back returns.
+                    if fr.evaluate("document.querySelector('#secbar a[href=\"#setup\"]') !== null"):
+                        failures.append("section bar still has a Setup chip (it is the gear button now)")
+                    fr.click('#setupbtn'); time.sleep(0.3)
+                    if fr.evaluate("document.getElementById('setupbtn').getAttribute('aria-expanded')") != "true":
+                        failures.append("setup button: aria-expanded not set while Setup is open")
                     sv = fr.evaluate("[document.getElementById('setup').offsetParent !== null, document.getElementById('food').offsetParent === null]")
                     if sv != [True, True]:
                         failures.append(f"setup page: setup shown {sv[0]}, the cook hidden {sv[1]}")
