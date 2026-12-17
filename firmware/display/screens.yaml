@@ -104,8 +104,9 @@ text_sensor:
           if (!tn.is_valid() || end < 0 || std::llabs(int64_t(tn.timestamp) - end) > 90) return;  // cancelled, not finished
           char b[24];
           std::snprintf(b, sizeof(b), "1 %02d:%02d rest", tn.hour, tn.minute);
+          // never over an urgent alert still on screen; alert_seen is only for the controller's Last alert
+          if (!id(alert_text).empty() && parse_alert(id(alert_text)).priority > 1) return;
           id(alert_text) = std::string(b) + "\nRest complete\nThe meat has rested. Time to slice!";
-          id(alert_seen) = id(alert_text);
           id(alert_shown_at) = millis();
           id(alert_rings) = 0;
           id(nav_page) = -1;
@@ -124,6 +125,7 @@ text_sensor:
             return;
           }
           if (x != id(alert_seen) && smoker_display::parse_alert(x).valid) {
+            id(alert_seen) = x;  // a re-sent copy (reconnect) never shows or rings again
             id(alert_text) = x;
             id(alert_shown_at) = millis();
             id(alert_rings) = 0;
@@ -343,7 +345,6 @@ script:
                   tag: !lambda return smoker_display::parse_alert(id(alert_text)).tag;
                   secret: !lambda return id(display_secret);
       - lambda: |-
-          id(alert_seen) = id(alert_text);
           id(alert_text).clear();
 
   # "Topped up": the hopper is full again (the controller's fuel_refilled at 100 %).

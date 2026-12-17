@@ -123,7 +123,8 @@ inline Alert parse_alert(const std::string &s) {
   return a;
 }
 // Alerts about the charcoal: the alert screen offers "I topped it up".
-inline bool fuel_tag(const std::string &t) { return t == "fuel" || t == "fuel_short" || t == "fire_dying"; }
+// fire_dying is left out: it is also sent with no charcoal estimate (a jam or ash), where "topped up" would be wrong
+inline bool fuel_tag(const std::string &t) { return t == "fuel" || t == "fuel_short"; }
 
 // The alarm: every alert rings when it arrives; an urgent one (2) again every 15 s until it's dismissed, for up to 10
 // minutes; one worth a look (1) once more a minute later. `rings`: how often it has rung so far.

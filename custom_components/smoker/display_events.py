@@ -19,7 +19,8 @@ handed only to ESPHome devices running the smoker display's firmware (its ESPHom
 connection (esphome_direct: never through Home Assistant's actions, which the history database records): at start,
 when a display registers its set_display_secret action, when it comes back online, and when it sends a command
 without the right secret (at most every 30 s), so a display that lost it (reflashed, reset) gets it again. Another
-ESPHome device can fire the event but isn't given the secret. The events carry the secret, so the package keeps them
+ESPHome device can fire the event but isn't given the secret (unless its firmware reports the display's project name,
+which is its own claim: adopted devices are trusted). The events carry the secret, so the package keeps them
 out of the history database.
 """
 
@@ -145,7 +146,8 @@ class DisplayEvents:
             self.hass.bus.async_fire(service, extra, context=event.context)
             return
         if domain == "esphome":
-            await async_run_action(self.hass, CONTROLLER_PROJECT, service, [extra])
+            if not await async_run_action(self.hass, CONTROLLER_PROJECT, service, [extra]):
+                _LOGGER.warning("The smoker display's %s reached no controller (offline?)", service)
             return
         entity_id = smoker_entity(self.hass, domain, key)
         if entity_id is None:

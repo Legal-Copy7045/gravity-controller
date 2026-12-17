@@ -600,6 +600,13 @@ def pin_flow(browser):
         check(True, "plan saved, light-by shown")
     except Exception:
         check(False, f"plan saved, light-by shown (toast {pg.inner_text('#toast')!r}; plan {pg.inner_text('#plan')[:200]!r})")
+    # A rest change sends only the rest: Serve by is time-only, so re-sending it could move the serve time a day.
+    if pg.locator("#restin").count():
+        with pg.expect_request(lambda r: "/local/plan" in r.url and r.method == "POST", timeout=8000) as rq:
+            pg.fill("#restin", "45")
+            pg.dispatch_event("#restin", "change")
+        body = json.loads(rq.value.post_data or "{}")
+        check(body.get("rest_min") == 45 and "serve_by" not in body, f"a rest change keeps Serve by ({body})")
     pg.click('#secbar a[href="#s-journal"]')  # (folded during a cook: the simulated one may have started by now)
     pg.wait_for_timeout(600)
     pg.click("#journal [data-a=jrate][data-n='4']")

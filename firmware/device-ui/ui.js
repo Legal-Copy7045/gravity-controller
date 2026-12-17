@@ -408,9 +408,10 @@ const ACT = {
     const a = doc.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 1, records: recs }, null, 1)], { type: 'application/json' }));
     a.download = 'smoker-cooks-anonymised.json'; doc.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   },
-  async plansave() {
+  async plansave(which) {
     const v = ($('servein') || {}).value, r = parseInt(($('restin') || {}).value, 10);
-    const o = {}; const at = nextAt(v); if (at) o.serve_by = Math.round(at.getTime() / 1000); if (Number.isFinite(r)) o.rest_min = r;
+    // Serve by is time-only: re-sent only when it changed itself, or a rest change could move it to tomorrow
+    const o = {}; const at = which === 'restin' ? null : nextAt(v); if (at) o.serve_by = Math.round(at.getTime() / 1000); if (Number.isFinite(r)) o.rest_min = r;
     // (Saved as it changes: the field is left, or the plan wouldn't redraw while it has the focus.)
     try { await local('plan', o); ['servein', 'restin'].forEach(k => { const f = $(k); if (f) { delete f.dataset.dirty; if (doc.activeElement === f) f.blur(); } }); toast('Plan saved'); loadLocal(); } catch (e) { if (/PIN/.test(e.message)) needPin(); else toast(e.message); }
   },
@@ -429,7 +430,7 @@ function wire() {
   doc.addEventListener('change', e => {
     const t = e.target, n = t.dataset && t.dataset.n;
     if (t.dataset && t.dataset.c === 'aiprov') { ACT.aiprov(t); return; }
-    if (t.id === 'servein' || t.id === 'restin') { ACT.plansave(); return; }  // (saved as it changes, as on Home Assistant)
+    if (t.id === 'servein' || t.id === 'restin') { ACT.plansave(t.id); return; }  // (saved as it changes, as on Home Assistant)
     if (t.dataset && t.dataset.c === 'route') { local('settings', { route: t.value }).then(d => { LOCAL = d; renderLocal(); toast('Notifications: ' + t.selectedOptions[0].text); }).catch(err => { if (/PIN/.test(err.message)) needPin(); else toast(err.message); }); return; }
     if (!n) return;
     if (n === 'Program preset') { progEd.state.touched = false; progEd.state.mode = 'steps'; progEd.state.sent = null; }  // the editor follows the preset

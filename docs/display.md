@@ -71,10 +71,10 @@ screen you opened (a food, the pit history, settings) goes back to the cook afte
   patio. A tap brings back the cooking screen.
 - **Alert:** the controller's newest alert (fire out, pit off target, food done, charcoal, lid...), red when urgent.
   The screen wakes and, with a speaker, rings: once (and again a minute later) for an alert worth a look, every 15
-  seconds for up to 10 minutes for an urgent one. **Got it** stops it, clears it and clears the same alert on your
+  seconds for up to 10 minutes for an urgent one. **Got it** (or **Show the cook**) stops it, clears it and clears the same alert on your
   phone (Home Assistant's companion app; alerts the controller sends straight to ntfy, Pushover or Telegram stay). A
-  charcoal alert offers **I topped it up (full)**, which sets the charcoal level to full. The end of the rest timer
-  shows here too. An alert already there when the display starts isn't shown again.
+  low-charcoal alert offers **I topped it up (full)** in place of Show the cook, which sets the charcoal level to full. The end of the rest timer
+  shows here too (never over an urgent alert). An alert already there when the display starts isn't shown again.
 - **Timers:** the controller's kitchen timer and the package's rest timer count down in the cooking screen's header
   (and on the glance and Grill off screens).
 - **Turning the grill off:** the controller turns the grill off only on a second press within 10 seconds. The power
@@ -108,6 +108,7 @@ The mock-ups the screens were built from are in the project's design notes (not 
   running the smoker display's firmware, straight over their ESPHome connection (so it never goes through Home
   Assistant's actions, which the history database records), and again whenever the display comes back online or
   sends a command without it (a display that was reflashed or reset). Another ESPHome device can fire the event but
-  isn't given the secret.
+  isn't given the secret, unless its firmware reports the display's ESPHome project (the name is the device's own
+  claim, so only adopt devices you trust).
 - Anyone who can touch the screen can change the pit target, pause the program and turn the grill off or on (with the
   two taps). Put it where you'd put the grill's own control panel.

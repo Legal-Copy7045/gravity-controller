@@ -71,7 +71,7 @@ static void alerts() {
   auto c = parse_alert("1 18:02 fuel_short\nCharcoal won't last\nTop it up.");
   EQ(c.when, "18:02");
   EQ(c.tag, "fuel_short");
-  CHECK(fuel_tag(c.tag) && !fuel_tag("lid"));
+  CHECK(fuel_tag(c.tag) && fuel_tag("fuel") && !fuel_tag("lid") && !fuel_tag("fire_dying"));
   auto d = parse_alert("2 lid\nLid open\nThe lid has been open.");
   EQ(d.when, "");
   EQ(d.tag, "lid");
