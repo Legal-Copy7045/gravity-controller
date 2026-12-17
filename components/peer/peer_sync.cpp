@@ -9,7 +9,8 @@
 //    (CookAssistant::passive); every 15 s the unit in charge sends its place in the program and the cook, which the
 //    other takes if it has drifted.
 //  - The device page's own records (notification and AI keys, location, the PIN, the plan, the AI pitmaster, the cook
-//    journal with its replays) go the same way: the newest change wins; a cook only one unit has goes to both.
+//    journal with its replays, the grill photo) go the same way: the newest change wins; a cook only one unit has
+//    goes to both.
 //  - Pairing: the unit that asked to pair joins the other, so the other's cook and settings win that first time.
 
 #include "peer.h"
@@ -35,7 +36,7 @@ namespace peer {
 static const char *const TAG = "peer.sync";
 static const uint32_t SNAPSHOT_EVERY_MS = 15000;
 static const size_t MAX_EPOCHS = 128;
-static const size_t MAX_RECS = 72;  // 4 records, 24 cooks and 24 replays, and room for deleted cooks
+static const size_t MAX_RECS = 72;  // 4 records, 24 cooks and 24 replays, 11 pieces of the photo, deleted cooks
 
 struct RecBlob {
   uint32_t n{0};
@@ -431,7 +432,7 @@ void PeerLink::rec_message_(const std::string &m, bool snapshot) {
 #ifdef USE_PEER_STANDALONE
   if (this->standalone_ == nullptr || m.size() < 9) return;
   const char kind = m[0];
-  if (std::strchr("S2APJC", kind) == nullptr) return;
+  if (std::strchr("S2APJCG", kind) == nullptr) return;
   const uint32_t key = get32(m.data() + 1), epoch = get32(m.data() + 5);
   const std::string b = m.substr(9);
   const bool journal = kind == 'J' || kind == 'C';

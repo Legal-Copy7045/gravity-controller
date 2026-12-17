@@ -1080,7 +1080,7 @@ window.act = {
     const fd = new FormData(); fd.append('photo', blob, name);
     toast('Uploading…');
     api('POST', '/api/smoker/grill_photo', fd).then(r => {
-      grillPhoto = r.url; sendPhotoToController(r.url); toast('Photo saved'); render();
+      grillPhoto = r.url; sendPhotoToController(r.url, r.local_url); toast('Photo saved'); render();
     }).catch(fail).finally(() => { input.value = ''; });
   },
   grillPhotoRemove() {
@@ -1437,7 +1437,7 @@ function findPhoto() {  // asked once Home Assistant is connected (see render)
   api('GET', '/api/smoker/grill_photo').then(r => {
     if (!r || !r.url) return;
     grillPhoto = r.url; rerender();
-    sendPhotoToController(r.url);
+    sendPhotoToController(r.url, r.local_url);
   }).catch(viaImage);
 }
 // Setup → Grill photo: upload one (phone camera or library), see it, remove it.
@@ -1446,16 +1446,22 @@ function renderPhotoCard() {
   put('photocard', `<h3>Grill photo</h3>
     ${grillPhoto ? `<img src="${esc(grillPhoto)}" alt="Your grill" style="width:100%;border-radius:10px;border:1px solid var(--line);display:block;margin-bottom:8px">`
       : '<p class="muted small" style="margin:0 0 8px">No photo yet: the page shows a drawing of the grill.</p>'}
-    <p class="muted small" style="margin:0 0 8px">A straight front-on photo works best: the readings are pinned where the controller, barrel, shelf, hopper and fan are on a Gravity 980.</p>
+    <p class="muted small" style="margin:0 0 8px">A straight front-on photo works best: the readings are pinned where the controller, barrel, shelf, hopper and fan are on a Gravity 980. The controller keeps a copy, so its own page shows it without Home Assistant too.</p>
     ${can ? `<div class="btns" style="margin-top:0"><label class="btn pri" style="display:inline-flex;align-items:center">${grillPhoto ? 'Replace photo' : 'Upload a photo'}
         <input type="file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="act.grillPhoto(this)"></label>
         ${grillPhoto && /grill_photo\/image/.test(grillPhoto) ? '<button class="btn" onclick="act.grillPhotoRemove()">Remove</button>' : ''}</div>`
       : '<p class="muted small" style="margin:0">Uploading needs the Smoker integration (HACS → Smoker); or save it as /config/www/smoker/grill.png.</p>'}`);
 }
 
-// The controller's own page can show the photo too: tell the controller where it is (its "Grill photo URL").
-function sendPhotoToController(url) {
+// The controller keeps a copy of the photo (it shows it without Home Assistant): tell it where to fetch it (its "Grill
+// photo URL"), at Home Assistant's home-network address (the integration's local_url), else this page's own address
+// when that's on the home network.
+function sendPhotoToController(url, localUrl) {
   const txt = E('Grill photo URL', ['text']); if (!txt) return;
+  if (localUrl && /^https?:\/\/[^/]+\/api\/smoker\/grill_photo\/image\//.test(localUrl)) {
+    if (val(txt) !== localUrl) H().call('text', 'set_value', txt, { value: localUrl }).catch(() => {});
+    return;
+  }
   let origin = ''; try { origin = window.parent.location.origin; } catch (e) { origin = location.origin; }
   if (!/^https?:/.test(origin)) return;
   // Only Home Assistant's address in the home network (the controller's page takes no other): opened from outside

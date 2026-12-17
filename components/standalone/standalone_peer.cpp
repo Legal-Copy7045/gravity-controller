@@ -1,5 +1,5 @@
 // What a paired unit (components/peer, docs/two-units.md) keeps the same as this one: the settings, the PIN, the plan,
-// the AI pitmaster and the cook journal with its replays. The two units belong to the same household; the bytes go
+// the AI pitmaster, the cook journal with its replays and the grill photo. The two units belong to the same household; the bytes go
 // only over the paired link (sealed: ChaCha20 + HMAC, a key made at pairing). They are records, never code: each is
 // checked for its size and version before it is used.
 
@@ -45,6 +45,11 @@ std::vector<Standalone::SyncKey> Standalone::sync_all() {
   if (this->curves_ != nullptr)
     for (size_t i = 0; i < JOURNAL_SLOTS; i++)
       if (this->journal_[i].id && this->curves_[i].id == this->journal_[i].id) out.push_back({'C', this->journal_[i].id});
+  {  // the grill photo, piece by piece (standalone_photo.cpp); piece 0 alone when there's none
+    std::lock_guard<std::mutex> pg(this->photo_lock_);
+    const uint32_t pieces = this->pmeta_.id ? (this->pmeta_.size + PHOTO_CHUNK - 1) / PHOTO_CHUNK : 1;
+    for (uint32_t i = 0; i < pieces; i++) out.push_back({'G', i});
+  }
   return out;
 }
 
@@ -73,6 +78,8 @@ bool Standalone::sync_record(char kind, uint32_t key, std::string &out) {
         for (size_t i = 0; i < JOURNAL_SLOTS; i++)
           if (this->journal_[i].id == key && this->curves_[i].id == key) { out = bytes_of(this->curves_[i]); return true; }
       return false;
+    case 'G':
+      return this->photo_sync_record_(key, out);
     default:
       return false;
   }
@@ -165,6 +172,9 @@ void Standalone::sync_apply(char kind, uint32_t key, const std::string &b) {
         }
       return;
     }
+    case 'G':
+      this->photo_sync_apply_(key, b);
+      return;
     default:
       return;
   }

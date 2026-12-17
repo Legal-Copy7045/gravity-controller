@@ -603,12 +603,71 @@ def _grill_photo_url(hass, photo: Path) -> str:
     return f"/api/smoker/grill_photo/image/{_grill_photo_key(hass)}?v={int(photo.stat().st_mtime)}"
 
 
+SMALL_MAX_BYTES = 120 * 1024  # the controller keeps its own copy in flash (at most 128 KB)
+SMALL_MAX_SIDE = 960
+
+
+def small_copy(body: bytes) -> bytes:
+    """The grill photo for the controller to keep: a JPEG of at most 960 px and 120 KB (smaller, if need be, until it
+    fits). The source is the uploaded photo, already re-encoded without its metadata (strip_metadata)."""
+    import io
+
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(body), formats=PHOTO_FORMATS)
+    if img.width * img.height > MAX_PIXELS:
+        raise ValueError("that photo has too many pixels")
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        flat = Image.new("RGB", img.size, (255, 255, 255))
+        flat.paste(img, mask=img.split()[-1])
+        img = flat
+    else:
+        img = img.convert("RGB")
+    side = SMALL_MAX_SIDE
+    while True:
+        k = min(1.0, side / max(img.width, img.height))
+        sized = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k)))) if k < 1 else img
+        for quality in (85, 75, 65, 55, 45):
+            out = io.BytesIO()
+            sized.save(out, "JPEG", quality=quality, optimize=True)
+            if out.tell() <= SMALL_MAX_BYTES:
+                return out.getvalue()
+        if side <= 240:
+            raise ValueError("couldn't make the photo small enough")
+        side = int(side * 0.75)
+
+
+def _small_grill_photo(photo: Path) -> Path:
+    """The small copy beside the photo, made again whenever the photo is newer (blocking)."""
+    small = photo.with_name("grill.small.jpg")
+    try:
+        if small.is_file() and small.stat().st_mtime >= photo.stat().st_mtime:
+            return small
+    except OSError:
+        pass
+    small.write_bytes(small_copy(photo.read_bytes()))
+    return small
+
+
+def _local_base(hass) -> str | None:
+    """Home Assistant's address on the home network (its internal URL), for the controller to fetch the photo
+    from: the controller fetches only from the home network. None when Home Assistant doesn't know one."""
+    from homeassistant.helpers.network import NoURLAvailableError, get_url
+
+    try:
+        return get_url(hass, allow_internal=True, allow_external=False, allow_cloud=False, allow_ip=True).rstrip("/")
+    except NoURLAvailableError:
+        return None
+
+
 class GrillPhotoView(HomeAssistantView):
     """The user's own grill photo, shown (with the live readings pinned on it) instead of the drawing.
 
-    GET    -> {"url": ...}: a photo uploaded from the dashboard (Setup → Grill photo), at an address with a secret
-              part (see GrillPhotoImageView), or one saved by hand as www/smoker/grill.(png|jpg|jpeg|webp); null if
-              there's none.
+    GET    -> {"url": ..., "local_url": ...}: a photo uploaded from the dashboard (Setup → Grill photo), at an address
+              with a secret part (see GrillPhotoImageView), or one saved by hand as www/smoker/grill.(png|jpg|jpeg|webp);
+              null if there's none. local_url: the uploaded photo at Home Assistant's home-network address (what the
+              page leaves in the controller's "Grill photo URL", so the controller can keep a copy).
     POST   -> upload one (multipart field "photo", JPEG/PNG/WebP, max 8 MB); replaces the previous one (admin).
     DELETE -> remove the uploaded one (admin).
     """
@@ -630,7 +689,9 @@ class GrillPhotoView(HomeAssistantView):
                     return f"/local/smoker/grill.{ext}?v={int(f.stat().st_mtime)}"
             return None
 
-        return self.json({"url": await hass.async_add_executor_job(find)})
+        url = await hass.async_add_executor_job(find)
+        base = _local_base(hass) if url and url.startswith("/api/") else None
+        return self.json({"url": url, "local_url": base + url if base else None})
 
     async def post(self, request: web.Request) -> web.Response:
         if not request["hass_user"].is_admin:
@@ -703,17 +764,24 @@ class GrillPhotoImageView(HomeAssistantView):
 
     async def get(self, request: web.Request, key: str) -> web.StreamResponse:
         hass = request.app["hass"]
+        small = request.query.get("size") == "small"  # the controller's copy (at most 960 px and 120 KB)
 
         def find():
             f = _uploaded_grill_photo(hass)
             if f is None or not re.fullmatch(r"[0-9a-f]{32}", key):
                 return None
-            return f if hmac.compare_digest(_grill_photo_key(hass), key) else None
+            if not hmac.compare_digest(_grill_photo_key(hass), key):
+                return None
+            return _small_grill_photo(f) if small else f
 
-        f = await hass.async_add_executor_job(find)
+        try:
+            f = await hass.async_add_executor_job(find)
+        except (OSError, ValueError) as err:
+            _LOGGER.warning("Couldn't make the controller's copy of the grill photo: %s", err)
+            return self.json_message("couldn't make the small copy", 500)
         if f is None:
             return self.json_message("not found", 404)
-        return web.FileResponse(f, headers={"Cache-Control": "private, max-age=86400"})
+        return web.FileResponse(f, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
 
 class PhotoView(HomeAssistantView):

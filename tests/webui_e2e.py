@@ -178,7 +178,7 @@ def basic_mode(fr):
     fr.click("[data-sect=setup] .sect-back"); time.sleep(0.4)
     fr.click('#modesw button[data-mode="advanced"]'); time.sleep(0.3)
     fr.click('#setupbtn'); time.sleep(0.4)
-    if fr.evaluate("[...document.querySelectorAll('#s-setup details.sgrp')].filter(d => d.offsetParent !== null).length") != 6:
+    if fr.evaluate("[...document.querySelectorAll('#s-setup details.sgrp')].filter(d => d.offsetParent !== null).length") != 7:
         fails.append("advanced mode: Setup's groups not all shown")
     fr.click("[data-sect=setup] .sect-back"); time.sleep(0.4)
     if fr.evaluate("document.querySelector('[data-sect=cook]').offsetParent === null"):
@@ -493,7 +493,7 @@ def pin_flow(browser):
     ot = pg.inner_text("#s-setup .setup-other") if pg.locator("#s-setup .setup-other").count() == 1 else ""
     check("Home Assistant" in ot and "charcoal" in ot, f"Setup says what is set in Home Assistant instead ({ot!r})")
     grp = pg.evaluate("[...document.querySelectorAll('#s-setup details.sgrp')].map(d => d.querySelector('summary').textContent.trim())")
-    check(grp == ["Connection", "Notifications and weather", "Cook data", "AI", "Safety", "Maintenance"], f"Setup's groups, in order ({grp})")
+    check(grp == ["Connection", "Grill photo", "Notifications and weather", "Cook data", "AI", "Safety", "Maintenance"], f"Setup's groups, in order ({grp})")
     check("not set" in pg.inner_text("#lock"), "a new controller asks for a PIN")
     pg.go_back()
     pg.wait_for_timeout(300)
@@ -510,6 +510,22 @@ def pin_flow(browser):
     check(pg.locator("#notif details[data-k=ntfy]").count() == 1 and "Set a PIN" not in pg.inner_text("#s-setup"),
           "without a PIN nothing is locked: keys can be stored")
     check("Optional" in pg.inner_text("#lock"), "the PIN card says it's optional")
+    # The grill photo, kept on the controller (shows without Home Assistant): uploaded here (shrunk first), shown on
+    # the grill with the readings pinned on it, and in Setup.
+    setup()  # (every group open)
+    check("No photo yet" in pg.inner_text("#gphotoset"), "Setup › Grill photo: none yet, the drawing")
+    pg.set_input_files("#gphotofile", files=[{"name": "grill.png", "mimeType": "image/png", "buffer": _png(1600, 1200)}])
+    pg.wait_for_function("document.getElementById('toast').innerText.includes('Photo saved on the controller')", timeout=8000)
+    check(True, "a grill photo is uploaded to the controller")
+    pg.wait_for_function("(() => { const i = document.querySelector('#grillpic .gphoto img'); return !!i && i.src.startsWith('blob:') && i.naturalWidth > 0; })()", timeout=8000)
+    gw = pg.evaluate("document.querySelector('#grillpic .gphoto img').naturalWidth")
+    check(gw <= 960, f"the grill shows the controller's own photo, shrunk to at most 960 px ({gw})")
+    check(pg.locator("#grillpic .gphoto .pin").count() >= 3, "the readings are pinned on it")
+    check(pg.locator("#gphotoset img.gphoto-prev").count() == 1 and "Uploaded on this page" in pg.inner_text("#gphotoset"),
+          "Setup shows it and where it came from")
+    ph = urllib.request.urlopen(BASE + "/local/photo", timeout=5)
+    check(ph.headers.get("X-Content-Type-Options") == "nosniff" and ph.headers.get_content_type() == "image/jpeg",
+          "it's served as an image only (nosniff)")
     check(pg.locator("#s-setup details.sgrp[data-g=safety] #lock").count() == 1, "the PIN card is under Safety")
     pg.fill("#pin1", "123456")
     pg.fill("#pin2", "123456")
@@ -547,6 +563,14 @@ def pin_flow(browser):
     # Lock: a change is refused (401) and the grill target doesn't move; anyone without the PIN is refused too.
     pg.click("#lock [data-a=logout]")
     pg.wait_for_function("document.querySelector('#lock').innerText.includes('locked')", timeout=5000)
+    # Locked: the photo isn't shown or served (like its address before), until the page is unlocked.
+    try:
+        urllib.request.urlopen(BASE + "/local/photo", timeout=5)
+        check(False, "locked: the photo was served without the PIN")
+    except urllib.error.HTTPError as e:
+        check(e.code == 401, f"locked: the photo needs the PIN ({e.code})")
+    pg.wait_for_function("!document.querySelector('#grillpic .gphoto')", timeout=8000)
+    check("Unlock this page" in pg.inner_text("#gphotoset"), "locked: Setup › Grill photo offers Unlock")
     # Basic's Setup hides the PIN card, but a locked page can still be unlocked there.
     setup(False)  # (the Basic/Advanced switch sits beside the Setup button, not on the Setup page)
     pg.click('#modesw button[data-mode="basic"]')
@@ -584,6 +608,17 @@ def pin_flow(browser):
     pg.wait_for_timeout(2600)
     pg.locator("#hero [data-a=pit][data-d='1']").click()
     check(wait(lambda: (value("number", "Pit target") or 0) > (before or 0), 10, "the new target"), "unlocked: pit + works")
+    # Unlocked again: the photo is back; Remove takes two taps, then the drawing is back.
+    pg.wait_for_function("!!document.querySelector('#grillpic .gphoto img')", timeout=8000)
+    check(True, "unlocked: the grill photo shows again")
+    setup()
+    pg.click("#gphotoset [data-a=gphotodel]")
+    check("Tap again" in pg.inner_text("#gphotoset"), "Remove asks for a second tap")
+    pg.click("#gphotoset [data-a=gphotodel]")
+    pg.wait_for_function("document.getElementById('toast').innerText.includes('Photo removed')", timeout=6000)
+    pg.wait_for_function("!document.querySelector('#grillpic .gphoto') && !!document.querySelector('#grillpic svg')", timeout=8000)
+    check(True, "removed: the drawing is back")
+    setup(False)
     # Stage 2: chart, plan, journal (stars, tags, notes), Open Pitmaster sharing.
     check(pg.locator("#chart svg path").count() >= 2, "the chart draws the history")
     pg.click("#s-chart [data-a=range][data-h='12']")

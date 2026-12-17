@@ -340,6 +340,7 @@ html{background:#f2f4f6}
 .gx .cr-tip{position:absolute;top:6px;z-index:5;display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .gx .cr-tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .gx .cr-tip[hidden]{display:none}
+.gx .gphoto-prev{width:100%;max-width:480px;border-radius:10px;border:1px solid var(--line);display:block;margin:0 0 8px}
 .gx .food-strip{display:none}
 @media (max-width:560px){.gx .food-strip{display:flex;flex-wrap:wrap;gap:6px 10px;margin:8px 0 0;text-decoration:none;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
   .gx .food-strip span{color:var(--ink);display:inline-flex;align-items:center;gap:5px;min-height:32px}.gx .food-strip span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}}

@@ -9,7 +9,7 @@ house). Each is a whole controller on its own; together they keep the same cook.
 - **Either one works alone.** Unplug the garage controller and the box connects to the grill itself (when it's in
   Bluetooth range) and carries on with the cook. Take the box indoors and the garage controller keeps running it.
 - **The same cook on both.** The program, its step, the pit target, food names and targets, wrapped and pulled, the
-  plan, curves, the journal, settings, the PIN and the AI settings are kept in step. A change made on one while the
+  plan, curves, the journal, settings, the PIN, the AI settings and the grill photo are kept in step. A change made on one while the
   other was away reaches it when they meet again (the newer change wins).
 - **One grill connection.** The grill takes one Bluetooth connection at a time. The unit that holds it (the garage
   controller when it can) passes the readings to the other and carries out its commands, so the box works from

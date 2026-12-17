@@ -28,12 +28,14 @@ sensor value float (null when NaN) and state "NA" or "<value> <uom>"; number val
 
 import argparse
 import asyncio
+import base64
 import gzip
 import json
 import math
 import os
 import sys
 import time
+import zlib
 
 import yaml
 from aiohttp import web
@@ -286,6 +288,7 @@ class Local:
         self.ai = {"provider": "", "model": "", "default_model": "", "auto": False, "interval": 30, "error": "",
                    "test": "", "cook_on": True, "calls_today": 0, "daily_limit": 40, "busy": {"advise": False, "plan": False, "label": False, "test": False}}
         self.ai_calls = []
+        self.photo, self.photo_ha = b"", False  # the grill photo kept on the controller (standalone_photo.cpp)
         rec = {"v": 1, "id": "0123456789abcdef0123456789abcdef", "grill": "gravity980", "release": "0.2.29",
                "season": "autumn", "cut": "Pork shoulder", "weight_lb": 8.5, "wrapped": True, "pit_f": 250,
                "target_f": 203, "stall_h": 3.1, "total_h": 11.6, "outside_f": 35, "rating": None, "tags": []}
@@ -306,9 +309,10 @@ class Local:
 
     def status(self, request):
         a = self.authed(request)
+        own = {"own_photo": "%08x" % (zlib.crc32(self.photo) or 1), "own_photo_ha": self.photo_ha} if self.photo and a else {}
         return {**self.s, "pin": self.pin is not None, "authed": a, "locked": 0, "ha": True, "ai_provider": "",
                 "ai_model": "", "weather_age_min": -1, "last": {"ntfy": "", "pushover": "", "telegram": ""},
-                **({} if a else {"lat": None, "lon": None})}
+                **({} if a else {"lat": None, "lon": None}), **own}
 
     def token(self):
         t = os.urandom(32).hex()
@@ -333,6 +337,13 @@ class Local:
                     {"cut": "Pork shoulder", "line": "Pork shoulder 8-10 lb at 225-255°F: typically 11.2 h; 12 cooks"}]})
             if path == "ai":
                 return web.json_response(self.ai_json())
+            if path == "photo":  # like the controller: the image itself, nosniff; an unlocked page only once a PIN is set
+                if not self.authed(request):
+                    return web.json_response({"error": "Enter the PIN", "pin": True}, status=401)
+                if not self.photo:
+                    return web.json_response({"error": "No grill photo"}, status=404)
+                return web.Response(body=self.photo, content_type="image/jpeg",
+                                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
             if path == "test/resets":  # (the stand-in only: how many factory resets went through)
                 return web.json_response({"resets": self.resets})
             return web.json_response(self.status(request))
@@ -358,6 +369,18 @@ class Local:
             return err("Enter the PIN", 401)
         if path.startswith("ai/"):
             return self.ai_post(path, body, err)
+        if path == "photo":  # {"image": base64} (JPEG/PNG/WebP, at most 128 KB) or {"remove": true}
+            if body.get("remove"):
+                self.photo = b""
+                return web.json_response({"ok": True, "photo": None})
+            try:
+                raw = base64.b64decode(body.get("image", ""), validate=True)
+            except (ValueError, TypeError):
+                return err("Not a photo")
+            if not raw or len(raw) > 128 * 1024 or not (raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n"):
+                return err("Not a JPEG, PNG or WebP photo")
+            self.photo, self.photo_ha = raw, False
+            return web.json_response({"ok": True, "photo": "%08x" % (zlib.crc32(raw) or 1)})
         if path == "secret":
             k = body.get("name", "").split("_")[0]
             self.s["set"][k] = bool(body.get("value"))

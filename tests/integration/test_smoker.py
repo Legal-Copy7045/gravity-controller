@@ -2,6 +2,7 @@ from pathlib import Path
 """Smoker integration: panel, journal, draft from scanned packages, photo identification (AI mocked)."""
 
 import json
+import os
 import re
 
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
@@ -199,7 +200,7 @@ async def test_journal_flow(hass: HomeAssistant, hass_client, hass_client_no_aut
     pic = Path(hass.config.path("www", "smoker", "grill.jpg"))
     pic.unlink(missing_ok=True)
     try:
-        assert (await (await client.get("/api/smoker/grill_photo")).json()) == {"url": None}
+        assert (await (await client.get("/api/smoker/grill_photo")).json())["url"] is None
         pic.parent.mkdir(parents=True, exist_ok=True)
         pic.write_bytes(b"\xff\xd8\xff fake jpeg")
         url = (await (await client.get("/api/smoker/grill_photo")).json())["url"]
@@ -238,6 +239,21 @@ async def test_journal_flow(hass: HomeAssistant, hass_client, hass_client_no_aut
     for wrong in ("/api/smoker/grill_photo/image", "/api/smoker/grill_photo/image/" + "0" * 32,
                   "/api/smoker/grill_photo/image/" + url.split("/")[-1].split("?")[0][:-1] + "é"):
         assert (await anon.get(wrong)).status in (401, 404), wrong
+    # The controller's own copy: a JPEG of at most 960 px and 120 KB (?size=small), fetched from Home Assistant's
+    # home-network address, which GET gives as local_url (the page leaves it in the controller's "Grill photo URL").
+    await hass.config.async_update(internal_url="http://192.168.1.20:8123")
+    assert (await (await client.get("/api/smoker/grill_photo")).json())["local_url"] == "http://192.168.1.20:8123" + url
+    noise = io.BytesIO()
+    Image.frombytes("RGB", (1800, 1200), os.urandom(1800 * 1200 * 3)).save(noise, "PNG")  # a few MB, hard to compress
+    r = await client.post("/api/smoker/grill_photo", data=grill_form(noise.getvalue()))
+    assert r.status == 200, await r.text()
+    nurl = (await r.json())["url"]
+    small = await anon.get(nurl + "&size=small")
+    sb = await small.read()
+    assert small.status == 200 and sb.startswith(b"\xff\xd8\xff") and len(sb) <= 120 * 1024, (small.status, len(sb))
+    si = Image.open(io.BytesIO(sb))
+    assert max(si.size) <= 960 and si.format == "JPEG", si.size
+    assert (await anon.get(nurl.split("?")[0][:-1] + "0?size=small")).status == 404  # still only at its address
     # A new photo, a new address: the old one stops working.
     r = await client.post("/api/smoker/grill_photo", data=grill_form(_jpeg((10, 20, 30))))
     url2 = (await r.json())["url"]

@@ -138,6 +138,12 @@ Pick one or more services:
 - **Plan:** set **Serve by** and the rest time. The controller works out *Light the grill by* from its own estimate
   (set the cut and weight on a Food card) and sends a notification when it's time. Resting and the "ready to slice"
   alert were already on the controller.
+- **Grill photo:** Setup → Grill photo. **Upload a photo** keeps it on the controller (shrunk to at most 960 px),
+  so the grill drawing at the top becomes your photo with the readings pinned on it, with or without Home Assistant.
+  A photo uploaded on Home Assistant's Smoker dashboard is copied to the controller over the home network (a small
+  copy, within a minute of opening the dashboard), and replaced when you upload a new one there. **Remove** (two
+  taps) brings back the drawing. With a PIN set, the photo shows only on an unlocked page. A paired unit gets the
+  same photo.
 - **Journal:** (tap a cook to open its stars, notes and buttons)
   - every finished cook is kept in the controller's flash (the last 24);
   - you can add stars, **How was it?** tags (texture, doneness, bark, smoke, fat) and a note, or remove an entry.
@@ -177,8 +183,8 @@ go to the provider and aren't kept on the controller.
 ## Before you sell or give away your controller
 
 1. **Factory reset it.** This erases everything stored on the controller: its Wi-Fi, the Home Assistant (API) key, the
-   device page's PIN and sessions, notification and AI keys, your area and time zone, all settings, the journal and
-   the learned cooks. It then restarts with its setup hotspot, like a new one. Any of:
+   device page's PIN and sessions, notification and AI keys, your area and time zone, all settings, the journal,
+   the learned cooks and the grill photo. It then restarts with its setup hotspot, like a new one. Any of:
    - the device page: Setup → This controller → **Factory reset** (the last item; needs the PIN when one is set). Tap
      it, then tap again within 10 seconds (it turns red);
    - Home Assistant: press the controller's **Factory reset** button twice within 10 seconds ("Factory reset status"

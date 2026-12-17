@@ -36,7 +36,7 @@ stages:                     # run.py's own stages, in its order; IDs and prefixe
 # Changes that need a full check before their release (project standard 3.7; run.py full-check-due): what keeps
 # code off the board, keys secret and the release signed. Never layout, pages' look, docs or tests.
 material_paths:
-  - '^components/standalone/(pin_auth|standalone|standalone_ai|standalone_update_guard|ai_photo|local_url)\.'
+  - '^components/standalone/(pin_auth|standalone|standalone_ai|standalone_update_guard|ai_photo|local_url|photo_core|standalone_photo)\.'
   - '^components/cook_assistant/links\.h$'
   - '^firmware/(base|core|gravity980-bridge|home-assistant)\.yaml$'
   - '^custom_components/smoker/(__init__|journal|sharing|panel|device_pin|package_install|local_only)\.py$'

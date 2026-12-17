@@ -174,6 +174,10 @@ void Standalone::loop_cook_(uint32_t now) {
       this->ai_done_(d.what, d.code, d.body);
       continue;
     }
+    if (d.what == "photo") {
+      this->photo_fetched_(d.code, std::move(d.body));
+      continue;
+    }
     if (d.what.rfind("share:", 0) == 0 || d.what.rfind("unshare:", 0) == 0) {
       bool share = d.what[0] == 's';
       uint32_t id = strtoul(d.what.c_str() + (share ? 6 : 8), nullptr, 16);
