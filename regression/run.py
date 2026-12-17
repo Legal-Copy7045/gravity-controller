@@ -320,11 +320,13 @@ def stage_core(st, args):
 def stage_firmware(st, args):
     es = esphome_bin(args)
     st.env["esphome"] = run([es, "version"])[1].strip()
-    for f in ["firmware/gravity980-bridge.yaml", "tests/configs/no-ha.yaml", "tests/host-bridge.yaml"]:
+    for f in ["firmware/gravity980-bridge.yaml", "tests/configs/no-ha.yaml", "tests/host-bridge.yaml",
+              "firmware/display/smoker-display.yaml"]:
         key = f"config valid: {f}"
         tmpkey = None
-        if f.endswith("gravity980-bridge.yaml") and not (ROOT / "firmware/signing_key.pem").exists():
-            tmpkey = ROOT / "firmware/signing_key.pem"  # throwaway key, removed after: the real one never lives here
+        signed = f.endswith(("gravity980-bridge.yaml", "smoker-display.yaml"))
+        if signed and not (ROOT / Path(f).parent / "signing_key.pem").exists():
+            tmpkey = ROOT / Path(f).parent / "signing_key.pem"  # throwaway key, removed after: the real one never lives here
             run([str(Path(es).parent / "espsecure"), "generate-signing-key", "--version", "2", "--scheme", "rsa3072", str(tmpkey)])
         try:
             rc, out, _ = run([es, "config", f], timeout=600)
@@ -343,7 +345,7 @@ def stage_firmware(st, args):
             if tmpkey and tmpkey.exists():
                 tmpkey.unlink()
     if not args.compile:
-        for f in ["firmware/gravity980-bridge.yaml", "tests/host-bridge.yaml"]:
+        for f in ["firmware/gravity980-bridge.yaml", "tests/host-bridge.yaml", "firmware/display/smoker-display.yaml"]:
             k = f"compiles: {f}"
             st.add(k, k, "skip", "run with --compile")
     base = (ROOT / "firmware/base.yaml").read_text() + (ROOT / "firmware/gravity980-bridge.yaml").read_text()
@@ -361,6 +363,28 @@ def stage_firmware(st, args):
                      ("Bluetooth Wi-Fi setup needs the BOOT button", r"improv_ble:\s*\n(\s*#.*\n)*\s*authorizer: boot_button")]:
         ok = re.search(pat, base) is not None
         st.add(key, f"firmware config: {key}", "pass" if ok else "fail", "" if ok else f"pattern {pat!r} not found")
+    # The smoker display (firmware/display): the same hard lines, and no Home Assistant actions: only signed
+    # esphome.smoker_display events with the three commands the Smoker integration carries out.
+    disp = "".join((ROOT / "firmware/display" / f).read_text() for f in ("smoker-display.yaml", "screens.yaml", "food.yaml"))
+    acts = set(re.findall(r"homeassistant\.action", disp))
+    events = set(re.findall(r"event:\s*([a-z_]+\.[a-z_]+)", disp))
+    commands = set(re.findall(r"command:\s*([a-z_]+)", disp))
+    pressed = set(re.findall(r"button:\s*([a-z_]+)\}", disp))
+    toggled = set(re.findall(r"what:\s*([a-z_]+)\}", disp))
+    for key, ok in [
+            ("display: signed OTA verification and downgrade protection on",
+             re.search(r"signed_ota_verification:", disp) and re.search(r"enable_ota_downgrade_protection:\s*true", disp)),
+            ("display: no web page and no firmware upload over the network",
+             "web_server" not in disp and not re.search(r"platform:\s*esphome", disp)
+             and re.search(r"ota:\s*\n\s*- platform: http_request", disp)),
+            ("display: Bluetooth Wi-Fi setup needs the BOOT button",
+             re.search(r"improv_ble:\s*\n(\s*#.*\n)*\s*authorizer: boot_button", disp)),
+            ("display: only the pit target, program, power and food switches are acted on",
+             not acts and events == {"esphome.smoker_display"} and commands == {"set_target", "press", "toggle"}
+             and "secret: !lambda return id(display_secret);" in disp
+             and pressed <= {"pause_program", "resume_program", "turn_the_grill_off", "turn_the_grill_on"}
+             and toggled <= {"wrapped", "pulled"} and bool(pressed) and bool(toggled))]:
+        st.add(key, f"firmware config: {key}", "pass" if ok else "fail", "" if ok else "not as the display's claims say")
 
 
 # The simulated grill runs side by side: the end-to-end test and each scenario group on a copy of the test build with

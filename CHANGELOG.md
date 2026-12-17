@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.8.0] - 2026-12-16
+
+### Added
+- **Smoker display**: firmware for a 3.5" touch screen (Guition JC3248W535, landscape) that shows the cook and has the
+  main controls, through Home Assistant (docs/display.md). Screens: the cook (pit, target with -/+, up to three foods,
+  the program, Pause/Resume), one food (estimate, range, rate, Wrapped it / Pulled it), the pit history (a graph of
+  the last hour, three hours or the whole cook against the target, with the average, low/high and time within the
+  band), alerts, grill off (turn it on, settings), turning the grill off (the controller's two presses) and the last
+  readings when the connection drops. Signed and updated over the air like the controller; installed from the same
+  web installer.
+- The controller has a **Last alert** entity (the newest alert worth a look), which the display shows.
+- The Smoker integration carries out the display's buttons: the display sends `esphome.smoker_display` events signed
+  with a secret the integration gives it, and the integration acts only on the controller's pit target, program,
+  power and food Wrapped/Pulled entities. So the display, like the controller, needs no "perform Home Assistant
+  actions" (that switch allows every action).
+
+### Fixed (from the full check of this release)
+- The link check (controller and Home Assistant) now counts a bare IP address (`203.0.113.5`) as a link, and both
+  agree when a letter such as `é` or `获` follows a domain.
+- A Telegram token saved by older firmware with a stray character is no longer sent (it would have been put in a URL
+  that ESP-IDF can log): the notifications page says to enter it again.
+- Docs: the setup window follows every start (power-on or a restart); the setup hotspot's page takes only signed, not
+  older updates; the build steps that use the runner's own PyYAML.
+
 ## [1.7.1] - 2026-11-30
 
 The owner's choices from the 1.7.0 walkthrough, and its clear fixes.

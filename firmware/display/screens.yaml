@@ -1,0 +1,1040 @@
+# Smoker display: what it reads from Home Assistant, what it keeps, and its screens. smoker-display.yaml adds the
+# hardware (the JC3248W535) and the network; tests/display-host.yaml draws the same screens on a computer.
+# Needs the substitutions smoker, temperature_unit, clock_24h and project_version, the ids ip (a text sensor with the
+# address) and backlight (the screen's light), and the two headers (smoker_display.h, display_ui.h) in `includes`.
+
+packages:
+  food1: !include {file: food.yaml, vars: {n: 1}}
+  food2: !include {file: food.yaml, vars: {n: 2}}
+  food3: !include {file: food.yaml, vars: {n: 3}}
+  food4: !include {file: food.yaml, vars: {n: 4}}
+  food5: !include {file: food.yaml, vars: {n: 5}}
+  food6: !include {file: food.yaml, vars: {n: 6}}
+
+# ------------------------------------------------------------------ the smoker's entities (Home Assistant)
+
+sensor:
+  - platform: homeassistant
+    id: pit
+    entity_id: sensor.${smoker}_pit_temperature
+    internal: true
+  - platform: homeassistant
+    id: pit_target
+    entity_id: number.${smoker}_pit_target
+    internal: true
+  - platform: homeassistant
+    id: cook_elapsed
+    entity_id: sensor.${smoker}_cook_elapsed
+    internal: true
+  - platform: homeassistant
+    id: charcoal
+    entity_id: sensor.${smoker}_charcoal_level
+    internal: true
+
+text_sensor:
+  - platform: homeassistant
+    id: grill_link   # on / off / unavailable (the controller is away)
+    entity_id: binary_sensor.${smoker}_grill_connected
+    internal: true
+  - platform: homeassistant
+    id: grill_wifi
+    entity_id: binary_sensor.${smoker}_grill_on_wi_fi
+    internal: true
+  - platform: homeassistant
+    id: grill_on
+    entity_id: binary_sensor.${smoker}_grill_on
+    internal: true
+  - platform: homeassistant
+    id: cook_active
+    entity_id: binary_sensor.${smoker}_cook_active
+    internal: true
+  - platform: homeassistant
+    id: program_status
+    entity_id: sensor.${smoker}_program_status
+    internal: true
+  - platform: homeassistant
+    id: program_state
+    entity_id: sensor.${smoker}_program_state
+    internal: true
+  - platform: homeassistant
+    id: program_text
+    entity_id: text.${smoker}_program
+    internal: true
+  - platform: homeassistant
+    id: power_prompt
+    entity_id: sensor.${smoker}_grill_power
+    internal: true
+  # The controller's newest alert ("P HH:MM", title, message). The value it has when the display first hears from
+  # Home Assistant is an old one: only a change after that shows the alert screen.
+  - platform: homeassistant
+    id: last_alert
+    entity_id: sensor.${smoker}_last_alert
+    internal: true
+    on_value:
+      - lambda: |-
+          if (!id(alert_primed)) {
+            id(alert_primed) = true;
+            id(alert_seen) = x;
+            return;
+          }
+          if (x != id(alert_seen) && smoker_display::parse_alert(x).valid) {
+            id(alert_text) = x;
+            id(nav_page) = -1;
+          }
+
+# ------------------------------------------------------------------ state
+
+# The display secret: Home Assistant's Smoker integration hands it over (action set_display_secret) each time the
+# display connects, and it goes with every control the display sends, so the integration knows the event came from a
+# display and not from some other ESPHome device (custom_components/smoker/display_events.py).
+api:
+  actions:
+    - action: set_display_secret
+      variables:
+        secret: string
+      then:
+        - lambda: |-
+            if (secret.size() > 64) return;
+            for (char c : secret)
+              if (c < 0x20 || c > 0x7e) return;
+            if (secret != id(display_secret)) id(display_secret) = secret;
+
+globals:
+  - id: display_secret
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 64
+  - id: clock_offset      # seconds added to the uptime for the history's clock (0 here; a test build sets it)
+    type: uint32_t
+    initial_value: "0"
+  - id: nav_page          # a page someone opened (food, pit, settings); -1 = the screen that fits
+    type: int
+    initial_value: "-1"
+  - id: nav_since         # last touch on such a page (millis): back to the main screen 3 minutes after
+    type: uint32_t
+    initial_value: "0"
+  - id: sel_food          # the food slot on the food page (0-5)
+    type: int
+    initial_value: "0"
+  - id: rows              # which food slot each of the main screen's three rows shows (-1 = none)
+    type: std::array<int, 3>
+    initial_value: "{-1, -1, -1}"
+  - id: pit_window        # seconds shown on the pit page; 0 = the whole cook
+    type: int
+    initial_value: "0"
+  - id: want_target       # a pit target sent from here, shown until Home Assistant reports it (or 10 s)
+    type: float
+    initial_value: "NAN"
+  - id: want_target_at
+    type: uint32_t
+    initial_value: "0"
+  - id: power_until       # the "turn the grill off" screen is up until (millis)
+    type: uint32_t
+    initial_value: "0"
+  - id: power_on_until    # "Turn the grill on" armed until (millis)
+    type: uint32_t
+    initial_value: "0"
+  - id: alert_primed
+    type: bool
+    initial_value: "false"
+  - id: alert_seen
+    type: std::string
+  - id: alert_text        # the alert on screen ("" = none)
+    type: std::string
+  - id: offline_since     # millis when Home Assistant or the controller went away (0 = online)
+    type: uint32_t
+    initial_value: "0"
+  - id: last_good         # millis of the last readings, and what they were (the offline screen)
+    type: uint32_t
+    initial_value: "0"
+  - id: last_good_clock
+    type: std::string
+  - id: last_values
+    type: std::string
+
+script:
+  # Show a page someone asked for (food, pit, settings) and note the touch.
+  - id: open_page
+    parameters:
+      page: int
+    then:
+      - lambda: |-
+          id(nav_page) = page;
+          id(nav_since) = millis();
+      - script.execute: route
+
+  # Pick the screen that fits and draw it.
+  - id: route
+    then:
+      - lambda: |-
+          using namespace smoker_display;
+          const uint32_t now = millis();
+          bool api_ok = api::global_api_server != nullptr && api::global_api_server->is_connected(true);
+          bool away = !api_ok || id(grill_link).state == "unavailable";
+          if (away) {
+            if (id(offline_since) == 0) id(offline_since) = now;
+          } else {
+            id(offline_since) = 0;
+          }
+          int want;
+          if (id(offline_since) != 0 && now - id(offline_since) > 15000 && now > 30000)
+            want = 6;
+          else if (!id(alert_text).empty())
+            want = 3;
+          else if (id(power_until) != 0 && int32_t(id(power_until) - now) > 0)
+            want = 5;
+          else if (id(nav_page) >= 0 && now - id(nav_since) < 180000)
+            want = id(nav_page);
+          else {
+            id(nav_page) = -1;
+            bool cooking = id(cook_active).state == "on" || id(grill_on).state == "on" ||
+                           id(program_state).state == "Running" || id(program_state).state == "Paused";
+            want = cooking ? 0 : 4;
+          }
+          if (id(power_until) != 0 && int32_t(id(power_until) - now) <= 0) id(power_until) = 0;
+          if (int(id(ui).get_current_page()) != want) id(ui).show_page(want, LV_SCREEN_LOAD_ANIM_NONE, 0);
+      - script.execute: draw
+
+  # Every label on the screen showing, from the latest states.
+  - id: draw
+    then:
+      - lambda: |-
+          using namespace smoker_display;
+          using namespace smoker_display::colour;
+          const bool F = std::string("${temperature_unit}") != "C";
+          const bool h24 = std::string("${clock_24h}") == "true";
+          const float band = F ? 10.0f : 5.0f;
+          const uint32_t now = millis();
+          const int page = int(id(ui).get_current_page());
+
+          sensor::Sensor *ftemp[6] = {id(food1_temp), id(food2_temp), id(food3_temp), id(food4_temp), id(food5_temp), id(food6_temp)};
+          sensor::Sensor *ftarget[6] = {id(food1_target), id(food2_target), id(food3_target), id(food4_target), id(food5_target), id(food6_target)};
+          sensor::Sensor *frate[6] = {id(food1_rate), id(food2_rate), id(food3_rate), id(food4_rate), id(food5_rate), id(food6_rate)};
+          sensor::Sensor *fpull[6] = {id(food1_pull_at), id(food2_pull_at), id(food3_pull_at), id(food4_pull_at), id(food5_pull_at), id(food6_pull_at)};
+          text_sensor::TextSensor *fname[6] = {id(food1_name), id(food2_name), id(food3_name), id(food4_name), id(food5_name), id(food6_name)};
+          text_sensor::TextSensor *fphase[6] = {id(food1_phase), id(food2_phase), id(food3_phase), id(food4_phase), id(food5_phase), id(food6_phase)};
+          text_sensor::TextSensor *ffinish[6] = {id(food1_finish), id(food2_finish), id(food3_finish), id(food4_finish), id(food5_finish), id(food6_finish)};
+          text_sensor::TextSensor *fpulled[6] = {id(food1_pulled), id(food2_pulled), id(food3_pulled), id(food4_pulled), id(food5_pulled), id(food6_pulled)};
+          text_sensor::TextSensor *fwrapped[6] = {id(food1_wrapped), id(food2_wrapped), id(food3_wrapped), id(food4_wrapped), id(food5_wrapped), id(food6_wrapped)};
+          auto label_of = [&](int i) {
+            std::string n = fname[i]->state;
+            return blank(n) ? "Food " + std::to_string(i + 1) : n;
+          };
+          auto clock_now = [&]() {
+            auto t = id(ha_time).now();
+            return t.is_valid() ? clock(t.hour, t.minute, h24) : std::string();
+          };
+
+          float p = id(pit).state, tgt = id(pit_target).state;
+          if (!std::isnan(id(want_target))) {
+            if ((!std::isnan(tgt) && std::fabs(tgt - id(want_target)) < 0.5f) || now - id(want_target_at) > 10000)
+              id(want_target) = NAN;
+            else
+              tgt = id(want_target);
+          }
+
+          // What the offline screen will show if the connection goes.
+          if (id(offline_since) == 0 && !std::isnan(p)) {
+            id(last_good) = now;
+            id(last_good_clock) = clock_now();
+            std::string v = "Pit " + temp(p);
+            for (int i : foods_in_use({ftemp[0]->state, ftemp[1]->state, ftemp[2]->state, ftemp[3]->state, ftemp[4]->state, ftemp[5]->state},
+                                      {fname[0]->state, fname[1]->state, fname[2]->state, fname[3]->state, fname[4]->state, fname[5]->state}))
+              v += "     " + label_of(i) + " " + temp(ftemp[i]->state);
+            id(last_values) = v;
+          }
+
+          // The grill's link, for the headers.
+          std::string link;
+          uint32_t dot;
+          if (id(grill_link).state == "on") {
+            link = id(grill_wifi).state == "on" ? "Grill on Wi-Fi" : "Grill on Bluetooth";
+            dot = GOOD;
+          } else {
+            link = "Grill not connected";
+            dot = EMBER;
+          }
+
+          if (page == 0) {  // ---------------- cooking
+            text(id(m_link), link);
+            fill(id(m_dot), dot);
+            float el = id(cook_elapsed).state;
+            text(id(m_cook), id(cook_active).state == "on" && !std::isnan(el) ? "Cooking " + duration(el) : "");
+            text(id(m_clock), clock_now());
+            text(id(m_pit), temp(p));
+            std::string st;
+            uint32_t sc = MUTED;
+            if (!std::isnan(p) && !std::isnan(tgt)) {
+              float d = p - tgt;
+              if (std::fabs(d) <= band) st = "Holding steady", sc = GOOD;
+              else if (d > 0) st = "Above target", sc = EMBER;
+              else {
+                const auto &s = smoker_display::history().samples();
+                bool rising = s.size() > 10 && s.back().pit - s[s.size() - 11].pit >= (F ? 3.0f : 2.0f);
+                st = rising ? "Heating up" : "Below target", sc = EMBER;
+              }
+            }
+            text(id(m_pit_state), st);
+            ink(id(m_pit_state), sc);
+            text(id(m_tgt), temp(tgt));
+            auto use = foods_in_use({ftemp[0]->state, ftemp[1]->state, ftemp[2]->state, ftemp[3]->state, ftemp[4]->state, ftemp[5]->state},
+                                    {fname[0]->state, fname[1]->state, fname[2]->state, fname[3]->state, fname[4]->state, fname[5]->state});
+            void *rbtn[3] = {id(m_f0), id(m_f1), id(m_f2)};
+            void *rname[3] = {id(m_f0_name), id(m_f1_name), id(m_f2_name)};
+            void *rtemps[3] = {id(m_f0_temps), id(m_f1_temps), id(m_f2_temps)};
+            void *rline[3] = {id(m_f0_line), id(m_f1_line), id(m_f2_line)};
+            void *rdone[3] = {id(m_f0_done), id(m_f1_done), id(m_f2_done)};
+            for (int r = 0; r < 3; r++) {
+              int i = r < int(use.size()) ? use[r] : -1;
+              id(rows)[r] = i;
+              shown(rbtn[r], i >= 0);
+              if (i < 0) continue;
+              bool pulled = fpulled[i]->state == "on";
+              text(rname[r], label_of(i));
+              text(rtemps[r], temp(ftemp[i]->state) + " / " + temp(ftarget[i]->state));
+              text(rline[r], food_line(fphase[i]->state, frate[i]->state, pulled));
+              ink(rline[r], pulled ? GOOD : MUTED);
+              std::string f = pulled ? "" : finish(ffinish[i]->state, h24);
+              text(rdone[r], f.empty() ? "" : "Done " + f);
+            }
+            shown(id(m_nofood), use.empty());
+            std::string ps = id(program_state).state, status = id(program_status).state;
+            std::string pname = program_name(id(program_text).state);
+            std::string line = blank(status) ? "" : status;
+            if (!pname.empty()) line += std::string(line.empty() ? "" : "\n") + "Program: " + pname;
+            text(id(m_prog), line);
+            shown(id(m_pause), ps == "Running" || ps == "Paused");
+            text(id(m_pause_lbl), ps == "Paused" ? "Resume" : "Pause");
+          } else if (page == 1) {  // ---------------- one food
+            int i = id(sel_food);
+            bool pulled = fpulled[i]->state == "on", wrapped = fwrapped[i]->state == "on";
+            text(id(f_name), label_of(i));
+            text(id(f_temp), temp(ftemp[i]->state));
+            std::string ph = fphase[i]->state;
+            text(id(f_line), food_line(ph, frate[i]->state, pulled));
+            float pa = fpull[i]->state;
+            text(id(f_pull), temp(std::isnan(pa) ? ftarget[i]->state : pa));
+            std::string fin = finish(ffinish[i]->state, h24);
+            text(id(f_done), fin.empty() ? "--" : fin);
+            std::string rg = finish_range(ffinish[i]->state, h24);
+            text(id(f_range), rg.empty() ? "--" : rg);
+            float rate = frate[i]->state;
+            std::string rs = "--";
+            if (!std::isnan(rate)) {
+              char b[24];
+              std::snprintf(b, sizeof(b), "%.0f\xC2\xB0/h", rate);
+              rs = b;
+              if (ph.rfind("Stall", 0) == 0) rs += " (stall)";
+            }
+            text(id(f_rate), rs);
+            text(id(f_wrapped), wrapped ? "Yes" : "No");
+            text(id(f_wrap_lbl), wrapped ? "Not wrapped" : "Wrapped it");
+            text(id(f_pull_lbl), pulled ? "Back on the grill" : "Pulled it");
+          } else if (page == 2) {  // ---------------- pit history
+            text(id(p_title), "Pit " + temp(p));
+            text(id(p_sub), "target " + temp(tgt));
+            const uint32_t t = smoker_display::uptime_s(now) + id(clock_offset);
+            uint32_t from;
+            if (id(pit_window) > 0) {
+              from = t > uint32_t(id(pit_window)) ? t - id(pit_window) : 0;
+            } else {
+              float el = id(cook_elapsed).state;
+              if (id(cook_active).state == "on" && !std::isnan(el) && el * 60 < t)
+                from = t - uint32_t(el * 60);
+              else
+                from = smoker_display::history().size() ? smoker_display::history().samples().front().t : 0;
+            }
+            if (t - from < 120) from = t > 120 ? t - 120 : 0;
+            auto sc = smoker_display::history().scale(from, t, F ? 25.0f : 10.0f);
+            static int16_t xs[208], ys[208];
+            const int W = 408, H = 150;
+            auto put = [&](LvLineType *line, int n) {
+              FixedVector<lv_point_precise_t> pts;
+              pts.init(std::max(n, 2));
+              for (int k = 0; k < n; k++) pts.push_back({xs[k], ys[k]});
+              if (n < 2) pts.push_back({0, 0}), pts.push_back({0, 0});
+              line->set_points(std::move(pts));
+            };
+            put(id(p_target_line), smoker_display::history().plot(from, t, W, H, sc, true, xs, ys, 208));
+            put(id(p_pit_line), smoker_display::history().plot(from, t, W, H, sc, false, xs, ys, 204));
+            text(id(p_y0), temp(sc.hi));
+            text(id(p_y1), temp((sc.hi + sc.lo) / 2));
+            text(id(p_y2), temp(sc.lo));
+            auto tn = id(ha_time).now();
+            auto at = [&](uint32_t secs_ago) {
+              if (!tn.is_valid()) return "-" + duration(secs_ago / 60.0f);
+              auto x = ESPTime::from_epoch_local(tn.timestamp - time_t(secs_ago));
+              return clock(x.hour, x.minute, h24);
+            };
+            text(id(p_x0), at(t - from));
+            text(id(p_x1), at((t - from) / 2));
+            auto st = smoker_display::history().stats(from, t, band);
+            text(id(p_avg), st.valid ? temp(st.avg) : "--");
+            text(id(p_lowhigh), st.valid ? temp(st.low) + " / " + temp(st.high) : "--");
+            char b[16];
+            std::snprintf(b, sizeof(b), "%.0f%%", st.within);
+            text(id(p_within), st.valid && !std::isnan(st.within) ? std::string(b) : "--");
+            text(id(p_within_key), F ? "Within 10\xC2\xB0 of target" : "Within 5\xC2\xB0 of target");
+            void *rb[3] = {id(p_1h), id(p_3h), id(p_cook)};
+            void *rl[3] = {id(p_1h_lbl), id(p_3h_lbl), id(p_cook_lbl)};
+            int on = id(pit_window) == 3600 ? 0 : id(pit_window) == 10800 ? 1 : 2;
+            for (int k = 0; k < 3; k++) {
+              fill(rb[k], k == on ? EMBER : BUTTON);
+              ink(rl[k], k == on ? GROUND : TEXT);
+            }
+          } else if (page == 3) {  // ---------------- alert
+            auto a = parse_alert(id(alert_text));
+            text(id(a_title), a.title);
+            text(id(a_msg), a.message);
+            int ah, am;
+            text(id(a_when), read_hhmm(a.when, 0, ah, am) ? "Sent at " + clock(ah, am, h24) : "");
+            fill(id(a_card), a.priority >= 2 ? ALERT : CARD);
+            ink(id(a_title), a.priority >= 2 ? TEXT : EMBER);
+          } else if (page == 4) {  // ---------------- grill off
+            text(id(i_link), link);
+            fill(id(i_dot), dot);
+            text(id(i_clock), clock_now());
+            text(id(i_big), id(grill_link).state == "on" ? "Grill off" : "Grill not connected");
+            text(id(i_pit), std::isnan(p) ? "" : "Pit " + temp(p));
+            std::string pname = program_name(id(program_text).state);
+            text(id(i_prog), pname.empty() ? (blank(id(program_text).state) ? "No cook program loaded" : "A cook program is loaded")
+                                           : "Program loaded: " + pname);
+            float c = id(charcoal).state;
+            char b[32];
+            std::snprintf(b, sizeof(b), "Charcoal about %.0f%%", c);
+            text(id(i_fuel), std::isnan(c) ? "" : std::string(b));
+            int32_t left = int32_t(id(power_on_until) - now);
+            if (id(power_on_until) != 0 && left <= 0) id(power_on_until) = 0;
+            text(id(i_on_lbl), id(power_on_until) != 0 ? "Tap again to turn it on (" + std::to_string(int((left + 999) / 1000)) + " s)"
+                                                       : "\uF011  Turn the grill on");
+          } else if (page == 5) {  // ---------------- turning the grill off
+            int32_t left = int32_t(id(power_until) - now);
+            text(id(o_off_lbl), "Turn off (" + std::to_string(std::max<int32_t>(0, (left + 999) / 1000)) + " s)");
+            std::string pp = id(power_prompt).state;
+            std::string msg = "Within 10 seconds, or nothing happens.";
+            if (pp.rfind("Couldn't", 0) == 0) msg = pp;
+            else if (id(cook_active).state == "on") msg += " A cook is running.";
+            text(id(o_msg), msg);
+          } else if (page == 6) {  // ---------------- no connection
+            bool ha = api::global_api_server != nullptr && api::global_api_server->is_connected(true);
+            text(id(n_head), ha ? "Home Assistant can't reach the smoker" : "No connection to Home Assistant");
+            std::string from = "Nothing to show yet.";
+            if (id(last_good) != 0) {
+              uint32_t ago = (now - id(last_good)) / 60000;
+              from = (id(last_good_clock).empty() ? "From " + duration(ago) + " ago." : "From " + id(last_good_clock) + ", " +
+                      (ago == 0 ? std::string("just now.") : duration(ago) + " ago.")) +
+                     " The grill and the controller carry on by themselves; this screen catches up when the connection is back.";
+            }
+            text(id(n_from), from);
+            text(id(n_vals), id(last_values));
+          } else if (page == 7) {  // ---------------- settings
+            std::string info = "Version ${project_version}";
+            if (id(ip).state.size()) info += "\nAddress " + id(ip).state;
+            info += "\nHome Assistant ";
+            info += (api::global_api_server != nullptr && api::global_api_server->is_connected(true)) ? "connected" : "not connected";
+            text(id(s_info), info);
+          }
+
+  # A pit target change from the -/+ buttons: shown at once, sent to Home Assistant.
+  - id: nudge_target
+    parameters:
+      steps: int
+    then:
+      - lambda: |-
+          float base = std::isnan(id(want_target)) ? id(pit_target).state : id(want_target);
+          if (std::isnan(base)) return;
+          const bool F = std::string("${temperature_unit}") != "C";
+          float v = std::round(base / (F ? 5.0f : 2.0f)) * (F ? 5.0f : 2.0f) + steps * (F ? 5.0f : 2.0f);
+          id(want_target) = std::min(F ? 700.0f : 370.0f, std::max(F ? 150.0f : 65.0f, v));
+          id(want_target_at) = millis();
+      - if:
+          condition:
+            lambda: return !std::isnan(id(want_target));
+          then:
+            - homeassistant.event:
+                event: esphome.smoker_display
+                data:
+                  command: set_target
+                  value: !lambda return to_string(int(id(want_target)));
+                  secret: !lambda return id(display_secret);
+            - script.execute: draw
+
+  - id: press
+    parameters:
+      button: string
+    then:
+      - homeassistant.event:
+          event: esphome.smoker_display
+          data:
+            command: press
+            button: !lambda return button;
+            secret: !lambda return id(display_secret);
+
+  - id: toggle_food
+    parameters:
+      what: string
+    then:
+      - homeassistant.event:
+          event: esphome.smoker_display
+          data:
+            command: toggle
+            food: !lambda return to_string(id(sel_food) + 1);
+            what: !lambda return what;
+            secret: !lambda return id(display_secret);
+      - lambda: id(nav_since) = millis();
+
+interval:
+  - interval: 1s
+    then:
+      - script.execute: route
+  - interval: 5s
+    then:
+      - lambda: smoker_display::history().add(smoker_display::uptime_s(millis()) + id(clock_offset), id(pit).state, id(pit_target).state);
+
+# ------------------------------------------------------------------ the screens (docs/display.md has the mock-ups)
+
+lvgl:
+  id: ui
+  default_font: montserrat_14
+  bg_color: 0x16171A
+  text_color: 0xF2F0EC
+  style_definitions:
+    - id: card
+      bg_color: 0x23252A
+      bg_opa: COVER
+      radius: 12
+      border_width: 0
+      pad_all: 0
+      shadow_width: 0
+    - id: btn
+      bg_color: 0x34373E
+      bg_opa: COVER
+      radius: 10
+      border_width: 0
+      shadow_width: 0
+      pad_all: 0
+      text_color: 0xF2F0EC
+    - id: muted
+      text_color: 0xA7AAB1
+    - id: ember
+      text_color: 0xF08A3C
+  theme:
+    obj:
+      scrollable: false
+      border_width: 0
+    label:
+      text_color: 0xF2F0EC
+  pages:
+    # 0 ------------------------------------------------ cooking
+    - id: pg_main
+      bg_color: 0x16171A
+      widgets:
+        - label: {text: "Smoker", x: 12, y: 8, text_font: montserrat_16}
+        - obj: {id: m_dot, x: 82, y: 14, width: 8, height: 8, radius: 4, bg_color: 0x5BC08A, styles: card}
+        - label: {id: m_link, text: "", x: 96, y: 10, styles: muted}
+        - label: {id: m_cook, text: "", align: TOP_RIGHT, x: -86, y: 10, styles: muted}
+        - label: {id: m_clock, text: "", align: TOP_RIGHT, x: -12, y: 10}
+        - obj:
+            x: 8
+            y: 36
+            width: 196
+            height: 236
+            styles: card
+            widgets:
+              - button:
+                  x: 0
+                  y: 0
+                  width: 196
+                  height: 128
+                  bg_opa: TRANSP
+                  shadow_width: 0
+                  border_width: 0
+                  on_click:
+                    - script.execute: {id: open_page, page: 2}
+                  widgets:
+                    - label: {text: "Pit  \uF054", x: 12, y: 8, styles: muted}
+                    - label: {id: m_pit, text: "--", x: 12, y: 30, text_font: montserrat_48}
+                    - label: {id: m_pit_state, text: "", x: 12, y: 92}
+              - label: {text: "Target", x: 12, y: 134, styles: muted}
+              - button:
+                  id: m_tgt_minus
+                  x: 8
+                  y: 168
+                  width: 52
+                  height: 52
+                  styles: btn
+                  on_click:
+                    - script.execute: {id: nudge_target, steps: -1}
+                  widgets:
+                    - label: {text: "-", align: CENTER, text_font: montserrat_28}
+              - label: {id: m_tgt, text: "--", x: 60, y: 180, width: 76, text_align: CENTER, text_font: montserrat_28, styles: ember}
+              - button:
+                  id: m_tgt_plus
+                  x: 136
+                  y: 168
+                  width: 52
+                  height: 52
+                  styles: btn
+                  on_click:
+                    - script.execute: {id: nudge_target, steps: 1}
+                  widgets:
+                    - label: {text: "+", align: CENTER, text_font: montserrat_28}
+        - label: {id: m_nofood, text: "No food probes in use", x: 228, y: 140, styles: muted}
+        - button:
+            id: m_f0
+            x: 212
+            y: 36
+            width: 260
+            height: 74
+            styles: card
+            on_click:
+              - lambda: id(sel_food) = std::max(0, id(rows)[0]);
+              - script.execute: {id: open_page, page: 1}
+            widgets:
+              - label: {id: m_f0_name, text: "", x: 12, y: 12, width: 130, long_mode: DOT, text_font: montserrat_16}
+              - label: {id: m_f0_temps, text: "", align: TOP_RIGHT, x: -12, y: 12, text_font: montserrat_16, styles: ember}
+              - label: {id: m_f0_line, text: "", x: 12, y: 44, width: 130, long_mode: DOT, styles: muted}
+              - label: {id: m_f0_done, text: "", align: TOP_RIGHT, x: -12, y: 44, styles: muted}
+        - button:
+            id: m_f1
+            x: 212
+            y: 116
+            width: 260
+            height: 74
+            styles: card
+            on_click:
+              - lambda: id(sel_food) = std::max(0, id(rows)[1]);
+              - script.execute: {id: open_page, page: 1}
+            widgets:
+              - label: {id: m_f1_name, text: "", x: 12, y: 12, width: 130, long_mode: DOT, text_font: montserrat_16}
+              - label: {id: m_f1_temps, text: "", align: TOP_RIGHT, x: -12, y: 12, text_font: montserrat_16, styles: ember}
+              - label: {id: m_f1_line, text: "", x: 12, y: 44, width: 130, long_mode: DOT, styles: muted}
+              - label: {id: m_f1_done, text: "", align: TOP_RIGHT, x: -12, y: 44, styles: muted}
+        - button:
+            id: m_f2
+            x: 212
+            y: 196
+            width: 260
+            height: 74
+            styles: card
+            on_click:
+              - lambda: id(sel_food) = std::max(0, id(rows)[2]);
+              - script.execute: {id: open_page, page: 1}
+            widgets:
+              - label: {id: m_f2_name, text: "", x: 12, y: 12, width: 130, long_mode: DOT, text_font: montserrat_16}
+              - label: {id: m_f2_temps, text: "", align: TOP_RIGHT, x: -12, y: 12, text_font: montserrat_16, styles: ember}
+              - label: {id: m_f2_line, text: "", x: 12, y: 44, width: 130, long_mode: DOT, styles: muted}
+              - label: {id: m_f2_done, text: "", align: TOP_RIGHT, x: -12, y: 44, styles: muted}
+        - label: {id: m_prog, text: "", x: 12, y: 280, width: 300, long_mode: DOT, text_font: montserrat_12}
+        - button:
+            id: m_pause
+            x: 324
+            y: 278
+            width: 92
+            height: 38
+            styles: btn
+            on_click:
+              - if:
+                  condition:
+                    lambda: return id(program_state).state == "Paused";
+                  then:
+                    - script.execute: {id: press, button: resume_program}
+                  else:
+                    - script.execute: {id: press, button: pause_program}
+            widgets:
+              - label: {id: m_pause_lbl, text: "Pause", align: CENTER}
+        - button:
+            id: m_power
+            x: 424
+            y: 278
+            width: 48
+            height: 38
+            styles: btn
+            on_click:
+              # The controller's own safety: the first press only arms "turn off" for 10 s; the next screen's
+              # "Turn off" is the second press.
+              - script.execute: {id: press, button: turn_the_grill_off}
+              - lambda: id(power_until) = millis() + 9500;
+              - script.execute: route
+            widgets:
+              - label: {text: "\uF011", align: CENTER}
+
+    # 1 ------------------------------------------------ one food
+    - id: pg_food
+      bg_color: 0x16171A
+      widgets:
+        - button:
+            x: 8
+            y: 6
+            width: 52
+            height: 40
+            styles: btn
+            on_click:
+              - lambda: id(nav_page) = -1;
+              - script.execute: route
+            widgets:
+              - label: {text: "\uF053", align: CENTER}
+        - label: {id: f_name, text: "", x: 72, y: 14, width: 390, long_mode: DOT, text_font: montserrat_20}
+        - obj:
+            x: 8
+            y: 52
+            width: 196
+            height: 192
+            styles: card
+            widgets:
+              - label: {text: "Now", x: 12, y: 10, styles: muted}
+              - label: {id: f_temp, text: "--", x: 12, y: 30, text_font: montserrat_48}
+              - label: {id: f_line, text: "", x: 12, y: 88, width: 176, long_mode: WRAP, styles: ember}
+              - label: {text: "Pull at", x: 12, y: 128, styles: muted}
+              - label: {id: f_pull, text: "--", x: 12, y: 148, text_font: montserrat_28, styles: ember}
+        - obj:
+            x: 212
+            y: 52
+            width: 260
+            height: 192
+            styles: card
+            widgets:
+              - label: {text: "Done", x: 12, y: 16, styles: muted}
+              - label: {id: f_done, text: "--", align: TOP_RIGHT, x: -12, y: 16}
+              - label: {text: "Range", x: 12, y: 60, styles: muted}
+              - label: {id: f_range, text: "--", align: TOP_RIGHT, x: -12, y: 60}
+              - label: {text: "Rising", x: 12, y: 104, styles: muted}
+              - label: {id: f_rate, text: "--", align: TOP_RIGHT, x: -12, y: 104}
+              - label: {text: "Wrapped", x: 12, y: 148, styles: muted}
+              - label: {id: f_wrapped, text: "--", align: TOP_RIGHT, x: -12, y: 148}
+        - button:
+            x: 8
+            y: 252
+            width: 228
+            height: 60
+            styles: btn
+            on_click:
+              - script.execute: {id: toggle_food, what: wrapped}
+            widgets:
+              - label: {id: f_wrap_lbl, text: "Wrapped it", align: CENTER}
+        - button:
+            x: 244
+            y: 252
+            width: 228
+            height: 60
+            styles: btn
+            on_click:
+              - script.execute: {id: toggle_food, what: pulled}
+            widgets:
+              - label: {id: f_pull_lbl, text: "Pulled it", align: CENTER}
+
+    # 2 ------------------------------------------------ pit history
+    - id: pg_pit
+      bg_color: 0x16171A
+      widgets:
+        - button:
+            x: 8
+            y: 6
+            width: 52
+            height: 40
+            styles: btn
+            on_click:
+              - lambda: id(nav_page) = -1;
+              - script.execute: route
+            widgets:
+              - label: {text: "\uF053", align: CENTER}
+        - label: {id: p_title, text: "Pit", x: 72, y: 6, text_font: montserrat_20}
+        - label: {id: p_sub, text: "", x: 72, y: 32, text_font: montserrat_12, styles: muted}
+        - button:
+            id: p_1h
+            x: 300
+            y: 6
+            width: 52
+            height: 40
+            styles: btn
+            on_click:
+              - lambda: id(pit_window) = 3600;
+              - script.execute: {id: open_page, page: 2}
+            widgets:
+              - label: {id: p_1h_lbl, text: "1 h", align: CENTER}
+        - button:
+            id: p_3h
+            x: 358
+            y: 6
+            width: 52
+            height: 40
+            styles: btn
+            on_click:
+              - lambda: id(pit_window) = 10800;
+              - script.execute: {id: open_page, page: 2}
+            widgets:
+              - label: {id: p_3h_lbl, text: "3 h", align: CENTER}
+        - button:
+            id: p_cook
+            x: 416
+            y: 6
+            width: 56
+            height: 40
+            styles: btn
+            on_click:
+              - lambda: id(pit_window) = 0;
+              - script.execute: {id: open_page, page: 2}
+            widgets:
+              - label: {id: p_cook_lbl, text: "Cook", align: CENTER}
+        - obj:
+            x: 8
+            y: 52
+            width: 464
+            height: 196
+            styles: card
+            widgets:
+              - obj: {x: 48, y: 10, width: 404, height: 1, bg_color: 0x34373E, styles: card, radius: 0}
+              - obj: {x: 48, y: 85, width: 404, height: 1, bg_color: 0x34373E, styles: card, radius: 0}
+              - obj: {x: 48, y: 159, width: 404, height: 1, bg_color: 0x34373E, styles: card, radius: 0}
+              - label: {id: p_y0, text: "", x: 6, y: 3, text_font: montserrat_12, styles: muted}
+              - label: {id: p_y1, text: "", x: 6, y: 78, text_font: montserrat_12, styles: muted}
+              - label: {id: p_y2, text: "", x: 6, y: 152, text_font: montserrat_12, styles: muted}
+              - line:
+                  id: p_target_line
+                  x: 46
+                  y: 10
+                  points: [{x: 0, y: 0}, {x: 0, y: 0}]
+                  line_width: 2
+                  line_color: 0xA7AAB1
+                  line_dash_width: 5
+                  line_dash_gap: 4
+              - line:
+                  id: p_pit_line
+                  x: 46
+                  y: 10
+                  points: [{x: 0, y: 0}, {x: 0, y: 0}]
+                  line_width: 3
+                  line_color: 0xF08A3C
+                  line_rounded: true
+              - label: {id: p_x0, text: "", x: 46, y: 170, text_font: montserrat_12, styles: muted}
+              - label: {id: p_x1, text: "", x: 220, y: 170, text_font: montserrat_12, styles: muted}
+              - label: {text: "Now", align: TOP_RIGHT, x: -12, y: 170, text_font: montserrat_12, styles: muted}
+        - obj:
+            x: 8
+            y: 254
+            width: 148
+            height: 60
+            styles: card
+            widgets:
+              - label: {text: "Average", x: 10, y: 8, text_font: montserrat_12, styles: muted}
+              - label: {id: p_avg, text: "--", x: 10, y: 28, text_font: montserrat_20}
+        - obj:
+            x: 164
+            y: 254
+            width: 148
+            height: 60
+            styles: card
+            widgets:
+              - label: {text: "Low / high", x: 10, y: 8, text_font: montserrat_12, styles: muted}
+              - label: {id: p_lowhigh, text: "--", x: 10, y: 28, text_font: montserrat_20}
+        - obj:
+            x: 320
+            y: 254
+            width: 152
+            height: 60
+            styles: card
+            widgets:
+              - label: {id: p_within_key, text: "", x: 10, y: 8, text_font: montserrat_12, styles: muted}
+              - label: {id: p_within, text: "--", x: 10, y: 28, text_font: montserrat_20, text_color: 0x5BC08A}
+
+    # 3 ------------------------------------------------ alert
+    - id: pg_alert
+      bg_color: 0x16171A
+      widgets:
+        - obj:
+            id: a_card
+            x: 8
+            y: 8
+            width: 464
+            height: 238
+            styles: card
+            widgets:
+              - label: {text: "\uF071", x: 20, y: 22, text_font: montserrat_20}
+              - label: {id: a_title, text: "", x: 52, y: 20, width: 396, long_mode: WRAP, text_font: montserrat_20}
+              - label: {id: a_msg, text: "", x: 20, y: 76, width: 424, long_mode: WRAP, text_font: montserrat_16}
+              - label: {id: a_when, text: "", x: 20, y: 208, text_font: montserrat_12}
+        - button:
+            x: 8
+            y: 254
+            width: 180
+            height: 58
+            styles: btn
+            bg_color: 0xF2F0EC
+            on_click:
+              - lambda: |-
+                  id(alert_seen) = id(alert_text);
+                  id(alert_text).clear();
+              - script.execute: route
+            widgets:
+              - label: {text: "Got it", align: CENTER, text_color: 0x16171A}
+        - button:
+            x: 196
+            y: 254
+            width: 276
+            height: 58
+            styles: btn
+            on_click:
+              - lambda: |-
+                  id(alert_seen) = id(alert_text);
+                  id(alert_text).clear();
+                  id(nav_page) = -1;
+              - script.execute: route
+            widgets:
+              - label: {text: "Show the cook", align: CENTER}
+
+    # 4 ------------------------------------------------ grill off, no cook
+    - id: pg_idle
+      bg_color: 0x16171A
+      widgets:
+        - label: {text: "Smoker", x: 12, y: 8, text_font: montserrat_16}
+        - obj: {id: i_dot, x: 82, y: 14, width: 8, height: 8, radius: 4, bg_color: 0x5BC08A, styles: card}
+        - label: {id: i_link, text: "", x: 96, y: 10, styles: muted}
+        - label: {id: i_clock, text: "", align: TOP_RIGHT, x: -12, y: 10}
+        - obj:
+            x: 8
+            y: 36
+            width: 464
+            height: 210
+            styles: card
+            widgets:
+              - label: {id: i_big, text: "Grill off", x: 16, y: 16, text_font: montserrat_28}
+              - label: {id: i_pit, text: "", x: 16, y: 58, text_font: montserrat_16, styles: muted}
+              - label: {id: i_prog, text: "", x: 16, y: 100, width: 432, long_mode: WRAP, text_font: montserrat_16, styles: ember}
+              - label: {id: i_fuel, text: "", x: 16, y: 150, styles: muted}
+        - button:
+            x: 8
+            y: 254
+            width: 300
+            height: 58
+            styles: btn
+            on_click:
+              # Two taps, like the controller: the first arms "turn on" for 10 s, the second does it.
+              - script.execute: {id: press, button: turn_the_grill_on}
+              - lambda: |-
+                  uint32_t now = millis();
+                  if (id(power_on_until) != 0 && int32_t(id(power_on_until) - now) > 0)
+                    id(power_on_until) = 0;
+                  else
+                    id(power_on_until) = now + 9500;
+              - script.execute: draw
+            widgets:
+              - label: {id: i_on_lbl, text: "\uF011  Turn the grill on", align: CENTER}
+        - button:
+            x: 316
+            y: 254
+            width: 156
+            height: 58
+            styles: btn
+            on_click:
+              - script.execute: {id: open_page, page: 7}
+            widgets:
+              - label: {text: "Settings", align: CENTER}
+
+    # 5 ------------------------------------------------ turning the grill off
+    - id: pg_power
+      bg_color: 0x16171A
+      widgets:
+        - obj:
+            x: 8
+            y: 8
+            width: 464
+            height: 236
+            styles: card
+            widgets:
+              - label: {text: "\uF011", align: TOP_MID, y: 30, text_font: montserrat_28, styles: ember}
+              - label: {text: "Tap again to turn the grill off", align: TOP_MID, y: 84, text_font: montserrat_20}
+              - label: {id: o_msg, text: "", align: TOP_MID, y: 124, width: 420, long_mode: WRAP, text_align: CENTER, styles: muted}
+        - button:
+            x: 8
+            y: 252
+            width: 228
+            height: 60
+            styles: btn
+            on_click:
+              - lambda: id(power_until) = 0;
+              - script.execute: route
+            widgets:
+              - label: {text: "Keep it on", align: CENTER}
+        - button:
+            x: 244
+            y: 252
+            width: 228
+            height: 60
+            styles: btn
+            bg_color: 0xB3261E
+            on_click:
+              - script.execute: {id: press, button: turn_the_grill_off}
+              - lambda: id(power_until) = 0;
+              - script.execute: route
+            widgets:
+              - label: {id: o_off_lbl, text: "Turn off", align: CENTER}
+
+    # 6 ------------------------------------------------ no connection
+    - id: pg_offline
+      bg_color: 0x16171A
+      widgets:
+        - obj: {x: 12, y: 14, width: 8, height: 8, radius: 4, bg_color: 0xF08A3C, styles: card}
+        - label: {id: n_head, text: "No connection to Home Assistant", x: 28, y: 10, styles: muted}
+        - obj:
+            x: 8
+            y: 36
+            width: 464
+            height: 222
+            styles: card
+            widgets:
+              - label: {text: "Showing the last readings", x: 16, y: 16, text_font: montserrat_20}
+              - label: {id: n_from, text: "", x: 16, y: 52, width: 432, long_mode: WRAP, styles: muted}
+              - label: {id: n_vals, text: "", x: 16, y: 140, width: 432, long_mode: WRAP, text_font: montserrat_20}
+        - label:
+            x: 12
+            y: 270
+            width: 456
+            long_mode: WRAP
+            text_font: montserrat_12
+            styles: muted
+            text: "Controls come back with the connection. The display keeps trying by itself."
+
+    # 7 ------------------------------------------------ settings
+    - id: pg_settings
+      bg_color: 0x16171A
+      widgets:
+        - button:
+            x: 8
+            y: 6
+            width: 52
+            height: 40
+            styles: btn
+            on_click:
+              - lambda: id(nav_page) = -1;
+              - script.execute: route
+            widgets:
+              - label: {text: "\uF053", align: CENTER}
+        - label: {text: "Settings", x: 72, y: 14, text_font: montserrat_20}
+        - obj:
+            x: 8
+            y: 56
+            width: 464
+            height: 256
+            styles: card
+            widgets:
+              - label: {text: "Brightness", x: 16, y: 16}
+              - slider:
+                  id: s_bright
+                  x: 24
+                  y: 52
+                  width: 416
+                  height: 16
+                  min_value: 10
+                  max_value: 100
+                  value: 100
+                  bg_color: 0x34373E
+                  indicator:
+                    bg_color: 0xF08A3C
+                  knob:
+                    bg_color: 0xF2F0EC
+                  on_release:
+                    - light.turn_on:
+                        id: backlight
+                        brightness: !lambda return x / 100.0f;
+                    - lambda: id(nav_since) = millis();
+              - label: {id: s_info, text: "", x: 16, y: 100, width: 432, long_mode: WRAP, styles: muted}

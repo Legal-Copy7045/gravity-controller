@@ -935,7 +935,11 @@ void Standalone::notify(const std::string &title, const std::string &message, in
     this->queue_({"pushover", "POST", "https://api.pushover.net/1/messages.json", body,
                   "application/x-www-form-urlencoded", {}});
   }
-  if (this->s_.telegram_token[0] && this->s_.telegram_chat[0]) {
+  if (this->s_.telegram_token[0] && this->s_.telegram_chat[0] && !tgtoken::telegram_token_ok(this->s_.telegram_token)) {
+    // Saved by older firmware with a stray character: never put it in a URL (ESP-IDF would log it on a parse error).
+    std::lock_guard<std::mutex> r(this->results_lock_);
+    this->last_result_[2] = "not sent: enter the Telegram token again";
+  } else if (this->s_.telegram_token[0] && this->s_.telegram_chat[0]) {
     std::string body = json::build_json([&](JsonObject root) {
       root["chat_id"] = this->s_.telegram_chat;
       root["text"] = title + "\n" + message + (page.empty() ? std::string() : "\n" + page);

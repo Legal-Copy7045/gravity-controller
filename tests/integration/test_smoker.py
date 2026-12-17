@@ -614,3 +614,74 @@ async def test_photos_from_before_1_6_1_move_out_of_storage(hass: HomeAssistant,
     assert not old.exists()
     assert (new / "grill.key").read_text() == "a" * 32  # the address the controller keeps still works
 
+
+
+async def test_display_commands_checked_and_limited(hass: HomeAssistant, tmp_path, smoker_device_id, other_device_id):
+    """esphome.smoker_display events act only with the display secret, fired inside Home Assistant, and only on the
+    smoker controller's pit target, program/power buttons and food Wrapped/Pulled switches."""
+    from homeassistant.core import Context, EventOrigin
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.smoker import display_events as de
+
+    ents = er.async_get(hass)
+    for domain, key, dev in (("number", "pit_target", smoker_device_id), ("button", "turn_the_grill_on", smoker_device_id),
+                             ("switch", "food_2_wrapped", smoker_device_id), ("button", "pause_program", other_device_id),
+                             ("lock", "front_door", other_device_id)):
+        ents.async_get_or_create(domain, "esphome", f"{key}-{dev}", suggested_object_id=f"x_{key}", device_id=dev)
+    hass.states.async_set("number.x_pit_target", "225", {"min": 180, "max": 500})
+    secrets_given = []
+
+    async def set_secret(call: ServiceCall):
+        secrets_given.append(call.data["secret"])
+
+    hass.services.async_register("esphome", "patio_display_set_display_secret", set_secret)
+    calls = []
+    for domain, service in (("number", "set_value"), ("button", "press"), ("switch", "toggle"), ("lock", "unlock")):
+        hass.services.async_register(domain, service, lambda call: calls.append((call.domain, call.service,
+                                                                                 dict(call.data))))
+    await _setup(hass, tmp_path)
+    await hass.async_block_till_done()
+    d = hass.data[de.DATA]
+    assert len(d.secret) == 32 and secrets_given == [d.secret]  # handed to the display
+
+    async def fire(data, origin=EventOrigin.local, context=None):
+        hass.bus.async_fire("esphome.smoker_display", data, origin, context)
+        await hass.async_block_till_done()
+
+    ok = {"secret": d.secret, "device_id": other_device_id}
+    await fire({"command": "set_target", "value": 260})  # no secret
+    await fire({"command": "set_target", "value": 260, "secret": "0" * 32})  # a wrong one
+    await fire({"command": "set_target", "value": 260, **ok}, EventOrigin.remote)  # through the API
+    await fire({"command": "set_target", "value": 260, **ok}, context=Context(user_id="0123456789abcdef0123456789abcdef"))
+    assert calls == []
+    await fire({"command": "set_target", "value": 260, **ok})
+    await fire({"command": "set_target", "value": 900, **ok})  # kept within the controller's range
+    assert calls == [("number", "set_value", {"entity_id": "number.x_pit_target", "value": 260.0}),
+                     ("number", "set_value", {"entity_id": "number.x_pit_target", "value": 500.0})]
+    calls.clear()
+    await fire({"command": "press", "button": "turn_the_grill_on", **ok})
+    await fire({"command": "press", "button": "pause_program", **ok})  # only another device has one: nothing
+    await fire({"command": "press", "button": "factory_reset", **ok})  # not one of the display's buttons
+    await fire({"command": "toggle", "food": 2, "what": "wrapped", **ok})
+    await fire({"command": "toggle", "food": 9, "what": "wrapped", **ok})
+    await fire({"command": "unlock", "entity_id": "lock.x_front_door", **ok})
+    assert calls == [("button", "press", {"entity_id": "button.x_turn_the_grill_on"}),
+                     ("switch", "toggle", {"entity_id": "switch.x_food_2_wrapped"})]
+    # A display that reconnects (registers its action again) gets the secret again.
+    hass.services.async_remove("esphome", "patio_display_set_display_secret")
+    hass.services.async_register("esphome", "patio_display_set_display_secret", set_secret)
+    await hass.async_block_till_done()
+    assert secrets_given == [d.secret, d.secret]
+
+
+def test_display_command_parsing():
+    from custom_components.smoker.display_events import command
+
+    assert command({"command": "set_target", "value": "nan"}) is None
+    assert command({"command": "set_target", "value": "abc"}) is None
+    assert command({"command": "press", "button": "turn_the_grill_off"}) == ("button", "press", "turn_the_grill_off", {})
+    assert command({"command": "toggle", "food": "6", "what": "pulled"}) == ("switch", "toggle", "food_6_pulled", {})
+    assert command({"command": "toggle", "food": "0", "what": "pulled"}) is None
+    assert command({"command": "toggle", "food": "1", "what": "on"}) is None
+    assert command({"command": "call", "domain": "lock"}) is None

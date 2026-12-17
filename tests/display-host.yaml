@@ -1,0 +1,128 @@
+# The smoker display's screens on a computer (SDL window), with made-up cook data: tests/display_screens.py builds it,
+# opens each screen under a virtual X display and saves screenshots. Fictional data only.
+substitutions:
+  project_version: "test"
+  smoker: smoker
+  temperature_unit: "F"
+  clock_24h: "false"
+
+esphome:
+  name: smoker-display-host
+  includes:
+    - ../firmware/display/smoker_display.h
+    - ../firmware/display/display_ui.h
+  on_boot:
+    priority: -200
+    then:
+      - lambda: |-
+          // Which screen to show: SMOKER_DEMO = main, food, pit, alert, idle, power, offline, settings.
+          const char *d = getenv("SMOKER_DEMO");
+          id(demo) = d ? d : "main";
+          // Six hours of a cook: 225 for four hours, then 250, with a lid opening at two hours.
+          id(clock_offset) = 6 * 3600 + 120;
+          auto &h = smoker_display::history();
+          for (uint32_t t = 0; t <= 6 * 3600; t += 30) {
+            float target = t < 4 * 3600 ? 225 : 250;
+            float v = t < 1500 ? 70 + 155.0f * t / 1500 : target + 3 * std::sin(t / 600.0f);
+            if (t >= 2 * 3600 && t < 2 * 3600 + 240) v = target - 30;
+            if (t >= 4 * 3600 && t < 4 * 3600 + 900) v = 225 + 25.0f * (t - 4 * 3600) / 900;
+            h.add(t, v, target);
+          }
+          id(pit).publish_state(249);
+          id(pit_target).publish_state(250);
+          id(cook_elapsed).publish_state(362);
+          id(charcoal).publish_state(70);
+          id(grill_link).publish_state("on");
+          id(grill_wifi).publish_state("off");
+          bool idle = id(demo) == "idle" || id(demo) == "settings";
+          id(grill_on).publish_state(idle ? "off" : "on");
+          id(cook_active).publish_state(idle ? "off" : "on");
+          id(program_state).publish_state(idle ? "Idle" : "Running");
+          id(program_status).publish_state(idle ? "" : "Step 2 of 3: pit 250 until Brisket reaches 203\xC2\xB0" "F");
+          id(program_text).publish_state("name: Brisket; pit 225 until food1 >= 165; pit 250 until food1 >= 203; hold 200");
+          id(power_prompt).publish_state("Press again within 10 s to turn the grill off");
+          id(food1_name).publish_state("Brisket");
+          id(food1_temp).publish_state(178);
+          id(food1_target).publish_state(203);
+          id(food1_rate).publish_state(2);
+          id(food1_phase).publish_state("Stall");
+          id(food1_finish).publish_state("18:40 (18:05-19:25)");
+          id(food1_pulled).publish_state("off");
+          id(food1_wrapped).publish_state("off");
+          id(food2_name).publish_state("Pork shoulder");
+          id(food2_temp).publish_state(191);
+          id(food2_target).publish_state(203);
+          id(food2_rate).publish_state(9.4);
+          id(food2_phase).publish_state("Finishing");
+          id(food2_finish).publish_state("16:05 (15:40-16:30)");
+          id(food2_pulled).publish_state("off");
+          id(food3_name).publish_state("Ribs");
+          id(food3_temp).publish_state(188);
+          id(food3_target).publish_state(195);
+          id(food3_phase).publish_state("Resting");
+          id(food3_pulled).publish_state("on");
+          id(last_values) = "Pit 249\xC2\xB0     Brisket 176\xC2\xB0     Pork shoulder 188\xC2\xB0";
+          id(last_good) = 1;
+          id(last_good_clock) = "2:41 PM";
+          if (id(demo) == "offline") { id(nav_page) = -1; id(offline_since) = 1; }
+
+host:
+
+api:
+  port: 6069
+
+logger:
+  level: WARN
+
+time:
+  - platform: host
+    id: ha_time
+
+display:
+  - platform: sdl
+    id: screen
+    dimensions:
+      width: 480
+      height: 320
+    auto_clear_enabled: false
+    update_interval: never
+
+output:
+  - platform: template
+    id: backlight_pwm
+    type: float
+    write_action: []
+
+light:
+  - platform: monochromatic
+    id: backlight
+    output: backlight_pwm
+
+text_sensor:
+  - platform: template
+    id: ip
+    lambda: return std::string("192.0.2.10");
+
+globals:
+  - id: demo
+    type: std::string
+
+interval:
+  # Hold the screen asked for (route() would otherwise pick the one that fits the made-up states).
+  - interval: 200ms
+    then:
+      - lambda: |-
+          const std::string &d = id(demo);
+          uint32_t now = millis();
+          if (d == "food") { id(nav_page) = 1; id(sel_food) = 0; id(nav_since) = now; }
+          else if (d == "pit") { id(nav_page) = 2; id(pit_window) = 0; id(nav_since) = now; }
+          else if (d == "pit3h") { id(nav_page) = 2; id(pit_window) = 10800; id(nav_since) = now; }
+          else if (d == "settings") { id(nav_page) = 7; id(nav_since) = now; }
+          else if (d == "alert") id(alert_text) = "2 14:47\nThe fire may be out\nPit has dropped to 188\xC2\xB0" "F (target 250\xC2\xB0" "F) and is still falling after 20 minutes. Check the hopper and the chute for a hang-up.";
+          else if (d == "power") id(power_until) = now + 8200;
+
+lvgl:
+  displays: [screen]
+
+packages:
+  screens: !include ../firmware/display/screens.yaml

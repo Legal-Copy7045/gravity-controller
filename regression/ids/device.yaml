@@ -1,6 +1,6 @@
 # Stable check IDs for the device stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: DEV-202
+# highest issued: DEV-214
 DEV-001: "food 1 has a reading"
 DEV-002: "1440px › hero shows the pit temperature"
 DEV-003: "1440px › grill drawing rendered"
@@ -202,3 +202,15 @@ DEV-199: "PIN › before it's set up, the AI section says how"
 DEV-200: "PIN › Setup offers a factory reset, with a warning"
 DEV-201: "PIN › the factory reset is under Safety"
 DEV-202: "PIN › a Telegram token with a space in it is refused"
+DEV-203: "1440px › one Edit button on each food card"
+DEV-204: "1440px › the Edit row shows the food's probe"
+DEV-205: "1440px › Edit opens the food in Cook > Foods with its editor (and probe menu) open"
+DEV-206: "390px › one Edit button on each food card"
+DEV-207: "390px › the Edit row shows the food's probe"
+DEV-208: "390px › Edit opens the food in Cook > Foods with its editor (and probe menu) open"
+DEV-209: "PIN › Setup hides the section bar and has one Back to the cook, at its top"
+DEV-210: "PIN › Setup says what is set in Home Assistant instead"
+DEV-211: "PIN › the section bar is back after leaving Setup"
+DEV-212: "PIN › Basic's Setup: a locked page offers Unlock"
+DEV-213: "PIN › Basic's Setup: Unlock asks for the PIN"
+DEV-214: "PIN › Setup has one Back to the cook"
