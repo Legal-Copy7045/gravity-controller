@@ -343,8 +343,9 @@ void CookAssistant::recovery_tick_() {
         this->rec_power_tries_++;
         ESP_LOGW(TAG, "The grill was on before the cut and is off now: turning it back on (try %u)",
                  unsigned(this->rec_power_tries_));
-        for (auto *t : this->power_on_triggers_)
-          t->trigger();
+        if (!this->passive())  // (the unit in charge recovers the grill)
+          for (auto *t : this->power_on_triggers_)
+            t->trigger();
         this->rec_ = Rec::POWERING;
         this->rec_step_ms_ = now;
       } else {

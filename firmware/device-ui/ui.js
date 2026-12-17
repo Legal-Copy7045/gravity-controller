@@ -38,16 +38,17 @@ function start() {
   <section class="sect" id="s-cook" data-sect="cook"><h2 class="sec">${ic('plan')}Plan <small id="cooksub"></small></h2><div class="cookgrid">
     <div class="card ck-what" id="cookfood"><h3><span><span class="ck-n" aria-hidden="true">1</span>Foods</span></h3><div id="ailabel"></div><div id="ckfoods"></div></div>
     <div class="card ck-build" id="prog"><h3 id="proghead"></h3>
+      <button type="button" class="btn ck-chg" id="progchg" data-a="chgplan" aria-controls="cookform" hidden></button><div id="cookform">
       <div class="ctabs" role="tablist" aria-label="How to build the cook"><button type="button" role="tab" id="ctab-ai" aria-controls="aiplan" data-a="cooktab" data-t="ai">Plan with AI</button><button type="button" role="tab" id="ctab-build" aria-controls="cookbuild" data-a="cooktab" data-t="build">Build it yourself</button></div>
       <div id="aiplan" role="tabpanel" aria-labelledby="ctab-ai"></div>
-      <div id="cookbuild" role="tabpanel" aria-labelledby="ctab-build"><div id="progfrom"></div><div id="progpreset"></div><div id="progedit" class="pe"></div></div>
+      <div id="cookbuild" role="tabpanel" aria-labelledby="ctab-build"><div id="progfrom"></div><div id="progpreset"></div><details id="progadj" class="ck-adj"><summary>Adjust the steps</summary><div id="progedit" class="pe"></div></details></div></div>
       <div id="progstat" class="ck-stat"></div><div id="progbtns"></div></div>
     <div class="card ck-when" id="plan"></div></div>
     <input id="aicam" type="file" accept="image/*" capture="environment" hidden><input id="aifile" type="file" accept="image/*" hidden></section>
   <section class="sect" id="s-journal" data-sect="journal"><h2 class="sec">${ic('book')}Journal</h2><div class="card" id="journal"></div></section>
   <section class="sect" id="s-setup" data-sect="setup"><h2 class="sec">${ic('setup')}Setup</h2>
-    <p class="note setup-other">Set in Home Assistant instead: notifications for Home Assistant users (the Smoker package), and charcoal stock and bags, upkeep and the grill photo (its Smoker dashboard).</p>
-    <details class="sgrp" data-g="conn" open><summary><h3>Connection</h3></summary><div class="grid g-pair"><div class="card" id="conn"></div><div class="card" id="sources"></div></div></details>
+    <p class="note setup-other">Set in Home Assistant instead: notifications for Home Assistant users (the Smoker package), and charcoal stock and bags, upkeep and the grill photo (its Smoker dashboard).<span id="hapage"></span></p>
+    <details class="sgrp" data-g="conn" open><summary><h3>Connection</h3></summary><div class="grid g-pair"><div class="card" id="conn"></div><div class="card" id="sources"></div></div><div class="card" id="pair" hidden></div></details>
     <div class="card sbasic" id="setbasic"></div>
     <details class="sgrp adv" data-g="notify"><summary><h3>Notifications and weather</h3></summary><div class="grid g-pair"><div class="card" id="notif"></div><div class="card" id="place"></div></div></details>
     <details class="sgrp adv" data-g="data"><summary><h3>Cook data</h3></summary><div class="card" id="share"></div></details>
@@ -274,6 +275,7 @@ const ACT = {
     else aiAskedPlan = null;
   },
   // The controller loads it in its main loop: ask again a moment later for what happened.
+  chgplan() { formOpen = !formOpen; renderProg(); },
   cooktab(el) { showTab(el.dataset.t); const t = $('ctab-' + el.dataset.t); if (t) t.focus({ preventScroll: true }); },
   // The AI's program in the step editor, to check or change before Load (nothing is sent yet).
   aiedit() { const pl = AI && AI.plan; if (!pl || !pl.program) return; fromAI = true; progEd.open(pl.program, true); showTab('build', true); },
@@ -345,6 +347,20 @@ const ACT = {
       else { resetArm = Date.now(); toast('Tap again within 10 s to erase everything on the controller'); setTimeout(render, 10100); }
     } catch (e) { resetArm = 0; if (/PIN/.test(e.message)) needPin(); else toast(e.message); }
     render();
+  },
+  async pairto(el) {
+    if (await peerPost({ action: 'pair', id: el.dataset.id })) toast('Asked ' + el.dataset.n + ': allow it there');
+  },
+  async pairallow(el) {
+    if (await peerPost({ action: 'allow', id: el.dataset.id, req: el.dataset.req })) toast('Allowing ' + el.dataset.n + '…');
+  },
+  async pairrefuse(el) {
+    if (await peerPost({ action: 'refuse', id: el.dataset.id, req: el.dataset.req })) toast('Refused');
+  },
+  async forgetpair() {
+    if (!(forgetArm && Date.now() - forgetArm < 10000)) { forgetArm = Date.now(); renderPeer(); setTimeout(renderPeer, 10100); return; }
+    forgetArm = 0;
+    if (await peerPost({ action: 'forget' })) toast('Pairing forgotten');
   },
   async testnotify() { try { LOCAL = await local('test-notify', {}); toast('Test sent: check your phone'); renderLocal(); setTimeout(loadLocal, 8000); } catch (e) { toast(e.message); } },
   async geo() {
@@ -1113,7 +1129,7 @@ const PG = (() => {
           // Nothing running: one step to cook (Load only keeps it for later, e.g. planning ahead).
           ? `<div class="btns pe-load"><button type="button" class="btn${ok ? ' pri' : ''}" id="pe-loadstart" data-pe-act="loadstart"${ok ? '' : ' disabled'}>Load and start</button>
               <button type="button" class="btn" id="pe-load" data-pe-act="load"${ok ? '' : ' disabled'}>Load only</button></div>`
-          : `<div class="btns pe-load"><button type="button" class="btn${(S.touched || simple) && ok ? ' pri' : ''}" id="pe-load" data-pe-act="load"${ok ? '' : ' disabled'}>${simple ? 'Load this cook' : 'Load program'}</button>
+          : `<div class="btns pe-load"><button type="button" class="btn${(S.touched || simple) && ok ? ' pri' : ''}" id="pe-load" data-pe-act="load"${ok ? '' : ' disabled'}>${simple ? 'Load plan' : 'Load program'}</button>
           <span class="pe-state">${S.sent != null ? 'Sent to the controller' : simple ? 'Load it, then Start' : S.touched ? 'Edited: load it, then Start' : 'This is the controller\'s program'}</span></div>`}`;
     }
     function bind(el) {
@@ -1230,7 +1246,7 @@ const progEd = PG.editor({
   // (Start once the controller holds the new program: its Program text shows it a moment after the load.)
   start: () => new Promise(r => setTimeout(r, 1200)).then(() => post('button', 'Start program', 'press')),
 });
-let cookTab = null, fromAI = false, aiAskedPlan = null;  // the tab picked here (remembered in this browser); the stages came from the AI
+let cookTab = null, fromAI = false, aiAskedPlan = null, formOpen = false;  // the tab picked here (remembered in this browser); the stages came from the AI
 try { cookTab = localStorage.getItem('smoker-cook-tab'); } catch (e) { /* private window: not remembered */ }
 const aiReady = () => !!(AI && LOCAL && AI.provider && AI.key);
 function showTab(t, open) {
@@ -1238,12 +1254,26 @@ function showTab(t, open) {
   if (!open) fromAI = false;
   renderProg();
 }
+// While a program runs the cook builder folds behind "Change the plan"; on a phone the step editor starts folded
+// under "Adjust the steps" (a preset and Start are the quick way), and opens for the AI's plan or unsent edits.
+const PHONE = () => !!(window.matchMedia && matchMedia('(max-width:560px)').matches);
+function planFold(busy) {
+  if (!busy) formOpen = false;
+  const form = $('cookform'); if (form) form.hidden = busy && !formOpen;
+  const chg = $('progchg');
+  if (chg) { chg.hidden = !busy; chg.textContent = formOpen ? 'Hide the plan' : 'Change the plan'; chg.setAttribute('aria-expanded', String(!!formOpen)); }
+  const adj = $('progadj');
+  if (adj && !adj.dataset.set) { adj.dataset.set = '1'; adj.open = !PHONE(); }
+  if (adj && (fromAI || progEd.state.touched)) adj.open = true;
+}
 function renderProg() {
   const st = T('Program state') || 'Idle', status = T('Program status'), err = T('Program error'), txt = E('text', 'Program');
   const run = st === 'Running', paused = st === 'Paused', known = !!E('text_sensor', 'Program state');
   const b = (name, label, ok, pri, confirm) => E('button', name) ? `<button class="btn${armed[name] ? ' arm' : pri ? ' pri' : ''}" data-a="press" data-n="${esc(name)}"${confirm ? ' data-confirm="1"' : ''}${known && !ok ? ' disabled' : ''}>${armed[name] ? 'Tap again to ' + label.toLowerCase() : label}</button>` : '';
   // (No "Program" text: firmware too old to take a program from this page. Build it yourself is hidden, not a dead end.)
-  const tab = !txt ? 'ai' : cookTab === 'ai' || cookTab === 'build' ? cookTab : aiReady() && !str(txt) && !run && !paused ? 'ai' : 'build';
+  // (A phone starts on Build it yourself: pick a preset, then Start.)
+  const tab = !txt ? 'ai' : cookTab === 'ai' || cookTab === 'build' ? cookTab : aiReady() && !str(txt) && !run && !paused && !PHONE() ? 'ai' : 'build';
+  planFold(run || paused);
   { const bt = $('ctab-build'); if (bt) bt.hidden = !txt; }
   [['ai', 'aiplan'], ['build', 'cookbuild']].forEach(([k, id]) => {
     const t = $('ctab-' + k); if (t) { t.setAttribute('aria-selected', String(tab === k)); t.tabIndex = tab === k ? 0 : -1; }
@@ -1255,7 +1285,9 @@ function renderProg() {
   put('progstat', `${status ? `<p style="margin:0">${esc(status)}</p>` : ''}${err ? `<p class="err" role="alert">The controller says: ${esc(err)}</p>` : ''}
     ${txt ? '' : '<p class="note">This controller\'s firmware is too old to take a cook program from this page: update it (<a href="#" data-a="opencard" data-c="dev">Setup › Maintenance</a>), or load programs from Home Assistant.</p>'}`);
   if (txt) progEd.render(); else if ($('progedit').innerHTML) { $('progedit').innerHTML = ''; $('progedit')._h = ''; }
-  put('progbtns', `<div class="btns">${b('Start program', 'Start program', !run && !paused, !progEd.state.touched)}${b('Pause program', 'Pause', run)}${b('Resume program', 'Resume', paused, true)}${b('Skip program step', 'Skip step', run || paused, false, true)}${b('Stop program', 'Stop', run || paused, false, true)}</div>`);
+  // Only what can be done now: Start when idle; Pause or Resume, Skip step and Stop while a program runs.
+  const idleNow = !run && !paused;
+  put('progbtns', `<div class="btns">${!known || idleNow ? b('Start program', 'Start program', idleNow, !progEd.state.touched) : ''}${!known || run ? b('Pause program', 'Pause', run) : ''}${!known || paused ? b('Resume program', 'Resume', paused, true) : ''}${!known || !idleNow ? b('Skip program step', 'Skip step', run || paused, false, true) + b('Stop program', 'Stop', run || paused, false, true) : ''}</div>`);
   const P = LOCAL && LOCAL.plan, sum = [run || paused ? 'program ' + st.toLowerCase() : str(txt) ? 'program loaded' : '',
     P && P.serve_by && P.serve_by * 1000 > Date.now() ? 'serve by ' + atClock(P.serve_by) : ''].filter(Boolean).join(' · ');
   const cs = $('cooksub'); if (cs && cs.textContent !== sum) cs.textContent = sum;
@@ -1464,7 +1496,7 @@ function foodsHTML(env, more) {
       you're cooking: its cut and weight give it a finish time. One food can have several probes (a turkey's breast and thigh).</p>`}
     ${loose.map(s => `<div class="fd fd-l"><span class="small muted">${e(s.label)}${s.src && s.src !== s.label ? ' (' + e(s.src) + ')' : ''} reads ${Math.round(s.t)}${e(tu)}, not on a food yet</span>
       <span class="btns" style="margin:0">${s.has.name ? groups.slice(0, 3).map(g => `<button class="btn" data-fa="join" data-n="${s.n}" data-to="${g.first.n}">Add to ${e(g.title)}</button>`).join('') : ''}
-      <button class="btn" data-fa="take" data-n="${s.n}">${groups.length && s.has.name ? 'New food' : 'Add it'}</button></span></div>`).join('')}
+      <button class="btn" data-fa="take" data-n="${s.n}">${groups.length && s.has.name ? 'New food' : 'Add food'}</button></span></div>`).join('')}
     <div class="btns"><button class="btn" data-fa="add">Add food</button>${more || ''}</div></div>`;
 }
 // What goes on the slots a food uses (cleared: name, spot, cut, weight; the probe and target stay as they are).
@@ -2115,6 +2147,12 @@ function renderShare() {
 }
 
 function renderSetup(u) {
+  // Setup's line about Home Assistant links to its Smoker dashboard, at the address the dashboard itself left here
+  // (the grill photo's, on the home network: never an outside site).
+  { const ph = (LOCAL && LOCAL.photo) || (str(E('text', 'Grill photo URL')).replace(/^\*+$/, ''));
+    let ha = '';
+    if (ph && photoOk(ph)) { try { const x = new URL(ph, location.href); if (x.origin !== location.origin) ha = x.origin + '/smoker-dashboard'; } catch (e) { /* no link */ } }
+    put('hapage', ha ? ` <a href="${esc(ha)}" target="_blank" rel="noopener">Open the Smoker dashboard</a>` : ''); }
   const wifi = T('Grill Wi-Fi'), ip = E('text', 'Grill IP address');
   put('conn', `<h3><span>Grill link</span><span class="chip ${on(E('binary_sensor', 'Grill connected')) ? 'ok' : 'bad'}">${on(E('binary_sensor', 'Grill connected')) ? (bothLinks() ? 'Wi-Fi + Bluetooth' : esc({ wifi: 'Wi-Fi', bluetooth: 'Bluetooth' }[T('Grill link')] || 'connected')) : 'not connected'}</span></h3>
     ${T('Grill link status') ? `<p class="linkstatus">${esc(T('Grill link status'))}</p>` : ''}
@@ -2134,7 +2172,7 @@ function renderSetup(u) {
   const perFood = [1, 2, 3, 4, 5, 6].some(i => E('select', 'Food ' + i + ' probe'));
   put('sources', `<h3>Thermometers</h3>
     <p class="note" style="margin-top:0">${perFood ? 'Which probe each food reads: "Edit" on its Food card (Plan › Foods)<span class="sbasic">, under Advanced</span>.' : 'This controller has fixed probes.'}</p>
-    ${perFood ? '<div class="btns adv"><button type="button" class="btn" data-a="tofood">Go to Food</button></div>' : ''}
+    ${perFood ? '<div class="btns adv"><button type="button" class="btn" data-a="tofood">Go to Foods</button></div>' : ''}
     ${h5 ? row('H5198 thermometer', on(h5) ? 'receiving' + (rssi != null ? ' · ' + fmt(rssi) + ' dBm' : '') : 'not heard') + `<p class="note">${EXP('Direct H5198 readings follow Home Assistant\'s Govee decoder but haven\'t been checked against its display on a real cook yet.')} "Home Assistant" sources need Home Assistant running; the rest work without it.</p>` : ''}`);
   const ver = T('Firmware version'), rel = T('Release'), sig = S('Wi-Fi signal'), up = S('Uptime');
   const dur = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
@@ -2150,12 +2188,56 @@ function renderSetup(u) {
     ${E('button', 'Restart') ? `<div class="row"><span>Restart the controller<br><span class="muted small">Settings and learned cooks are kept; back in about 20 s.</span></span>
       <button class="btn${armed['Restart'] ? ' arm' : ''}" data-a="press" data-n="Restart" data-confirm="1">${armed['Restart'] ? 'Tap again to restart' : 'Restart'}</button></div>` : ''}`);
   const rs = resetRow(); put('reset', rs ? '<h3>Erase this controller</h3>' + rs : '');
+  loadPeer();
   // Basic's Setup: Connection and this (the rest is under Advanced). A locked page can still be unlocked here.
   const rp = tog('Resume after a power cut', 'Resume after a power cut', 'After a cut during a cook (up to an hour): turns the grill back on if it was on, sends the targets again and resumes the program, then tells you.');
   const lk = LOCAL && LOCAL.pin && !LOCAL.authed;
   put('setbasic', rp || lk ? `${rp ? '<h3>Power cut</h3>' + rp : ''}${lk ? `<h3><span>This page's PIN</span><span class="chip bad">locked</span></h3>
     <div class="row"><span>Enter the PIN to change anything from this browser.</span><button class="btn pri" data-a="unlock">Unlock</button></div>` : ''}` : '');
   put('foot', `<span>${esc(cfg.title || 'Smoker')}${T('Release') ? ' ' + esc(T('Release')) : ''} · served by the controller, works without Home Assistant</span><span>${Object.keys(ents).length} entities</span>`);
+}
+
+// A second unit (docs/two-units.md): a one-box (the controller with a screen) or a second controller on the same
+// network. They find each other; Pair on one shows a six-digit code on both, and Allow on the other (same code)
+// pairs them. Firmware with
+// /local/peer only: the card stays hidden on older firmware and on Home Assistant's copy of the page.
+let PEER = null, peerAt = 0, forgetArm = 0;
+async function loadPeer(force) {
+  if (!force && Date.now() - peerAt < 3000) return;
+  peerAt = Date.now();
+  try { PEER = await local('peer'); } catch (e) { PEER = null; }
+  renderPeer();
+}
+async function peerPost(body) {
+  try { PEER = await local('peer', body); renderPeer(); setTimeout(() => loadPeer(true), 1500); setTimeout(() => loadPeer(true), 5000); return true; }
+  catch (e) { if (/PIN/.test(e.message) && !/other/.test(e.message)) needPin(); else toast(e.message); return false; }
+}
+function renderPeer() {
+  const box = $('pair'); if (!box) return;
+  box.hidden = !PEER;
+  if (!PEER) return;
+  const P = PEER, locked = LOCAL && LOCAL.pin && !LOCAL.authed;
+  const chip = P.paired ? (P.online ? '<span class="chip ok">connected</span>' : '<span class="chip bad">not reachable</span>') : '<span class="chip">not paired</span>';
+  let body = `<p class="note" style="margin-top:0">${esc(P.status || '')}</p>`;
+  for (const r of P.requests || []) body += `<div class="row"><span><b>${esc(r.name)}</b> asks to pair · code <b style="font-family:ui-monospace,monospace;letter-spacing:.08em">${esc(r.code)}</b>
+      <br><span class="muted small">Allow only if ${esc(r.name)} shows the same code.${r.replaces ? ' Allowing it replaces this unit\'s pairing with ' + esc(P.paired_name) + '.' : ''}</span></span>
+      <span class="entry"><button class="btn pri" data-a="pairallow" data-id="${esc(r.id)}" data-req="${esc(String(r.req))}" data-n="${esc(r.name)}">Allow</button><button class="btn" data-a="pairrefuse" data-id="${esc(r.id)}" data-req="${esc(String(r.req))}">Refuse</button></span></div>`;
+  if (P.asking) body += `<div class="row"><span>Code <b style="font-family:ui-monospace,monospace;letter-spacing:.08em">${esc(P.asking.code)}</b><br><span class="muted small">Check ${esc(P.asking.name)} shows the same code, then tap Allow on its page.</span></span></div>`;
+  if (!P.paired) {
+    const found = P.found || [];
+    const asked = new Set((P.requests || []).map(r => r.id));
+    body += found.length ? found.filter(f => !asked.has(f.id)).map(f => `<div class="row"><span>${esc(f.name)}${f.paired_elsewhere ? '<br><span class="muted small">Paired with another unit: allowing this replaces that pairing there.</span>' : ''}</span>
+        <button class="btn pri" data-a="pairto" data-id="${esc(f.id)}" data-n="${esc(f.name)}"${P.asking ? ' disabled' : ''}>Pair</button></div>`).join('')
+      : '<p class="note">No other unit found on this network yet. Turn the other one on (the garage controller, or a one-box); it shows here within a minute.</p>';
+    if (P.result) body += `<p class="note">${esc(P.result)}</p>`;
+    body += '<p class="note">This unit takes the other one\'s cook and settings when it pairs. After that they stay the same: either one carries on by itself when the other is away.</p>';
+  } else {
+    const on = forgetArm && Date.now() - forgetArm < 10000;
+    body += `<div class="row"><span>Forget ${esc(P.paired_name)}<br><span class="muted small">Both units forget it; each then runs on its own.</span></span>
+      <button class="btn${on ? ' arm' : ''}" data-a="forgetpair">${on ? 'Tap again to forget' : 'Forget'}</button></div>`;
+  }
+  if (locked) body += '<p class="note">Needs the PIN.</p>';
+  put('pair', `<h3><span>Second unit${P.name ? ' <span class="muted small">(this one: ' + esc(P.name) + ')</span>' : ''}</span>${chip}</h3>${body}`);
 }
 
 // Factory reset (before selling or giving the controller away): erases everything it stores. Never one tap: the first
@@ -2253,7 +2335,10 @@ function renderAI() {
   // The AI section is there whenever the firmware has the AI; until a provider and key are set, it says how.
   if (sect) sect.hidden = !A;
   if (nav) nav.hidden = !A;
-  if (A) SECT.want('ai', !ready, ready ? '' : 'not set up');
+  // Until a provider and key are set the AI section stays out of the page and the bar: Setup › AI is where it's set
+  // up (Plan's "Plan with AI" says so too).
+  SECT.away('ai', !ready);
+  if (A) SECT.want('ai', false, '');
   if (A && !ready) {
     put('aisub', '');
     put('aiadv', `<h3>Not set up yet</h3><p class="note" style="margin-top:0">Set up the AI with your own key (Gemini, Claude or OpenAI): advice during a cook, Plan with AI and label reading.</p>
@@ -2342,7 +2427,7 @@ const SECT = (() => {
   const COOKING = ['food', 'cook', 'charcoal', 'chart', 'ai', 'journal', 'setup'];
   let mine = {};
   try { mine = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { /* private window: not remembered */ }
-  const dflt = {}, sums = {}, peek = {};
+  const dflt = {}, sums = {}, peek = {}, gone = {};  // gone: a section with nothing to offer yet (the AI before it's set up)
   const sec = k => document.querySelector(`[data-sect="${k}"]`);
   let inSetup = false, pushed = false, after = null, pin = null, cur = null;
   // The section bar sticks under Home Assistant's site bar when there is one (the home-dashboards project).
@@ -2428,7 +2513,7 @@ const SECT = (() => {
   }
   function show() {
     document.documentElement.classList.toggle('basic', basic);
-    document.querySelectorAll('[data-sect]').forEach(s => s.classList.toggle('mode-off', basic && !BASIC.includes(s.dataset.sect)));
+    document.querySelectorAll('[data-sect]').forEach(s => s.classList.toggle('mode-off', (basic && !BASIC.includes(s.dataset.sect)) || !!gone[s.dataset.sect]));
     const bar = document.getElementById('secbar');
     if (bar) bar.querySelectorAll('a[href^="#"]').forEach(a => {
       const s = document.getElementById(a.getAttribute('href').slice(1));
@@ -2543,6 +2628,8 @@ const SECT = (() => {
     show();
   }
   // How a section starts unless this browser chose (folded or not), and the line its heading shows while folded.
+  // Leave a section (and its entry in the section bar) out while it has nothing to offer.
+  function away(k, g) { g = !!g; if (!!gone[k] === g) return; gone[k] = g; show(); }
   function want(k, folded, summary) { dflt[k] = !!folded; if (summary != null) sums[k] = summary; apply(k); }
   let was = null;
   function order(cooking) {
@@ -2554,7 +2641,7 @@ const SECT = (() => {
       const a = bar && bar.querySelector(`a[href="#${s.id}"]`); if (a) bar.appendChild(a);
     });
   }
-  return { init, want, order, toggle, openSetup, closeSetup, inSetup: () => inSetup, basic: () => basic, mode };
+  return { init, want, away, order, toggle, openSetup, closeSetup, inSetup: () => inSetup, basic: () => basic, mode };
 })();
 // ==== END page sections (shared block) ====
 

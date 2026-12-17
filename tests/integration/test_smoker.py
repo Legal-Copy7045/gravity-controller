@@ -768,3 +768,26 @@ def test_direct_action_data():
     assert pick_data(["secret"], opts) == {"secret": "s"}
     assert pick_data(["secret", "pin"], opts) is None
     assert model_of("legal-copy7045.smoker-display") == "smoker-display"
+
+
+async def test_one_box_is_the_same_smoker(hass: HomeAssistant, fake_esphome):
+    """A one-box (controller + screen) is a smoker controller too: it gets the event secret like the garage
+    controller, and a command meant for "the smoker" reaches one connected unit (paired units pass it on themselves)."""
+    from types import SimpleNamespace
+
+    from custom_components.smoker.esphome_direct import CONTROLLER_PROJECT, async_run_action
+    from custom_components.smoker.watchdog import is_smoker_device
+
+    garage = fake_esphome("legal-copy7045.gravity980-bridge", {"set_event_secret": ["secret"],
+                                                               "fuel_refilled": ["percent"]}, host="192.0.2.40")
+    box = fake_esphome("legal-copy7045.smoker-onebox", {"set_event_secret": ["secret"],
+                                                        "fuel_refilled": ["percent"]}, host="192.0.2.41")
+    gadget = fake_esphome("acme.gadget", {"set_event_secret": ["secret"]}, host="192.0.2.42")
+    assert await async_run_action(hass, CONTROLLER_PROJECT, "set_event_secret", [{"secret": "s"}]) == 2
+    assert garage.sent and box.sent and gadget.sent == []
+    assert await async_run_action(hass, CONTROLLER_PROJECT, "fuel_refilled", [{"percent": 100.0}],
+                                  first_only=True) == 1
+    assert len([1 for u in (garage, box) for a, _ in u.sent if a == "fuel_refilled"]) == 1
+    assert is_smoker_device(SimpleNamespace(model="smoker-onebox"))
+    assert is_smoker_device(SimpleNamespace(model="gravity980-bridge"))
+    assert not is_smoker_device(SimpleNamespace(model="smoker-display"))

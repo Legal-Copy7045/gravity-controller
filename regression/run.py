@@ -99,7 +99,8 @@ class Ids:
     def save(self):
         IDS.mkdir(exist_ok=True)
         lines = [f"# Stable check IDs for the {self.stage} stage (regression/run.py). Append-only: never renumber or reuse",
-                 "# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.",
+                 "# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;",
+                 "# one replaced by a check with its own ID: prefix its key with 'retired › '.",
                  f"# highest issued: {self.prefix}-{self.high:03d}"]
         for k, v in sorted(self.map.items(), key=lambda kv: int(kv[1].split("-")[1])):
             lines.append(f"{v}: {json.dumps(k, ensure_ascii=False)}")
@@ -223,7 +224,8 @@ class Stage:
     def missing_as_skip(self, prefix=""):
         """Checks issued before but not produced this run (renamed/removed, or the run stopped early)."""
         for key, rid in self.ids.map.items():
-            if key not in self.ids.seen and key.startswith(prefix):
+            # ("retired › …": a check replaced by another ID; its ID stays issued but isn't reported.)
+            if key not in self.ids.seen and key.startswith(prefix) and not key.startswith("retired › "):
                 self.results.append({"id": rid, "key": key, "feature": feature_for(self.cat, self.name, rid, key), "check": key,
                                      "status": "skip", "detail": "not produced by this run (removed, renamed or not reached)",
                                      "evidence": ""})
@@ -321,10 +323,10 @@ def stage_firmware(st, args):
     es = esphome_bin(args)
     st.env["esphome"] = run([es, "version"])[1].strip()
     for f in ["firmware/gravity980-bridge.yaml", "tests/configs/no-ha.yaml", "tests/host-bridge.yaml",
-              "firmware/display/smoker-display.yaml"]:
+              "firmware/display/smoker-display.yaml", "firmware/one-box/one-box.yaml"]:
         key = f"config valid: {f}"
         tmpkey = None
-        signed = f.endswith(("gravity980-bridge.yaml", "smoker-display.yaml"))
+        signed = f.endswith(("gravity980-bridge.yaml", "smoker-display.yaml", "one-box.yaml"))
         if signed and not (ROOT / Path(f).parent / "signing_key.pem").exists():
             tmpkey = ROOT / Path(f).parent / "signing_key.pem"  # throwaway key, removed after: the real one never lives here
             run([str(Path(es).parent / "espsecure"), "generate-signing-key", "--version", "2", "--scheme", "rsa3072", str(tmpkey)])
@@ -345,7 +347,8 @@ def stage_firmware(st, args):
             if tmpkey and tmpkey.exists():
                 tmpkey.unlink()
     if not args.compile:
-        for f in ["firmware/gravity980-bridge.yaml", "tests/host-bridge.yaml", "firmware/display/smoker-display.yaml"]:
+        for f in ["firmware/gravity980-bridge.yaml", "tests/host-bridge.yaml", "firmware/display/smoker-display.yaml",
+                  "firmware/one-box/one-box.yaml"]:
             k = f"compiles: {f}"
             st.add(k, k, "skip", "run with --compile")
     base = (ROOT / "firmware/base.yaml").read_text() + (ROOT / "firmware/gravity980-bridge.yaml").read_text()
@@ -365,7 +368,7 @@ def stage_firmware(st, args):
         st.add(key, f"firmware config: {key}", "pass" if ok else "fail", "" if ok else f"pattern {pat!r} not found")
     # The smoker display (firmware/display): the same hard lines, and no Home Assistant actions: only signed
     # esphome.smoker_display events with the five commands the Smoker integration carries out.
-    disp = "".join((ROOT / "firmware/display" / f).read_text() for f in ("smoker-display.yaml", "screens.yaml", "food.yaml"))
+    disp = "".join((ROOT / "firmware/display" / f).read_text() for f in ("smoker-display.yaml", "inputs-ha.yaml", "screens.yaml", "food.yaml"))
     acts = set(re.findall(r"homeassistant\.action", disp))
     events = set(re.findall(r"event:\s*([a-z_]+\.[a-z_]+)", disp))
     commands = set(re.findall(r"command:\s*([a-z_]+)", disp))
@@ -386,6 +389,20 @@ def stage_firmware(st, args):
              and pressed <= {"pause_program", "resume_program", "turn_the_grill_off", "turn_the_grill_on"}
              and toggled <= {"wrapped", "pulled"} and bool(pressed) and bool(toggled))]:
         st.add(key, f"firmware config: {key}", "pass" if ok else "fail", "" if ok else "not as the display's claims say")
+    # The one-box (firmware/one-box: the controller's base.yaml plus the display's screens): the same hard lines.
+    box = (ROOT / "firmware/one-box/one-box.yaml").read_text()
+    with_ctl = box + (ROOT / "firmware/gravity980-bridge.yaml").read_text()  # its controller package
+    for key, ok in [
+            ("one-box: signed OTA verification and downgrade protection on",
+             re.search(r"signed_ota_verification:", with_ctl)
+             and re.search(r"enable_ota_downgrade_protection:\s*true", with_ctl)),
+            ("one-box: built on the controller (base.yaml's hard lines) and the display's screens",
+             "../gravity980-bridge.yaml" in box and "../display/screens.yaml" in box
+             and not re.search(r"platform:\s*esphome", box)),
+            ("paired units: the peer link is sealed and carries data only (no firmware over it)",
+             "_smokerpeer" in (ROOT / "firmware/base.yaml").read_text()
+             and not re.search(r"\bota\b|Update", (ROOT / "components/peer/peer_sync.cpp").read_text()))]:
+        st.add(key, f"firmware config: {key}", "pass" if ok else "fail", "" if ok else "not as the one-box's claims say")
 
 
 # The simulated grill runs side by side: the end-to-end test and each scenario group on a copy of the test build with
@@ -426,6 +443,23 @@ def stage_sim(st, args):
 
     with ThreadPoolExecutor(len(SIM_PARTS)) as ex:
         results = list(ex.map(one, SIM_PARTS))
+    # Two paired units (tests/e2e_pair.py: its own builds and ports, run after the others).
+    if not FROM_LOGS:
+        es = esphome_bin(args)
+        for subs in (["-s", "unit", "garage"],
+                     ["-s", "unit", "box", "-s", "unit_name", "Screen box", "-s", "api_port", "6262", "-s",
+                      "peer_port", "16982", "-s", "other_port", "16981", "-s", "prefer", "false"]):
+            rc, out, _ = run([es] + subs + ["compile", "tests/host-pair.yaml"], timeout=1800)
+            if rc != 0:
+                raise RuntimeError(f"paired test build didn't compile: {tail(out)}")
+    pair = run_logged("sim", "pair", [py, "tests/e2e_pair.py"], timeout=1800)
+    rc, out, secs, ev = pair
+    got = parse_ok_fail(out)
+    for key, check, ok, raw in got:
+        st.add(f"pair › {key}", f"pair: {check}", "pass" if ok else "fail", "" if ok else raw, ev)
+    if rc != 0 and not any(not ok for *_, ok, _ in got):
+        st.run_failed(f"tests/e2e_pair.py exited {rc}: {tail(out)}", ev)
+    st.env["pair_seconds"] = round(secs)
     # The scenario groups' results under one "scenarios" name (their IDs don't depend on how they were run).
     for label, parts in (("e2e", [r for r in results if r[0][0] == "e2e"]),
                          ("scenarios", [r for r in results if r[0][0].startswith("scenarios")])):

@@ -1,6 +1,7 @@
 # Stable check IDs for the core stage (regression/run.py). Append-only: never renumber or reuse
-# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: CORE-020
+# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
+# one replaced by a check with its own ID: prefix its key with 'retired › '.
+# highest issued: CORE-021
 CORE-001: "link security"
 CORE-002: "security fixes"
 CORE-003: "local only: which hosts count as the home network"
@@ -21,3 +22,4 @@ CORE-017: "display: alerts"
 CORE-018: "display: pit history, graph and numbers"
 CORE-019: "display: which foods the main screen shows"
 CORE-020: "display: alarm, brightness and timers"
+CORE-021: "peer link"

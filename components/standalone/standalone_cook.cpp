@@ -115,6 +115,7 @@ void Standalone::setup_cook_() {
     JEntry e{};
     if (this->jpref_[i].load(&e))
       this->journal_[i] = e;
+    this->jsync_id_[i] = this->journal_[i].id;
     if (this->journal_[i].share == 3)
       this->journal_[i].share = 0;  // was being sent when the controller restarted
   }
@@ -142,6 +143,7 @@ void Standalone::loop_cook_(uint32_t now) {
     {
       std::lock_guard<std::recursive_mutex> g(this->lock_);
       a = this->ai_;
+      this->sync_mark_('A', 0);
     }
     this->aipref_.save(&a);
   }
@@ -261,6 +263,7 @@ void Standalone::loop_cook_(uint32_t now) {
         if (!(this->curve_dirty_ & (1u << i))) continue;
         this->curve_dirty_ &= ~(1u << i);
         copy = this->curves_[i];
+        if (copy.id != 0) this->sync_mark_('C', copy.id);
       }
       this->cpref_[i].save(&copy);
     }
@@ -308,6 +311,10 @@ void Standalone::save_journal_(size_t i) {
   {
     std::lock_guard<std::recursive_mutex> g(this->lock_);
     copy = this->journal_[i];
+    if (this->jsync_id_[i] != 0 && this->jsync_id_[i] != copy.id)
+      this->sync_mark_('J', this->jsync_id_[i]);  // gone from here (deleted, or the oldest made room)
+    this->jsync_id_[i] = copy.id;
+    if (copy.id != 0) this->sync_mark_('J', copy.id);
   }
   this->jpref_[i].save(&copy);
 }

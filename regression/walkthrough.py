@@ -133,6 +133,19 @@ def crawl_view(pg, fr, page, width, mode, shots, errors):
         ds = fr.evaluate(INSPECT, phone)
         pg.screenshot(path=str(shots / f"{tag}-setup-page.png"), full_page=True)
         view["setup_page"] = {"screenshot": f"shots/{tag}-setup-page.png", "screens": ds["screens"]}
+        # Each Setup group on its own (UNFOLD opened them all), so a reviewer can look at one card group at a time.
+        groups = []
+        for i, g in enumerate(fr.locator("details.sgrp").all()):
+            try:
+                if not g.is_visible():
+                    continue
+                gid = g.get_attribute("data-g") or str(i)
+                title = (g.locator("summary").first.inner_text(timeout=2000) or gid).strip().split("\n")[0]
+                g.screenshot(path=str(shots / f"{tag}-setup-{gid}.png"))
+                groups.append({"group": gid, "title": title, "screenshot": f"shots/{tag}-setup-{gid}.png"})
+            except Exception:  # a group that can't be captured is left out, not a failure
+                continue
+        view["setup_page"]["groups"] = groups
         results += [(k.replace(f"{page} {width} {mode} ›", f"{page} {width} {mode} setup ›"), c.replace(f"{mode}:", f"{mode} setup page:"), ok, det)
                     for k, c, ok, det in checks_for(page, width, mode, ds, list(errors)) if "menu label" not in k]
         # (The Setup page hides the section bar: its one "Back to the cook" leaves it.)
@@ -221,6 +234,9 @@ def crawl(esphome_python=None, pages=("device", "ha")):
     from playwright.sync_api import sync_playwright
     shots = OUT / "shots"
     shots.mkdir(parents=True, exist_ok=True)
+    # Start clean: a screenshot left from an earlier run (a section since removed) would reach the reviewers.
+    for old in shots.glob("*.png"):
+        old.unlink()
     inventory, results, problems = {"widths": WIDTHS, "modes": MODES, "views": []}, [], []
     procs = []
     try:

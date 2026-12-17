@@ -158,7 +158,7 @@ void Standalone::loop_watch_(uint32_t now) {
         this->ha_down_told_ = true;
         // Straight to the phone (the Home Assistant route is what's missing). With Local only on there is no direct
         // route either (ntfy, Pushover and Telegram are on the internet): the Connectivity line says so instead.
-        if (!this->local_only_)
+        if (!this->local_only_ && !(this->cook_ != nullptr && this->cook_->passive()))
           this->notify("Home Assistant can't be reached",
                        "The controller hasn't heard from Home Assistant for 5 minutes. The cook carries on and alerts "
                        "come straight to this phone until it's back.",

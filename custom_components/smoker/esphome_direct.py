@@ -24,7 +24,8 @@ from homeassistant.helpers import entity_registry as er
 
 _LOGGER = logging.getLogger(__name__)
 
-CONTROLLER_PROJECT = "legal-copy7045.gravity980-bridge"
+# The controller is either the garage bridge or the one-box (controller + screen); paired units both answer.
+CONTROLLER_PROJECT = ("legal-copy7045.gravity980-bridge", "legal-copy7045.smoker-onebox")
 DISPLAY_PROJECT = "legal-copy7045.smoker-display"
 _warned: set[str] = set()
 
@@ -34,13 +35,18 @@ def model_of(project: str) -> str:
     return project.split(".", 1)[-1]
 
 
+def _projects(project: str | tuple[str, ...]) -> tuple[str, ...]:
+    return (project,) if isinstance(project, str) else tuple(project)
+
+
 def pick_data(arg_names: Iterable[str], options: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The first of `options` whose fields are exactly the action's arguments. (pure: tested)"""
     names = set(arg_names)
     return next((d for d in options if set(d) == names), None)
 
 
-def _ours(hass: HomeAssistant, project: str):
+def _ours(hass: HomeAssistant, project: str | tuple[str, ...]):
+    projects = _projects(project)
     found_any = False
     for entry in hass.config_entries.async_entries("esphome"):
         rd = getattr(entry, "runtime_data", None)
@@ -48,16 +54,18 @@ def _ours(hass: HomeAssistant, project: str):
         if rd is None or info is None:
             continue
         found_any = True
-        if getattr(info, "project_name", "") == project and getattr(rd, "available", False):
+        if getattr(info, "project_name", "") in projects and getattr(rd, "available", False):
             yield rd
-    if not found_any and hass.config_entries.async_entries("esphome") and project not in _warned:
-        _warned.add(project)
+    if not found_any and hass.config_entries.async_entries("esphome") and projects[0] not in _warned:
+        _warned.add(projects[0])
         _LOGGER.warning("Can't reach the ESPHome devices' connections in this version of Home Assistant, so the "
-                        "smoker's secret wasn't handed over (%s)", model_of(project))
+                        "smoker's secret wasn't handed over (%s)", model_of(projects[0]))
 
 
-async def async_run_action(hass: HomeAssistant, project: str, action: str, options: list[dict[str, Any]]) -> int:
-    """Run `action` on every connected device of `project` with the first of `options` its arguments match.
+async def async_run_action(hass: HomeAssistant, project: str | tuple[str, ...], action: str,
+                           options: list[dict[str, Any]], first_only: bool = False) -> int:
+    """Run `action` on every connected device of `project` with the first of `options` its arguments match
+    (`first_only`: on one of them, for a command that paired units pass on to each other themselves).
     Returns how many devices it was sent to."""
     sent = 0
     for rd in list(_ours(hass, project)):
@@ -72,17 +80,23 @@ async def async_run_action(hass: HomeAssistant, project: str, action: str, optio
             if inspect.isawaitable(res):
                 await res
             sent += 1
+            if first_only:
+                break
         except Exception as err:  # noqa: BLE001 - the device may have just gone offline; sent again when it's back
-            _LOGGER.debug("Couldn't run %s on %s: %s", action, model_of(project), err)
+            _LOGGER.debug("Couldn't run %s on %s: %s", action, getattr(info_of(rd), "project_name", "?"), err)
     return sent
 
 
+def info_of(rd):
+    return getattr(rd, "device_info", None)
+
+
 @callback
-def async_track_reconnect(hass: HomeAssistant, project: str, action: Callable[[], None], gap_s: float = 10) -> Callable:
+def async_track_reconnect(hass: HomeAssistant, project: str | tuple[str, ...], action: Callable[[], None], gap_s: float = 10) -> Callable:
     """Call `action` when a device of `project` comes back (one of its entities leaves 'unavailable'), at most once
     every `gap_s` seconds. ESPHome registers a device's actions again only when they change, so an ordinary reconnect
     (or a device that lost what it was given) is seen here instead."""
-    model = model_of(project)
+    models = {model_of(p) for p in _projects(project)}
     last = [-1e9]
     cache: dict[str, bool] = {}
 
@@ -90,7 +104,7 @@ def async_track_reconnect(hass: HomeAssistant, project: str, action: Callable[[]
         if entity_id not in cache:
             ent = er.async_get(hass).async_get(entity_id)
             dev = dr.async_get(hass).async_get(ent.device_id) if ent and ent.device_id else None
-            cache[entity_id] = bool(ent and ent.platform == "esphome" and dev and (dev.model or "").lower() == model)
+            cache[entity_id] = bool(ent and ent.platform == "esphome" and dev and (dev.model or "").lower() in models)
         return cache[entity_id]
 
     @callback

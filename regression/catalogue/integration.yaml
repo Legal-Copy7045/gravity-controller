@@ -35,3 +35,7 @@
   since: 1.8.0
   docs: docs/display.md
   match: ["^integration:test_smoker:test_(display_|direct_action)"]
+- feature: "Home Assistant keeps one smoker with a paired smoker box (secret to both, display commands to one, dashboard falls back to the box)"
+  since: 1.10.0
+  docs: docs/two-units.md
+  match: ["^integration:test_smoker:test_one_box"]

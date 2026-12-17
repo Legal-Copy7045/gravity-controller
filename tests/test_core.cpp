@@ -1621,3 +1621,176 @@ static void test_security_fixes() {
   printf("security fixes ok\n");
 }
 static const bool security_fixes_ran = (test_security_fixes(), true);
+
+// ---------------------------------------------------------------- the link between two units (components/peer)
+#include "../components/peer/peer_core.h"
+
+static std::vector<uint8_t> unhex(const char *h) {
+  std::vector<uint8_t> v;
+  for (size_t i = 0; h[i] && h[i + 1]; i += 2) {
+    unsigned b;
+    std::sscanf(h + i, "%2x", &b);
+    v.push_back(uint8_t(b));
+  }
+  return v;
+}
+
+static void test_peer() {
+  namespace P = esphome::peer;
+  // X25519, RFC 7748 section 5.2 and 6.1
+  {
+    auto k = unhex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4");
+    auto u = unhex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c");
+    uint8_t out[32];
+    P::x25519(out, k.data(), u.data());
+    CHECK(std::memcmp(out, unhex("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552").data(), 32) == 0);
+    auto a = unhex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+    auto b = unhex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb");
+    uint8_t pa[32], pb[32], sa[32], sb[32];
+    P::x25519_base(pa, a.data());
+    P::x25519_base(pb, b.data());
+    CHECK(std::memcmp(pa, unhex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a").data(), 32) == 0);
+    CHECK(std::memcmp(pb, unhex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f").data(), 32) == 0);
+    P::x25519(sa, a.data(), pb);
+    P::x25519(sb, b.data(), pa);
+    CHECK(std::memcmp(sa, unhex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742").data(), 32) == 0);
+    CHECK(std::memcmp(sa, sb, 32) == 0);
+    // both units derive the same pairing key and code, whichever way round
+    const P::Key ka = P::pairing_key(sa, 7, pa, 3, pb), kb = P::pairing_key(sb, 3, pb, 7, pa);
+    CHECK(ka == kb);
+    CHECK(P::pairing_code(ka) == P::pairing_code(kb) && P::pairing_code(ka) < 1000000);
+    // the commitment is fixed by the key and differs for another key
+    CHECK(P::pairing_commit(pa) == P::pairing_commit(pa) && !(P::pairing_commit(pa) == P::pairing_commit(pb)));
+  }
+  // ChaCha20, RFC 8439 section 2.4.2
+  {
+    std::vector<uint8_t> key(32);
+    for (int i = 0; i < 32; i++)
+      key[i] = uint8_t(i);
+    auto nonce = unhex("000000000000004a00000000");
+    std::string text = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, "
+                       "sunscreen would be it.";
+    std::vector<uint8_t> d(text.begin(), text.end());
+    P::chacha20_xor(key.data(), nonce.data(), 1, d.data(), d.size());
+    auto want = unhex("6e2e359a2568f98041ba0728dd0d6981e97e7aec1d4360c20a27afccfd9fae0bf91b65c5524733ab8f593dabcd62b357"
+                      "1639d624e65152ab8f530c359f0861d807ca0dbf500d6a6156a38e088a22b65e52bc514d16ccf806818ce91ab7793736"
+                      "5af90bbf74a35be6b40b8eedf2785e42874d");
+    CHECK(d == want);
+    P::chacha20_xor(key.data(), nonce.data(), 1, d.data(), d.size());
+    CHECK(std::string(d.begin(), d.end()) == text);
+  }
+  // sealed frames: both directions, tamper, replay, wrong key
+  {
+    P::Key k{};
+    k[0] = 1;
+    P::Nonce na{}, nb{};
+    na[0] = 0xAA;
+    nb[0] = 0xBB;
+    P::Channel a, b, c;
+    a.start(k, 10, na, 20, nb);
+    b.start(k, 20, nb, 10, na);
+    std::string got;
+    auto f1 = a.seal(std::string("pit 225"));
+    CHECK(b.open(f1.data(), f1.size(), got) && got == "pit 225");
+    CHECK(!b.open(f1.data(), f1.size(), got));  // replay
+    auto f2 = b.seal(std::string("ok"));
+    CHECK(a.open(f2.data(), f2.size(), got) && got == "ok");
+    CHECK(!b.open(f2.data(), f2.size(), got));  // its own frame back: other direction's keys
+    auto f3 = a.seal(std::string("food 1 203"));
+    f3[12] ^= 1;
+    CHECK(!b.open(f3.data(), f3.size(), got));  // tampered
+    P::Key other = k;
+    other[1] = 9;
+    c.start(other, 20, nb, 10, na);
+    auto f4 = a.seal(std::string("x"));
+    CHECK(!c.open(f4.data(), f4.size(), got));  // not paired: can't read
+    P::Channel d;
+    d.start(k, 20, nb, 10, na);  // same key and nonces again (a new connection always has fresh nonces)
+    auto f5 = a.seal(std::string("y"));
+    CHECK(b.open(f5.data(), f5.size(), got) && got == "y");
+    // another connection's nonces: frames from this one don't open there
+    P::Nonce nc{};
+    nc[0] = 0xCC;
+    P::Channel e;
+    e.start(k, 20, nc, 10, na);
+    auto f6 = a.seal(std::string("z"));
+    CHECK(!e.open(f6.data(), f6.size(), got));
+  }
+  // framing
+  {
+    P::FrameReader r;
+    std::vector<uint8_t> body = {1, 2, 3}, out;
+    auto w = P::frame(body);
+    CHECK(r.feed(w.data(), 2) && !r.next(out));
+    CHECK(r.feed(w.data() + 2, w.size() - 2) && r.next(out) && out == body && !r.next(out));
+    const uint8_t huge[2] = {0xFF, 0xFF};
+    CHECK(!r.feed(huge, 2));
+  }
+  // who holds the grill link
+  {
+    using P::LinkAction;
+    P::LinkInputs in;
+    CHECK(P::link_action(in) == LinkAction::CONNECT);  // alone
+    in.peer_online = true;
+    in.peer_has_link = true;
+    CHECK(P::link_action(in) == LinkAction::HOLD_OFF);  // the peer has it
+    in.peer_has_link = false;
+    in.peer_prefers = true;  // the relay is up, nobody connected: its turn first
+    CHECK(P::link_action(in) == LinkAction::HOLD_OFF);
+    in.neither_ms = P::PEER_GRACE_MS;  // it couldn't: this unit tries
+    CHECK(P::link_action(in) == LinkAction::CONNECT);
+    in.i_have_link = true;  // box holds it, relay just came back
+    in.peer_up_ms = 1000;
+    CHECK(P::link_action(in) == LinkAction::CONNECT);
+    in.peer_up_ms = P::HANDBACK_AFTER_MS;
+    CHECK(P::link_action(in) == LinkAction::RELEASE);  // hand back
+    in.cook_busy = true;
+    CHECK(P::link_action(in) == LinkAction::CONNECT);  // not in the middle of a change
+    in.cook_busy = false;
+    in.released_ms = 5 * 60000;
+    CHECK(P::link_action(in) == LinkAction::CONNECT);  // a hand-back just failed: keep it a while
+    in.i_have_link = false;
+    in.released_ms = 1000;
+    in.neither_ms = P::PEER_GRACE_MS;
+    CHECK(P::link_action(in) == LinkAction::HOLD_OFF);  // just let go: the relay's window
+    // both connected somehow: the preferred one keeps it
+    P::LinkInputs both;
+    both.peer_online = both.i_have_link = both.peer_has_link = true;
+    both.i_prefer = true;
+    CHECK(P::link_action(both) == LinkAction::CONNECT);
+    both.i_prefer = false;
+    both.peer_prefers = true;
+    CHECK(P::link_action(both) == LinkAction::RELEASE);
+    both.peer_prefers = false;
+    both.i_win_tie = true;
+    CHECK(P::link_action(both) == LinkAction::CONNECT);
+  }
+  {
+    // Which record wins when the two units meet again.
+    P::RecordInputs in;
+    in.remote_epoch = 100;
+    in.local_epoch = 200;
+    CHECK(P::take_record(in));  // a change sent live always counts
+    in.snapshot = true;
+    in.known_here = true;
+    CHECK(!P::take_record(in));  // this unit's change is newer
+    in.remote_epoch = 300;
+    CHECK(P::take_record(in));  // the other's is newer
+    in.remote_epoch = in.local_epoch = 0;  // no clock, or just paired (this unit joined the other)
+    CHECK(!P::take_record(in));
+    in.this_follows = true;
+    CHECK(P::take_record(in));  // a tie goes to the unit in charge
+    P::RecordInputs cook;
+    cook.snapshot = cook.journal = true;
+    CHECK(P::take_record(cook));  // a cook only the other unit has
+    cook.remote_empty = true;
+    CHECK(!P::take_record(cook));  // ...but not a deletion of one this unit never had
+    cook.remote_empty = false;
+    cook.known_here = true;
+    cook.local_epoch = 500;  // deleted here after the other last changed it
+    cook.remote_epoch = 400;
+    CHECK(!P::take_record(cook));  // stays deleted
+  }
+  printf("peer link ok\n");
+}
+static const bool peer_ran = (test_peer(), true);

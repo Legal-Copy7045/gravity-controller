@@ -9,12 +9,13 @@
 # the substitutions: `smoker` is the start of the controller's entity ids (sensor.smoker_pit_temperature).
 
 substitutions:
-  project_version: "1.9.1"
+  project_version: "1.10.0"
   name: smoker-display
   friendly_name: Smoker display
   smoker: smoker                   # the controller's entity id prefix in Home Assistant
   temperature_unit: "F"            # F or C, as Home Assistant shows the smoker's temperatures
   clock_24h: "false"               # "true" for a 24-hour clock
+  clock: ha_time                   # (the screens' clock: Home Assistant's time)
   update_manifest: https://legal-copy7045.github.io/gravity-controller/firmware/display-manifest.json
 
 esphome:
@@ -55,6 +56,7 @@ logger:
 safe_mode:
   boot_is_good_after: 10min
 packages:
+  inputs: !include inputs-ha.yaml
   screens: !include screens.yaml
 
 # ------------------------------------------------------------------ network, Home Assistant, updates
@@ -97,10 +99,6 @@ update:
     name: Firmware
     source: ${update_manifest}
     update_interval: 6h
-
-time:
-  - platform: homeassistant
-    id: ha_time
 
 # ------------------------------------------------------------------ hardware
 

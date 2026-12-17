@@ -9,7 +9,7 @@ namespace smoker_display {
 inline lv_obj_t *obj(void *o) { return static_cast<lv_obj_t *>(o); }
 
 // Sets a label's text only when it changed (setting it redraws the label).
-inline void text(void *o, const std::string &s) {
+inline void set_text(void *o, const std::string &s) {
   const char *cur = lv_label_get_text(obj(o));
   if (cur == nullptr || s != cur) lv_label_set_text(obj(o), s.c_str());
 }

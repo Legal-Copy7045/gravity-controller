@@ -302,6 +302,23 @@ class CookAssistant : public Component {
   void clear_history();
   /// Record a manual note that the user wrapped/unwrapped a probe's food.
   void set_wrapped(size_t probe, bool wrapped);
+
+  // --- two units on one grill (components/peer) ---
+  /// While this is true the other unit is in charge: this one keeps the same cook (same readings, same program) but
+  /// sends nothing to the grill and no notifications.
+  void set_passive_check(std::function<bool()> f) { this->passive_ = std::move(f); }
+  bool passive() const { return this->passive_ && this->passive_(); }
+  /// A cook command given on this unit ("start", "pause", "resume", "skip", "stop", "clear_history", "fuel_level 40",
+  /// ...), for the other unit to repeat. Not called for commands that came from it.
+  void set_command_mirror(std::function<void(const std::string &)> f) { this->mirror_ = std::move(f); }
+  /// Run a command the other unit mirrored.
+  void apply_mirrored(const std::string &cmd);
+  /// The program's place, for the unit following: "<running> <step> <step minutes> <cook active> <cook minutes>|<program>".
+  std::string program_snapshot();
+  /// Take the unit in charge's place in the program (and its cook), when this one has drifted from it.
+  void adopt_program_snapshot(const std::string &snap);
+  /// Entities the paired units keep in step another way (not copied as they are).
+  std::vector<EntityBase *> not_synced() const;
   /// Send a notification through on_notify (title, message, priority 0-2, tag).
   void notify(const std::string &title, const std::string &message, int priority, const std::string &tag);
   /// JSON with the live state of every probe: used by the HA AI advisor.
@@ -503,6 +520,13 @@ class CookAssistant : public Component {
   // cook session
   bool cook_active_{false};
   double cook_start_min_{0};
+  std::function<bool()> passive_;
+  std::function<void(const std::string &)> mirror_;
+  bool mirroring_in_{false};  // running a command the other unit sent (don't send it back)
+  void mirror_out_(const std::string &cmd) {
+    if (this->mirror_ && !this->mirroring_in_)
+      this->mirror_(cmd);
+  }
   double cool_since_min_{-1};
   bool pit_reached_{false};
   double pit_off_since_{-1};

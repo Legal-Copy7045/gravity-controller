@@ -1,5 +1,6 @@
 # Stable check IDs for the quality stage (regression/run.py). Append-only: never renumber or reuse
-# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
+# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
+# one replaced by a check with its own ID: prefix its key with 'retired › '.
 # highest issued: QA-016
 QA-001: "ruff: no Python errors"
 QA-002: "bandit: no high-severity issues"

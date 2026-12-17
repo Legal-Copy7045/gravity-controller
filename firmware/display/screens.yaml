@@ -1,47 +1,12 @@
-# Smoker display: what it reads from Home Assistant, what it keeps, and its screens. smoker-display.yaml adds the
-# hardware (the JC3248W535) and the network; tests/display-host.yaml draws the same screens on a computer.
-# Needs the substitutions smoker, temperature_unit, clock_24h and project_version, the ids ip (a text sensor with the
-# address) and backlight (the screen's light), the scripts alarm_sound (parameter urgent) and alarm_quiet (the
-# speaker, or nothing), and the two headers (smoker_display.h, display_ui.h) in `includes`.
+# Smoker display: what it keeps and its screens. Where the readings come from is another file: inputs-ha.yaml (the
+# display, from Home Assistant) or ../one-box/inputs-local.yaml (the one-box, from the controller on the same board).
+# smoker-display.yaml adds the hardware (the JC3248W535) and the network; tests/display-host.yaml draws the same
+# screens on a computer.
+# Needs the substitutions temperature_unit, clock_24h, project_version and clock (the time source's id), the ids ip (a
+# text sensor with the address) and backlight (the screen's light), the scripts alarm_sound (parameter urgent) and
+# alarm_quiet (the speaker, or nothing), what an inputs file gives, and the two headers (smoker_display.h,
+# display_ui.h) in `includes`.
 
-packages:
-  food1: !include {file: food.yaml, vars: {n: 1}}
-  food2: !include {file: food.yaml, vars: {n: 2}}
-  food3: !include {file: food.yaml, vars: {n: 3}}
-  food4: !include {file: food.yaml, vars: {n: 4}}
-  food5: !include {file: food.yaml, vars: {n: 5}}
-  food6: !include {file: food.yaml, vars: {n: 6}}
-
-# ------------------------------------------------------------------ the smoker's entities (Home Assistant)
-
-sensor:
-  - platform: homeassistant
-    id: pit
-    entity_id: sensor.${smoker}_pit_temperature
-    internal: true
-  - platform: homeassistant
-    id: pit_target
-    entity_id: number.${smoker}_pit_target
-    internal: true
-  - platform: homeassistant
-    id: cook_elapsed
-    entity_id: sensor.${smoker}_cook_elapsed
-    internal: true
-  - platform: homeassistant
-    id: charcoal
-    entity_id: sensor.${smoker}_charcoal_level
-    internal: true
-  # The controller's kitchen timer (seconds left, sent every 5 s while it runs): counted down here in between.
-  - platform: homeassistant
-    id: timer_left
-    entity_id: sensor.${smoker}_timer_remaining
-    internal: true
-    on_value:
-      - lambda: |-
-          id(timer_val) = x;
-          id(timer_at) = millis();
-
-# The fonts: the built-in Montserrat, and big digits for the glance screen (read from across the patio).
 font:
   - file: "gfonts://Montserrat@600"
     id: big_digits
@@ -49,112 +14,9 @@ font:
     bpp: 4
     glyphs: "0123456789-\u00B0"
 
-text_sensor:
-  - platform: homeassistant
-    id: grill_link   # on / off / unavailable (the controller is away)
-    entity_id: binary_sensor.${smoker}_grill_connected
-    internal: true
-  - platform: homeassistant
-    id: grill_wifi
-    entity_id: binary_sensor.${smoker}_grill_on_wi_fi
-    internal: true
-  - platform: homeassistant
-    id: grill_on
-    entity_id: binary_sensor.${smoker}_grill_on
-    internal: true
-  - platform: homeassistant
-    id: cook_active
-    entity_id: binary_sensor.${smoker}_cook_active
-    internal: true
-  - platform: homeassistant
-    id: program_status
-    entity_id: sensor.${smoker}_program_status
-    internal: true
-  - platform: homeassistant
-    id: program_state
-    entity_id: sensor.${smoker}_program_state
-    internal: true
-  - platform: homeassistant
-    id: program_text
-    entity_id: text.${smoker}_program
-    internal: true
-  - platform: homeassistant
-    id: power_prompt
-    entity_id: sensor.${smoker}_grill_power
-    internal: true
-  # The package's rest timer (timer.smoker_rest): its end, counted down on the screen; when it ends, the alert screen
-  # says so (and the alarm rings), as the phone does.
-  - platform: homeassistant
-    id: rest_finish
-    entity_id: timer.smoker_rest
-    attribute: finishes_at
-    internal: true
-  - platform: homeassistant
-    id: rest_state
-    entity_id: timer.smoker_rest
-    internal: true
-    on_value:
-      - lambda: |-
-          using namespace smoker_display;
-          std::string was = id(rest_was);
-          id(rest_was) = x;
-          if (was != "active" || x != "idle") return;
-          auto tn = id(ha_time).now();
-          int64_t end = iso_epoch(id(rest_finish).state);
-          if (!tn.is_valid() || end < 0 || std::llabs(int64_t(tn.timestamp) - end) > 90) return;  // cancelled, not finished
-          char b[24];
-          std::snprintf(b, sizeof(b), "1 %02d:%02d rest", tn.hour, tn.minute);
-          // never over an urgent alert still on screen; alert_seen is only for the controller's Last alert
-          if (!id(alert_text).empty() && parse_alert(id(alert_text)).priority > 1) return;
-          id(alert_text) = std::string(b) + "\nRest complete\nThe meat has rested. Time to slice!";
-          id(alert_shown_at) = millis();
-          id(alert_rings) = 0;
-          id(nav_page) = -1;
-          lv_display_trigger_activity(id(ui).get_disp());
-  # The controller's newest alert ("P HH:MM", title, message). The value it has when the display first hears from
-  # Home Assistant is an old one: only a change after that shows the alert screen.
-  - platform: homeassistant
-    id: last_alert
-    entity_id: sensor.${smoker}_last_alert
-    internal: true
-    on_value:
-      - lambda: |-
-          if (!id(alert_primed)) {
-            id(alert_primed) = true;
-            id(alert_seen) = x;
-            return;
-          }
-          if (x != id(alert_seen) && smoker_display::parse_alert(x).valid) {
-            id(alert_seen) = x;  // a re-sent copy (reconnect) never shows or rings again
-            id(alert_text) = x;
-            id(alert_shown_at) = millis();
-            id(alert_rings) = 0;
-            id(nav_page) = -1;
-            lv_display_trigger_activity(id(ui).get_disp());  // wakes the screen
-          }
-
 # ------------------------------------------------------------------ state
 
-# The display secret: Home Assistant's Smoker integration hands it over (action set_display_secret) each time the
-# display connects, and it goes with every control the display sends, so the integration knows the event came from a
-# display and not from some other ESPHome device (custom_components/smoker/display_events.py).
-api:
-  actions:
-    - action: set_display_secret
-      variables:
-        secret: string
-      then:
-        - lambda: |-
-            if (secret.size() > 64) return;
-            for (char c : secret)
-              if (c < 0x20 || c > 0x7e) return;
-            if (secret != id(display_secret)) id(display_secret) = secret;
-
 globals:
-  - id: display_secret
-    type: std::string
-    restore_value: true
-    max_restore_data_length: 64
   - id: clock_offset      # seconds added to the uptime for the history's clock (0 here; a test build sets it)
     type: uint32_t
     initial_value: "0"
@@ -249,6 +111,49 @@ globals:
     initial_value: "false"
 
 script:
+  # What the readings' sources call (inputs-ha.yaml, or the one-box's inputs-local.yaml).
+  # The rest timer changed state ("active", "idle", ...): when it ends, the alert screen says so (and the alarm rings).
+  - id: got_rest_state
+    parameters:
+      x: string
+    then:
+      - lambda: |-
+          using namespace smoker_display;
+          std::string was = id(rest_was);
+          id(rest_was) = x;
+          if (was != "active" || x != "idle") return;
+          auto tn = id(${clock}).now();
+          int64_t end = iso_epoch(id(rest_finish).state);
+          if (!tn.is_valid() || end < 0 || std::llabs(int64_t(tn.timestamp) - end) > 90) return;  // cancelled, not finished
+          char b[24];
+          std::snprintf(b, sizeof(b), "1 %02d:%02d rest", tn.hour, tn.minute);
+          // never over an urgent alert still on screen; alert_seen is only for the controller's Last alert
+          if (!id(alert_text).empty() && parse_alert(id(alert_text)).priority > 1) return;
+          id(alert_text) = std::string(b) + "\nRest complete\nThe meat has rested. Time to slice!";
+          id(alert_shown_at) = millis();
+          id(alert_rings) = 0;
+          id(nav_page) = -1;
+          lv_display_trigger_activity(id(ui).get_disp());
+  # The controller's newest alert ("P HH:MM", title, message). The value it has when the display first hears of it is an
+  # old one: only a change after that shows the alert screen.
+  - id: got_alert
+    parameters:
+      x: string
+    then:
+      - lambda: |-
+          if (!id(alert_primed)) {
+            id(alert_primed) = true;
+            id(alert_seen) = x;
+            return;
+          }
+          if (x != id(alert_seen) && smoker_display::parse_alert(x).valid) {
+            id(alert_seen) = x;  // a re-sent copy (reconnect) never shows or rings again
+            id(alert_text) = x;
+            id(alert_shown_at) = millis();
+            id(alert_rings) = 0;
+            id(nav_page) = -1;
+            lv_display_trigger_activity(id(ui).get_disp());  // wakes the screen
+          }
   # Show a page someone asked for (food, pit, settings) and note the touch.
   - id: open_page
     parameters:
@@ -265,8 +170,7 @@ script:
       - lambda: |-
           using namespace smoker_display;
           const uint32_t now = millis();
-          bool api_ok = api::global_api_server != nullptr && api::global_api_server->is_connected(true);
-          bool away = !api_ok || id(grill_link).state == "unavailable";
+          bool away = !id(source_ok).state;
           if (away) {
             if (id(offline_since) == 0) id(offline_since) = now;
           } else {
@@ -285,7 +189,7 @@ script:
             id(nav_page) = -1;
             // A minute without a touch during a cook: the glance screen (big pit and finish times), dimmed.
             uint32_t idle = lv_display_get_inactive_time(id(ui).get_disp());
-            want = (id(cook_active).state == "on" || id(grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused") ? (idle >= 60000 || id(glance_hold) ? 8 : 0) : 4;
+            want = (id(cook_active).state == "on" || id(d_grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused") ? (idle >= 60000 || id(glance_hold) ? 8 : 0) : 4;
           }
           if (id(power_until) != 0 && int32_t(id(power_until) - now) <= 0) id(power_until) = 0;
           if (int(id(ui).get_current_page()) != want) id(ui).show_page(want, LV_SCREEN_LOAD_ANIM_NONE, 0);
@@ -300,9 +204,9 @@ script:
       - lambda: |-
           using namespace smoker_display;
           uint32_t idle = lv_display_get_inactive_time(id(ui).get_disp());
-          auto t = id(ha_time).now();
+          auto t = id(${clock}).now();
           int base = t.is_valid() && night_hour(t.hour) ? id(bright_night) : id(bright_day);
-          int lvl = screen_level(idle, (id(cook_active).state == "on" || id(grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused"), !id(alert_text).empty(), base);
+          int lvl = screen_level(idle, (id(cook_active).state == "on" || id(d_grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused"), !id(alert_text).empty(), base);
           shown(id(wake_cover), lvl == 0);
           if (lvl == id(level_now)) return;
           id(level_now) = lvl;
@@ -338,23 +242,14 @@ script:
           condition:
             lambda: return !smoker_display::parse_alert(id(alert_text)).tag.empty();
           then:
-            - homeassistant.event:
-                event: esphome.smoker_display
-                data:
-                  command: dismiss_alert
-                  tag: !lambda return smoker_display::parse_alert(id(alert_text)).tag;
-                  secret: !lambda return id(display_secret);
+            - script.execute: {id: cmd_dismiss, tag: !lambda return smoker_display::parse_alert(id(alert_text)).tag;}
       - lambda: |-
           id(alert_text).clear();
 
   # "Topped up": the hopper is full again (the controller's fuel_refilled at 100 %).
   - id: fuel_full
     then:
-      - homeassistant.event:
-          event: esphome.smoker_display
-          data:
-            command: fuel_full
-            secret: !lambda return id(display_secret);
+      - script.execute: cmd_fuel_full
       - lambda: "id(fuel_done_at) = millis() ? millis() : 1;"
 
   # The "Topped up" buttons on the idle and pit screens: the first tap arms it for 5 s, the second logs it.
@@ -397,7 +292,7 @@ script:
             return blank(n) ? "Food " + std::to_string(i + 1) : n;
           };
           auto clock_now = [&]() {
-            auto t = id(ha_time).now();
+            auto t = id(${clock}).now();
             return t.is_valid() ? clock(t.hour, t.minute, h24) : std::string();
           };
 
@@ -428,7 +323,7 @@ script:
           }
           if (id(rest_state).state == "active") {
             int64_t end = iso_epoch(id(rest_finish).state);
-            auto tn = id(ha_time).now();
+            auto tn = id(${clock}).now();
             if (end > 0 && tn.is_valid())
               timers += std::string(timers.empty() ? "" : "   ") + "Rest " + countdown(float(end - int64_t(tn.timestamp)));
           }
@@ -471,17 +366,17 @@ script:
           }
 
           if (page == 0) {  // ---------------- cooking
-            text(id(m_link), link);
+            set_text(id(m_link), link);
             fill(id(m_dot), dot);
             float el = id(cook_elapsed).state;
-            text(id(m_cook), !timers.empty() ? timers : id(cook_active).state == "on" && !std::isnan(el) ? "Cooking " + duration(el) : "");
+            set_text(id(m_cook), !timers.empty() ? timers : id(cook_active).state == "on" && !std::isnan(el) ? "Cooking " + duration(el) : "");
             ink(id(m_cook), timers.empty() ? MUTED : EMBER);
-            text(id(m_clock), clock_now());
-            text(id(m_pit), temp(p));
-            text(id(m_fuel), coal_txt.empty() ? "" : "Charcoal " + coal_txt);
-            text(id(m_pit_state), st);
+            set_text(id(m_clock), clock_now());
+            set_text(id(m_pit), temp(p));
+            set_text(id(m_fuel), coal_txt.empty() ? "" : "Charcoal " + coal_txt);
+            set_text(id(m_pit_state), st);
             ink(id(m_pit_state), sc);
-            text(id(m_tgt), temp(tgt));
+            set_text(id(m_tgt), temp(tgt));
             void *rbtn[3] = {id(m_f0), id(m_f1), id(m_f2)};
             void *rname[3] = {id(m_f0_name), id(m_f1_name), id(m_f2_name)};
             void *rtemps[3] = {id(m_f0_temps), id(m_f1_temps), id(m_f2_temps)};
@@ -493,34 +388,34 @@ script:
               shown(rbtn[r], i >= 0);
               if (i < 0) continue;
               bool pulled = fpulled[i]->state == "on";
-              text(rname[r], label_of(i));
-              text(rtemps[r], temp(ftemp[i]->state) + " / " + temp(ftarget[i]->state));
-              text(rline[r], food_line(fphase[i]->state, frate[i]->state, pulled));
+              set_text(rname[r], label_of(i));
+              set_text(rtemps[r], temp(ftemp[i]->state) + " / " + temp(ftarget[i]->state));
+              set_text(rline[r], food_line(fphase[i]->state, frate[i]->state, pulled));
               ink(rline[r], pulled ? GOOD : MUTED);
               std::string f = pulled ? "" : finish(ffinish[i]->state, h24);
-              text(rdone[r], f.empty() ? "" : "Done " + f);
+              set_text(rdone[r], f.empty() ? "" : "Done " + f);
             }
             shown(id(m_nofood), use.empty());
             std::string ps = id(program_state).state, status = id(program_status).state;
             std::string pname = program_name(id(program_text).state);
             std::string line = blank(status) ? "" : status;
             if (!pname.empty()) line += std::string(line.empty() ? "" : "\n") + "Program: " + pname;
-            text(id(m_prog), line);
+            set_text(id(m_prog), line);
             shown(id(m_pause), ps == "Running" || ps == "Paused");
-            text(id(m_pause_lbl), ps == "Paused" ? "Resume" : "Pause");
+            set_text(id(m_pause_lbl), ps == "Paused" ? "Resume" : "Pause");
           } else if (page == 1) {  // ---------------- one food
             int i = id(sel_food);
             bool pulled = fpulled[i]->state == "on", wrapped = fwrapped[i]->state == "on";
-            text(id(f_name), label_of(i));
-            text(id(f_temp), temp(ftemp[i]->state));
+            set_text(id(f_name), label_of(i));
+            set_text(id(f_temp), temp(ftemp[i]->state));
             std::string ph = fphase[i]->state;
-            text(id(f_line), food_line(ph, frate[i]->state, pulled));
+            set_text(id(f_line), food_line(ph, frate[i]->state, pulled));
             float pa = fpull[i]->state;
-            text(id(f_pull), temp(std::isnan(pa) ? ftarget[i]->state : pa));
+            set_text(id(f_pull), temp(std::isnan(pa) ? ftarget[i]->state : pa));
             std::string fin = finish(ffinish[i]->state, h24);
-            text(id(f_done), fin.empty() ? "--" : fin);
+            set_text(id(f_done), fin.empty() ? "--" : fin);
             std::string rg = finish_range(ffinish[i]->state, h24);
-            text(id(f_range), rg.empty() ? "--" : rg);
+            set_text(id(f_range), rg.empty() ? "--" : rg);
             float rate = frate[i]->state;
             std::string rs = "--";
             if (!std::isnan(rate)) {
@@ -529,13 +424,13 @@ script:
               rs = b;
               if (ph.rfind("Stall", 0) == 0) rs += " (stall)";
             }
-            text(id(f_rate), rs);
-            text(id(f_wrapped), wrapped ? "Yes" : "No");
-            text(id(f_wrap_lbl), wrapped ? "Not wrapped" : "Wrapped it");
-            text(id(f_pull_lbl), pulled ? "Back on the grill" : "Pulled it");
+            set_text(id(f_rate), rs);
+            set_text(id(f_wrapped), wrapped ? "Yes" : "No");
+            set_text(id(f_wrap_lbl), wrapped ? "Not wrapped" : "Wrapped it");
+            set_text(id(f_pull_lbl), pulled ? "Back on the grill" : "Pulled it");
           } else if (page == 2) {  // ---------------- pit history
-            text(id(p_title), "Pit " + temp(p));
-            text(id(p_sub), "target " + temp(tgt));
+            set_text(id(p_title), "Pit " + temp(p));
+            set_text(id(p_sub), "target " + temp(tgt));
             const uint32_t t = smoker_display::uptime_s(now) + id(clock_offset);
             uint32_t from;
             if (id(pit_window) > 0) {
@@ -560,26 +455,26 @@ script:
             };
             put(id(p_target_line), smoker_display::history().plot(from, t, W, H, sc, true, xs, ys, 208));
             put(id(p_pit_line), smoker_display::history().plot(from, t, W, H, sc, false, xs, ys, 204));
-            text(id(p_y0), temp(sc.hi));
-            text(id(p_y1), temp((sc.hi + sc.lo) / 2));
-            text(id(p_y2), temp(sc.lo));
-            auto tn = id(ha_time).now();
+            set_text(id(p_y0), temp(sc.hi));
+            set_text(id(p_y1), temp((sc.hi + sc.lo) / 2));
+            set_text(id(p_y2), temp(sc.lo));
+            auto tn = id(${clock}).now();
             auto at = [&](uint32_t secs_ago) {
               if (!tn.is_valid()) return "-" + duration(secs_ago / 60.0f);
               auto x = ESPTime::from_epoch_local(tn.timestamp - time_t(secs_ago));
               return clock(x.hour, x.minute, h24);
             };
-            text(id(p_x0), at(t - from));
-            text(id(p_x1), at((t - from) / 2));
+            set_text(id(p_x0), at(t - from));
+            set_text(id(p_x1), at((t - from) / 2));
             auto st = smoker_display::history().stats(from, t, band);
-            text(id(p_avg), st.valid ? temp(st.avg) : "--");
-            text(id(p_lowhigh), st.valid ? temp(st.low) + " / " + temp(st.high) : "--");
+            set_text(id(p_avg), st.valid ? temp(st.avg) : "--");
+            set_text(id(p_lowhigh), st.valid ? temp(st.low) + " / " + temp(st.high) : "--");
             char b[16];
             std::snprintf(b, sizeof(b), "%.0f%%", st.within);
-            text(id(p_within), st.valid && !std::isnan(st.within) ? std::string(b) : "--");
-            text(id(p_within_key), F ? "Within 10\xC2\xB0" : "Within 5\xC2\xB0");
-            text(id(p_fuel), coal_txt.empty() ? "--" : coal_txt);
-            text(id(p_fuel_lbl), fuel_btn);
+            set_text(id(p_within), st.valid && !std::isnan(st.within) ? std::string(b) : "--");
+            set_text(id(p_within_key), F ? "Within 10\xC2\xB0" : "Within 5\xC2\xB0");
+            set_text(id(p_fuel), coal_txt.empty() ? "--" : coal_txt);
+            set_text(id(p_fuel_lbl), fuel_btn);
             void *rb[3] = {id(p_1h), id(p_3h), id(p_cook)};
             void *rl[3] = {id(p_1h_lbl), id(p_3h_lbl), id(p_cook_lbl)};
             int on = id(pit_window) == 3600 ? 0 : id(pit_window) == 10800 ? 1 : 2;
@@ -589,40 +484,39 @@ script:
             }
           } else if (page == 3) {  // ---------------- alert
             auto a = parse_alert(id(alert_text));
-            text(id(a_title), a.title);
-            text(id(a_msg), a.message);
+            set_text(id(a_title), a.title);
+            set_text(id(a_msg), a.message);
             int ah, am;
-            text(id(a_when), read_hhmm(a.when, 0, ah, am) ? "Sent at " + clock(ah, am, h24) : "");
+            set_text(id(a_when), read_hhmm(a.when, 0, ah, am) ? "Sent at " + clock(ah, am, h24) : "");
             fill(id(a_card), a.priority >= 2 ? ALERT : CARD);
             ink(id(a_title), a.priority >= 2 ? TEXT : EMBER);
-            text(id(a_btn2_lbl), fuel_tag(a.tag) ? "I topped it up (full)" : "Show the cook");
+            set_text(id(a_btn2_lbl), fuel_tag(a.tag) ? "I topped it up (full)" : "Show the cook");
           } else if (page == 4) {  // ---------------- grill off
-            text(id(i_link), link);
+            set_text(id(i_link), link);
             fill(id(i_dot), dot);
-            text(id(i_clock), clock_now());
-            text(id(i_big), id(grill_link).state == "on" ? "Grill off" : "Grill not connected");
-            text(id(i_pit), std::isnan(p) ? "" : "Pit " + temp(p));
+            set_text(id(i_clock), clock_now());
+            set_text(id(i_big), id(grill_link).state == "on" ? "Grill off" : "Grill not connected");
+            set_text(id(i_pit), std::isnan(p) ? "" : "Pit " + temp(p));
             std::string pname = program_name(id(program_text).state);
-            text(id(i_prog), pname.empty() ? (blank(id(program_text).state) ? "No cook program loaded" : "A cook program is loaded")
+            set_text(id(i_prog), pname.empty() ? (blank(id(program_text).state) ? "No cook program loaded" : "A cook program is loaded")
                                            : "Program loaded: " + pname);
-            text(id(i_fuel), coal_txt.empty() ? "Charcoal level not set" : "Charcoal about " + coal_txt);
-            text(id(i_fuel_lbl), fuel_btn);
-            text(id(i_timer), timers);
+            set_text(id(i_fuel), coal_txt.empty() ? "Charcoal level not set" : "Charcoal about " + coal_txt);
+            set_text(id(i_fuel_lbl), fuel_btn);
+            set_text(id(i_timer), timers);
             int32_t left = int32_t(id(power_on_until) - now);
             if (id(power_on_until) != 0 && left <= 0) id(power_on_until) = 0;
-            text(id(i_on_lbl), id(power_on_until) != 0 ? "Tap again to turn it on (" + std::to_string(int((left + 999) / 1000)) + " s)"
+            set_text(id(i_on_lbl), id(power_on_until) != 0 ? "Tap again to turn it on (" + std::to_string(int((left + 999) / 1000)) + " s)"
                                                        : "\uF011  Turn the grill on");
           } else if (page == 5) {  // ---------------- turning the grill off
             int32_t left = int32_t(id(power_until) - now);
-            text(id(o_off_lbl), "Turn off (" + std::to_string(std::max<int32_t>(0, (left + 999) / 1000)) + " s)");
-            std::string pp = id(power_prompt).state;
+            set_text(id(o_off_lbl), "Turn off (" + std::to_string(std::max<int32_t>(0, (left + 999) / 1000)) + " s)");
+            std::string pp = id(d_power_prompt).state;
             std::string msg = "Within 10 seconds, or nothing happens.";
             if (pp.rfind("Couldn't", 0) == 0) msg = pp;
             else if (id(cook_active).state == "on") msg += " A cook is running.";
-            text(id(o_msg), msg);
+            set_text(id(o_msg), msg);
           } else if (page == 6) {  // ---------------- no connection
-            bool ha = api::global_api_server != nullptr && api::global_api_server->is_connected(true);
-            text(id(n_head), ha ? "Home Assistant can't reach the smoker" : "No connection to Home Assistant");
+            set_text(id(n_head), id(source_problem).state);
             std::string from = "Nothing to show yet.";
             if (id(last_good) != 0) {
               uint32_t ago = (now - id(last_good)) / 60000;
@@ -630,40 +524,39 @@ script:
                       (ago == 0 ? std::string("just now.") : duration(ago) + " ago.")) +
                      " The grill and the controller carry on by themselves; this screen catches up when the connection is back.";
             }
-            text(id(n_from), from);
-            text(id(n_vals), id(last_values));
+            set_text(id(n_from), from);
+            set_text(id(n_vals), id(last_values));
           } else if (page == 7) {  // ---------------- settings
             std::string info = "Version ${project_version}";
             if (id(ip).state.size()) info += "\nAddress " + id(ip).state;
-            info += "\nHome Assistant ";
-            info += (api::global_api_server != nullptr && api::global_api_server->is_connected(true)) ? "connected" : "not connected";
-            text(id(s_info), info);
+            if (id(source_info).state.size()) info += "\n" + id(source_info).state;
+            set_text(id(s_info), info);
             if (!lv_obj_has_state(obj(id(s_bright)), LV_STATE_PRESSED)) lv_slider_set_value(obj(id(s_bright)), id(bright_day), LV_ANIM_OFF);
             if (!lv_obj_has_state(obj(id(s_night)), LV_STATE_PRESSED)) lv_slider_set_value(obj(id(s_night)), id(bright_night), LV_ANIM_OFF);
-            text(id(s_sound_lbl), id(sound_on) ? "Alarm sound: on" : "Alarm sound: off");
+            set_text(id(s_sound_lbl), id(sound_on) ? "Alarm sound: on" : "Alarm sound: off");
           } else if (page == 8) {  // ---------------- glance (a cook, nobody touching the screen)
-            text(id(g_pit), std::isnan(p) ? "--" : temp(p));
-            text(id(g_state), st);
+            set_text(id(g_pit), std::isnan(p) ? "--" : temp(p));
+            set_text(id(g_state), st);
             ink(id(g_state), sc);
-            text(id(g_tgt), std::isnan(tgt) ? "" : "target " + temp(tgt));
-            text(id(g_clock), clock_now());
+            set_text(id(g_tgt), std::isnan(tgt) ? "" : "target " + temp(tgt));
+            set_text(id(g_clock), clock_now());
             void *gn[2] = {id(g_f0_name), id(g_f1_name)};
             void *gt[2] = {id(g_f0_temps), id(g_f1_temps)};
             void *gd[2] = {id(g_f0_done), id(g_f1_done)};
             for (int r = 0; r < 2; r++) {
               int i = r < int(use.size()) ? use[r] : -1;
-              text(gn[r], i < 0 ? "" : label_of(i));
-              text(gt[r], i < 0 ? "" : temp(ftemp[i]->state) + " / " + temp(ftarget[i]->state));
+              set_text(gn[r], i < 0 ? "" : label_of(i));
+              set_text(gt[r], i < 0 ? "" : temp(ftemp[i]->state) + " / " + temp(ftarget[i]->state));
               std::string d;
               if (i >= 0) {
                 bool pulled = fpulled[i]->state == "on";
                 std::string f = pulled ? "" : finish(ffinish[i]->state, h24);
                 d = pulled ? "Pulled - resting" : f.empty() ? food_line(fphase[i]->state, frate[i]->state, false) : "Done " + f;
               }
-              text(gd[r], d);
+              set_text(gd[r], d);
             }
-            text(id(g_timer), timers);
-            text(id(g_fuel), coal_txt.empty() ? "" : "Charcoal " + coal_txt);
+            set_text(id(g_timer), timers);
+            set_text(id(g_fuel), coal_txt.empty() ? "" : "Charcoal " + coal_txt);
           }
 
   # A pit target change from the -/+ buttons: shown at once, sent to Home Assistant.
@@ -682,36 +575,23 @@ script:
           condition:
             lambda: return !std::isnan(id(want_target));
           then:
-            - homeassistant.event:
-                event: esphome.smoker_display
-                data:
-                  command: set_target
-                  value: !lambda return to_string(int(id(want_target)));
-                  secret: !lambda return id(display_secret);
+            - script.execute: {id: cmd_set_target, value: !lambda return int(id(want_target));}
             - script.execute: draw
 
   - id: press
     parameters:
       button: string
     then:
-      - homeassistant.event:
-          event: esphome.smoker_display
-          data:
-            command: press
-            button: !lambda return button;
-            secret: !lambda return id(display_secret);
+      - script.execute: {id: cmd_press, button: !lambda return button;}
 
   - id: toggle_food
     parameters:
       what: string
     then:
-      - homeassistant.event:
-          event: esphome.smoker_display
-          data:
-            command: toggle
-            food: !lambda return to_string(id(sel_food) + 1);
-            what: !lambda return what;
-            secret: !lambda return id(display_secret);
+      - script.execute:
+          id: cmd_toggle
+          food: !lambda return id(sel_food) + 1;
+          what: !lambda return what;
       - lambda: id(nav_since) = millis();
 
 interval:

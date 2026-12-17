@@ -1,6 +1,7 @@
 # Stable check IDs for the firmware stage (regression/run.py). Append-only: never renumber or reuse
-# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: FW-023
+# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
+# one replaced by a check with its own ID: prefix its key with 'retired › '.
+# highest issued: FW-028
 FW-001: "config valid: firmware/gravity980-bridge.yaml"
 FW-002: "compiles: firmware/gravity980-bridge.yaml"
 FW-003: "config valid: tests/configs/no-ha.yaml"
@@ -23,3 +24,8 @@ FW-020: "display: signed OTA verification and downgrade protection on"
 FW-021: "display: no web page and no firmware upload over the network"
 FW-022: "display: Bluetooth Wi-Fi setup needs the BOOT button"
 FW-023: "display: only the pit target, program, power, food switches, charcoal top-up and alert dismissal are acted on"
+FW-024: "config valid: firmware/one-box/one-box.yaml"
+FW-025: "compiles: firmware/one-box/one-box.yaml"
+FW-026: "one-box: signed OTA verification and downgrade protection on"
+FW-027: "one-box: built on the controller (base.yaml's hard lines) and the display's screens"
+FW-028: "paired units: the peer link is sealed and carries data only (no firmware over it)"

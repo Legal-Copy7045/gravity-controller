@@ -389,6 +389,7 @@ void Standalone::loop_ai_(uint32_t now) {
   }
   // The AI pitmaster every N minutes during a cook (when turned on).
   if (this->ai_.auto_advise && this->ai_ready_() && this->cook_ != nullptr && this->cook_->cook_active() &&
+      !this->cook_->passive() &&  // with a paired unit, only the one in charge asks
       (this->ai_last_auto_ == 0 || now - this->ai_last_auto_ > uint32_t(this->ai_.interval_min) * 60000)) {
     this->ai_last_auto_ = now ? now : 1;  // not "now | 1": 1 ms ahead, now - it wraps
     std::lock_guard<std::recursive_mutex> g(this->lock_);

@@ -64,3 +64,11 @@
   check: "Smoker display brightness: dims after a minute, the glance screen (big pit, finish times, timers) shows during a cook, off after 5 minutes with the grill off; a touch on the dark screen only wakes it; the night brightness applies from 10 PM"
   steps: "During a cook leave the display for a minute: the glance screen comes up dimmed, readable from a few metres; a tap brings back the cooking screen at full brightness. Grill off and no cook: after 5 minutes the screen goes dark; a tap on a button's spot only wakes it. Set the night slider low and check after 10 PM. Start the kitchen timer and a rest: both count down on the cooking, glance and grill-off screens."
   last: "not done yet"
+- key: two paired units on the real grill
+  check: "Two units: the garage controller and the smoker box pair (Pair on one, the same code on both, Allow on the other), show the same cook, and the box takes the grill over when the garage controller is unplugged (and hands it back)"
+  steps: "Both on the home Wi-Fi, grill unlit. Box page: Setup > Second unit > Pair (enter the garage unit's PIN if asked). Load and start a test program on the box: both pages and both screens show it, the grill gets the pit target once. Name a food on one: the other shows it. Unplug the garage controller: within about a minute the box (in Bluetooth range) holds the grill and the program carries on. Plug it back: after a minute it holds the grill again. Phone alerts arrive once, from the unit holding the grill. Forget: both show unpaired."
+  last: "not done yet"
+- key: smoker box screen and controls
+  check: "Smoker box: the screen shows the cook from its own controller; -/+, Pause/Resume, Wrapped/Pulled, turn off/on (two taps) and topped up act on it directly, with or without Home Assistant"
+  steps: "Flash the box from the web installer. With Home Assistant stopped: the screen shows the pit and foods, -/+ changes the pit target on the box's page, Pause/Resume a test program, Wrapped/Pulled toggle Food 1, turn the grill off and on with two taps each, I topped it up sets charcoal to 100 %. The settings screen shows the paired unit's status."
+  last: "not done yet"

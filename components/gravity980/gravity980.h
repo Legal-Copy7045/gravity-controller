@@ -91,6 +91,8 @@ class Gravity980BLE : public esp32_ble_client::BLEClientBase {
   bool ready() const { return this->write_handle_ != 0; }
   bool write(const std::vector<uint8_t> &data);
   void set_enabled(bool enabled);
+  /// Held off for the paired unit (it holds the grill link): keep scanning, don't connect, drop a link we have.
+  void set_hold(bool hold);
   // Drop a link that isn't delivering (the grill was still starting up, or its notifications stopped) so the next
   // advertisement reconnects from scratch.
   bool reconnect(const char *why);
@@ -113,6 +115,7 @@ class Gravity980BLE : public esp32_ble_client::BLEClientBase {
   uint16_t notify_handle_{0};
   uint16_t write_handle_{0};
   bool enabled_{true};
+  bool hold_{false};
 };
 #endif
 
@@ -131,7 +134,7 @@ class Gravity980Component : public Component {
     return false;
 #endif
   }
-  enum class Transport : uint8_t { NONE, TCP, BLE };
+  enum class Transport : uint8_t { NONE, TCP, BLE, PEER };  // PEER: the paired unit's link
 
   // --- configuration ---
   void set_host(const std::string &host);
@@ -208,6 +211,22 @@ class Gravity980Component : public Component {
   bool has_status() const { return this->have_status_; }
 
   void add_on_status_callback(std::function<void(const Status &)> cb) { this->status_cbs_.push_back(std::move(cb)); }
+
+  // --- a paired unit (components/peer) ---
+  /// Stay off the grill (the paired unit holds its one connection), with the reason for the status line.
+  void set_held_off(bool held, const std::string &why = "");
+  bool held_off() const { return this->held_off_; }
+  /// This unit itself is connected to the grill (Bluetooth or Wi-Fi), not reading it through the paired unit.
+  bool has_own_link() const { return this->active_ == Transport::TCP || this->active_ == Transport::BLE; }
+  /// The grill advertised within the last minute (it's in this unit's Bluetooth range and free).
+  bool grill_in_range() const;
+  /// A status frame the paired unit read from the grill (the bytes parse_status takes).
+  void on_peer_status(const uint8_t *raw, size_t len);
+  /// While reading through the paired unit, grill commands go to it: kind 1 = target (a = probe, b = °F),
+  /// kind 2 = flags (a = flags). The function returns false when it couldn't send.
+  void set_peer_forward(std::function<bool(uint8_t kind, uint16_t a, uint16_t b)> f) { this->peer_fwd_ = std::move(f); }
+  /// A command the paired unit forwarded: run it on this unit's own link. "" when sent, else why not.
+  std::string peer_command(uint8_t kind, uint16_t a, uint16_t b);
 
   // Called by the BLE client.
   void on_ble_data(const uint8_t *data, size_t len);
@@ -294,6 +313,11 @@ class Gravity980Component : public Component {
   uint32_t resolved_at_{0};
 
   Transport active_{Transport::NONE};
+  bool held_off_{false};
+  std::string hold_why_;
+  uint32_t peer_last_frame_{0};
+  bool peer_got_frame_{false};
+  std::function<bool(uint8_t, uint16_t, uint16_t)> peer_fwd_;
   Status status_{};
   bool have_status_{false};
   uint16_t pending_f_[PROBE_COUNT]{0, 0, 0};

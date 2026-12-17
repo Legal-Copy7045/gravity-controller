@@ -1,5 +1,45 @@
 # Changelog
 
+## [1.10.0] - 2026-12-17
+
+Two units on one grill, and the smoker box: the controller and the touch screen in one.
+
+### Added
+- **Two units on one grill.** Leave the garage controller near the grill and carry a second unit around the house:
+  they find each other on the home Wi-Fi and pair from Setup › Second unit: tap Pair on one, check the other shows
+  the same six-digit code and tap Allow there. They keep the same cook (program and step, pit target, food names, targets,
+  wrapped and pulled, the plan), the same settings, PIN, curves and journal; a change made while one was away reaches
+  it when they meet again. The grill's one Bluetooth connection is held by one unit (the garage controller when it
+  can), which passes readings to the other and carries out its commands; if it goes away, the other takes the grill
+  over and carries on the cook, and hands it back when it returns. Only the unit holding the grill sends phone alerts,
+  files the journal and asks the AI. Either unit works alone. See docs/two-units.md.
+- **The smoker box:** the controller and the 3.5" touch screen (Guition JC3248W535) in one, from the web installer.
+  It runs everything the controller does, with or without Home Assistant, and its screen acts on its own controller.
+- Home Assistant: a **Paired unit** status line on the controller.
+
+### Changed
+- Home Assistant still has one smoker: the integration hands its secrets to the box too, carries out the smoker
+  display's buttons on one connected unit (paired units pass them on), accepts alerts from whichever unit holds the
+  grill, and the Smoker dashboard reads the box's entities while the garage controller is offline. The package's
+  automations follow the garage controller, as before.
+- The smoker display's firmware is split into its screens and its Home Assistant inputs (the box shares the screens);
+  nothing changes on the display.
+- A firmware update that rolls itself back is reported by the unit it happened on, even while the other unit holds
+  the grill; a PIN set on one unit closes the other's setup window too; Setup's button to Plan › Foods reads
+  "Go to Foods" on both dashboards.
+- Pairing hardened after the full check: the asking unit commits to its key before seeing the other's (nobody in
+  between can match the codes), one request waits at a time and Allow names it, two requests in one unit's name are
+  both refused, and a waiting request gives way when the paired unit needs the connection slot; a request that
+  never shows its key gives way to the next one.
+- Dashboards: the controller's Setup links to the Smoker dashboard (when it knows its address); Plan's buttons read
+  "Load plan" and "Add food"; the temperature chart no longer shows an empty reading label in its corner; the
+  journal's stars and taste tags are larger on a phone.
+- Dashboards (your choices from the walkthrough): the AI section stays out of the page and the section bar until the
+  AI is set up (on the controller a provider and key, in Home Assistant the Smoker package); while a program runs the
+  cook builder folds behind "Change the plan" and only Pause or Resume, Skip step and Stop show (Start only when
+  idle); on a phone, Build it yourself opens first and its step editor folds under "Adjust the steps", so a preset
+  and Start program are the quick way to start a cook.
+
 ## [1.9.1] - 2026-12-17
 
 Both dashboards, from the 1.9.0 walkthrough.

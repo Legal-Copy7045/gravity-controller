@@ -143,6 +143,7 @@ jobs:
     outputs:
       sums: ${{ steps.sums.outputs.sums }}
       display_sums: ${{ steps.sums.outputs.display_sums }}
+      onebox_sums: ${{ steps.sums.outputs.onebox_sums }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -172,12 +173,14 @@ jobs:
           umask 077
           espsecure generate-signing-key --version 2 --scheme rsa3072 signing_key.pem >/dev/null
           cp signing_key.pem display/signing_key.pem
-      - name: Compile ESP32-S3 firmware (the controller, then the smoker display)
+          cp signing_key.pem one-box/signing_key.pem
+      - name: Compile ESP32-S3 firmware (the controller, the smoker display, the one-box)
         working-directory: firmware
         run: |
-          trap 'rm -f signing_key.pem display/signing_key.pem' EXIT
+          trap 'rm -f signing_key.pem display/signing_key.pem one-box/signing_key.pem' EXIT
           esphome compile gravity980-bridge.yaml
           esphome compile display/smoker-display.yaml
+          esphome compile one-box/one-box.yaml
       - name: Save the ESPHome toolchain cache
         if: env.IS_DEFAULT != 'true' && steps.fwcache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -194,9 +197,12 @@ jobs:
                  | awk '{print $1 ":" $2}' | tr '\n' ' ')
           display_sums=$(cd firmware/display/.esphome/build/smoker-display/build && \
                          sha256sum smoker-display-unsigned.bin $parts | awk '{print $1 ":" $2}' | tr '\n' ' ')
+          onebox_sums=$(cd firmware/one-box/.esphome/build/smoker-box/build && \
+                        sha256sum smoker-box-unsigned.bin $parts | awk '{print $1 ":" $2}' | tr '\n' ' ')
           echo "sums=$sums" >> "$GITHUB_OUTPUT"
           echo "display_sums=$display_sums" >> "$GITHUB_OUTPUT"
-          echo "$sums"; echo "$display_sums"
+          echo "onebox_sums=$onebox_sums" >> "$GITHUB_OUTPUT"
+          echo "$sums"; echo "$display_sums"; echo "$onebox_sums"
       - name: Upload the unsigned app and the flash parts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -219,6 +225,18 @@ jobs:
             firmware/display/.esphome/build/smoker-display/build/partition_table/partition-table.bin
             firmware/display/.esphome/build/smoker-display/build/ota_data_initial.bin
             firmware/display/.esphome/build/smoker-display/build/flasher_args.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Upload the one-box's unsigned app and flash parts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onebox-unsigned
+          path: |
+            firmware/one-box/.esphome/build/smoker-box/build/smoker-box-unsigned.bin
+            firmware/one-box/.esphome/build/smoker-box/build/bootloader/bootloader.bin
+            firmware/one-box/.esphome/build/smoker-box/build/partition_table/partition-table.bin
+            firmware/one-box/.esphome/build/smoker-box/build/ota_data_initial.bin
+            firmware/one-box/.esphome/build/smoker-box/build/flasher_args.json
           if-no-files-found: error
           retention-days: 3
 
@@ -263,11 +281,16 @@ jobs:
         with:
           name: display-unsigned
           path: build-display
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: onebox-unsigned
+          path: build-onebox
       # The files are the ones firmware-build made (its job output): nothing else gets signed.
       - name: Check the fingerprints before signing
         env:
           SUMS: ${{ needs.firmware-build.outputs.sums }}
           DISPLAY_SUMS: ${{ needs.firmware-build.outputs.display_sums }}
+          ONEBOX_SUMS: ${{ needs.firmware-build.outputs.onebox_sums }}
         run: |
           check() {
             local dir="$1" sums="$2" n=0
@@ -283,6 +306,7 @@ jobs:
           }
           check build "$SUMS"
           check build-display "$DISPLAY_SUMS"
+          check build-onebox "$ONEBOX_SUMS"
       # Released firmware is signed, and controllers and displays only accept updates signed with the same key
       # (firmware/gravity980-bridge.yaml, firmware/display/smoker-display.yaml: signed_ota_verification). The key
       # exists only for this step.
@@ -303,13 +327,17 @@ jobs:
           espsecure sign-data --version 2 --keyfile signing_key.pem --output build-display/smoker-display.bin \
             build-display/smoker-display-unsigned.bin
           espsecure verify-signature --version 2 --keyfile signing_key.pem build-display/smoker-display.bin
+          espsecure sign-data --version 2 --keyfile signing_key.pem --output build-onebox/smoker-box.bin \
+            build-onebox/smoker-box-unsigned.bin
+          espsecure verify-signature --version 2 --keyfile signing_key.pem build-onebox/smoker-box.bin
       - name: Update image and factory image (as ESPHome makes them)
         run: |
           cp build/gravity980.bin build/firmware.ota.bin
           cp build-display/smoker-display.bin build-display/firmware.ota.bin
+          cp build-onebox/smoker-box.bin build-onebox/firmware.ota.bin
           python3 - <<'PY'
           import json, subprocess
-          for d in ("build", "build-display"):
+          for d in ("build", "build-display", "build-onebox"):
               fa = json.load(open(f"{d}/flasher_args.json"))
               parts = []
               for addr, f in sorted(fa["flash_files"].items(), key=lambda kv: int(kv[0], 16)):
@@ -318,7 +346,7 @@ jobs:
                               "-o", f"{d}/firmware.factory.bin"] + parts, check=True)
           PY
       - name: Assemble site
-        run: python3 .github/scripts/make_site.py _site build firmware/base.yaml --display build-display
+        run: python3 .github/scripts/make_site.py _site build firmware/base.yaml --display build-display --onebox build-onebox
       - name: Upload Pages artifact
         if: env.IS_DEFAULT == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -374,6 +402,14 @@ jobs:
       - name: End-to-end test against the simulated grill
         if: matrix.part == 'e2e-page-A'
         run: python3 tests/e2e.py
+      - name: Two paired units on one simulated grill (tests/e2e_pair.py)
+        if: matrix.part == 'scenarios-B-C'
+        working-directory: tests
+        run: |
+          esphome -s unit garage compile host-pair.yaml
+          esphome -s unit box -s unit_name "Screen box" -s api_port 6262 -s peer_port 16982 -s other_port 16981 \
+            -s prefer false compile host-pair.yaml
+          python3 e2e_pair.py
       - name: Failure scenarios (${{ matrix.part }})
         env:
           GROUPS: ${{ matrix.part == 'e2e-page-A' && 'A' || 'B C' }}

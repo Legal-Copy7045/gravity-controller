@@ -1,6 +1,7 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never renumber or reuse
-# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: MAN-016
+# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
+# one replaced by a check with its own ID: prefix its key with 'retired › '.
+# highest issued: MAN-018
 MAN-001: "power cut at the grill (unlit)"
 MAN-002: "controller power cut during a cook"
 MAN-003: "OTA rollback of a bad image"
@@ -17,3 +18,5 @@ MAN-013: "smoker display on the real screen"
 MAN-014: "smoker display controls through Home Assistant"
 MAN-015: "smoker display alarm on the speaker"
 MAN-016: "smoker display dimming and glance screen"
+MAN-017: "two paired units on the real grill"
+MAN-018: "smoker box screen and controls"

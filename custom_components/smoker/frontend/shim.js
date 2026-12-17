@@ -30,7 +30,7 @@
     var reg = h && h.entities && h.entities[eid];
     if (reg && reg.device_id && h.devices) {
       var dev = h.devices[reg.device_id] || {};
-      return /gravity980/i.test(String(dev.model || ''));  // the controller itself (by model: a name proves nothing)
+      return /gravity980|smoker-onebox/i.test(String(dev.model || ''));  // the controller itself (by model: a name proves nothing)
     }
     if (h && h.entities) return obj.indexOf('smoker_') === 0;
     return String(eid).indexOf('smoker') >= 0;
@@ -49,7 +49,7 @@
       var h = getHass(); if (!h || !h.devices) return null;
       for (var id in h.devices) {
         var d = h.devices[id] || {}, u = String(d.configuration_url || '');
-        if (/gravity980/i.test(String(d.model || '')) && /^https?:\/\/[^\s"'<>]+$/i.test(u)) return u;
+        if (/gravity980|smoker-onebox/i.test(String(d.model || '')) && /^https?:\/\/[^\s"'<>]+$/i.test(u)) return u;
       }
       return null;
     },

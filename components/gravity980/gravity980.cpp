@@ -417,6 +417,8 @@ void Gravity980Component::loop() {
         if (this->tcp_hold_at_ != 0 && now - this->tcp_hold_at_ < TCP_HOLD_MS)
           break;  // dropped for disagreeing with Bluetooth: try again later
         this->tcp_hold_at_ = 0;
+        if (this->held_off_)
+          break;  // the paired unit holds the grill
         if (this->tcp_last_attempt_ == 0 || now - this->tcp_last_attempt_ >= this->reconnect_interval_)
           this->tcp_start_connect_();
         break;
@@ -424,6 +426,10 @@ void Gravity980Component::loop() {
         this->tcp_check_connect_();
         break;
       case TcpState::CONNECTED:
+        if (this->held_off_) {
+          this->tcp_close_("the paired unit holds the grill");
+          break;
+        }
         this->tcp_flush_();
         this->tcp_read_();
         if (this->tcp_state_ == TcpState::CONNECTED &&
@@ -859,6 +865,14 @@ void Gravity980Component::supervise_(uint32_t now) {
     this->set_link_status_("Bridge turned off (the grill's own app can connect)");
     return;
   }
+  if (this->held_off_) {
+    // The paired unit holds the grill's one connection: nothing to recover here.
+    this->down_since_ = 0;
+    this->recover_stage_ = 0;
+    this->set_link_status_(this->active_ == Transport::PEER ? "Reading the grill through " + this->hold_why_
+                                                            : "Waiting for " + this->hold_why_ + " to connect to the grill");
+    return;
+  }
   const bool tcp_wanted = !this->host_for_tcp_().empty();
   if (this->active_ != Transport::NONE) {
     if (this->down_since_ != 0 && !this->last_drop_.empty())
@@ -996,15 +1010,18 @@ void Gravity980Component::update_active_() {
       this->ble_link_bs_->publish_state(ble_up);
 #endif
   }
-  // Prefer TCP when it is delivering data; fall back to BLE.
+  // Prefer TCP when it is delivering data; fall back to BLE; then the paired unit's link.
+  const bool peer_up = this->peer_got_frame_ && int32_t(now - this->peer_last_frame_) < int32_t(this->stale_timeout_);
   if (tcp_up)
     t = Transport::TCP;
   else if (ble_up)
     t = Transport::BLE;
+  else if (peer_up)
+    t = Transport::PEER;
   if (t == this->active_)
     return;
   this->active_ = t;
-  static const char *const NAMES[] = {"none", "wifi", "bluetooth"};
+  static const char *const NAMES[] = {"none", "wifi", "bluetooth", "paired unit"};
   ESP_LOGI(TAG, "Active link: %s", NAMES[int(t)]);
 #ifdef USE_BINARY_SENSOR
   if (this->connected_bs_ != nullptr)
@@ -1024,7 +1041,7 @@ void Gravity980Component::update_active_() {
 void Gravity980Component::handle_status_(const Status &s, Transport via) {
   // Both links deliver: they read the same grill, so they must agree. If they don't (one of them isn't the grill,
   // e.g. a reported IP that leads to someone else's server), drop the Wi-Fi link and stop trusting reported IPs.
-  {
+  if (via != Transport::PEER) {
     const uint32_t now = millis();
     if (via == Transport::TCP) {
       this->tcp_seen_ = s;
@@ -1073,7 +1090,8 @@ void Gravity980Component::handle_status_(const Status &s, Transport via) {
     }
   }
 #endif
-  this->old_boost_restore_(s);
+  if (via != Transport::PEER)
+    this->old_boost_restore_(s);  // the unit holding the grill does that
   for (int p = 0; p < PROBE_COUNT; p++) {
     const auto &r = s.probe[p];
 #ifdef USE_SENSOR
@@ -1167,6 +1185,16 @@ bool Gravity980Component::request_target(Probe probe, float value) {
 
 bool Gravity980Component::write_target_(Probe probe, uint16_t f) {
   std::vector<uint8_t> cmd;
+  if (this->active_ == Transport::PEER) {
+    if (!build_target_command(probe, f, false, cmd) || !this->peer_fwd_ || !this->peer_fwd_(1, probe, f)) {
+      ESP_LOGW(TAG, "%s target %u°F: couldn't send it to the paired unit", PROBE_NAME[probe], f);
+      return false;
+    }
+    ESP_LOGI(TAG, "Set %s target %u°F via the paired unit", PROBE_NAME[probe], f);
+    this->pending_f_[probe] = f;
+    this->pending_since_[probe] = millis();
+    return true;
+  }
   // Write over the link that is actually delivering data.
   bool use_tcp = this->active_ == Transport::TCP;
   bool use_ble = false;
@@ -1204,6 +1232,10 @@ std::string Gravity980Component::send_flags_(uint16_t flags, const char *what) {
     return "the bridge is read-only";
   if (!g980proto::one_flag_command(flags))
     return "one flag at a time";
+  if (this->active_ == Transport::PEER) {
+    ESP_LOGI(TAG, "%s via the paired unit", what);
+    return this->peer_fwd_ && this->peer_fwd_(2, flags, 0) ? "" : "the paired unit couldn't be reached";
+  }
   bool use_tcp = this->active_ == Transport::TCP, use_ble = false;
 #ifdef USE_GRAVITY980_BLE
   use_ble = !use_tcp && this->active_ == Transport::BLE && this->ble_writes_ && this->ble_ != nullptr && this->ble_->ready();
@@ -1254,6 +1286,61 @@ const std::string &Gravity980Component::power_prompt() {
     this->power_prompt_.clear();
   }
   return this->power_prompt_;
+}
+
+// ---------------------------------------------------------------- a paired unit
+
+void Gravity980Component::set_held_off(bool held, const std::string &why) {
+  this->hold_why_ = why;
+  if (held == this->held_off_)
+    return;
+  this->held_off_ = held;
+  ESP_LOGI(TAG, "%s", held ? ("Leaving the grill link to " + why).c_str() : "This unit may connect to the grill");
+  if (held)
+    this->tcp_close_("the paired unit holds the grill");
+  this->tcp_last_attempt_ = 0;
+#ifdef USE_GRAVITY980_BLE
+  if (this->ble_ != nullptr)
+    this->ble_->set_hold(held);
+#endif
+  this->update_active_();
+}
+
+bool Gravity980Component::grill_in_range() const {
+#ifdef USE_GRAVITY980_BLE
+  if (this->ble_ != nullptr) {
+    const uint32_t at = this->ble_->grill_seen_at();
+    return at != 0 && millis() - at < 60000;
+  }
+#endif
+  return false;
+}
+
+void Gravity980Component::on_peer_status(const uint8_t *raw, size_t len) {
+  Status s;
+  if (!parse_status(raw, len, s))
+    return;
+  this->peer_last_frame_ = millis();
+  this->peer_got_frame_ = true;
+  this->handle_status_(s, Transport::PEER);
+}
+
+std::string Gravity980Component::peer_command(uint8_t kind, uint16_t a, uint16_t b) {
+  if (!this->has_own_link())
+    return "not connected to the grill";
+  if (kind == 1) {
+    if (a >= PROBE_COUNT)
+      return "no such probe";
+    if (this->read_only_)
+      return "the bridge is read-only";
+    if (a == PROBE_PIT)
+      this->old_boost_done_();
+    return this->write_target_(Probe(a), b) ? "" : "the grill didn't take it";
+  }
+  if (kind == 2)
+    return this->send_flags_(a, a == 0x1FFF ? "Power on (paired unit)" : a == 0x0FFF ? "Power off (paired unit)"
+                                                                         : "Turbo (paired unit)");
+  return "unknown command";
 }
 
 bool Gravity980Component::grill_on() const { return this->have_status_ && this->status_.fan_on; }
@@ -1427,8 +1514,15 @@ void Gravity980BLE::set_enabled(bool enabled) {
     this->seen_at_ = n ? n : 1;
   }
   this->enabled_ = enabled;
-  this->set_auto_connect(enabled);
+  this->set_auto_connect(enabled && !this->hold_);
   if (!enabled && this->state() != esp32_ble_tracker::ClientState::IDLE)
+    this->disconnect();
+}
+
+void Gravity980BLE::set_hold(bool hold) {
+  this->hold_ = hold;
+  this->set_auto_connect(this->enabled_ && !hold);
+  if (hold && this->state() != esp32_ble_tracker::ClientState::IDLE)
     this->disconnect();
 }
 
