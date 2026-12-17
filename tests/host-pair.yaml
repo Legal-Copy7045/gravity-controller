@@ -1,0 +1,56 @@
+# Two units on one grill (components/peer), as two native builds side by side for tests/e2e_pair.py:
+#   esphome -s unit garage -s api_port 6261 -s peer_port 16981 -s other_port 16982 -s prefer true compile ...
+substitutions:
+  unit: garage
+  unit_name: Garage controller
+  api_port: "6261"
+  peer_port: "16981"
+  other_port: "16982"
+  grill_port: "13391"
+  prefer: "true"
+esphome:
+  name: pair-${unit}
+host:
+logger:
+  level: INFO
+api:
+  port: ${api_port}
+  actions:
+    - action: pair_first
+      then:
+        - lambda: |-
+            auto f = id(pair_link).found();
+            if (f.empty()) { ESP_LOGW("pairtest", "nothing found"); return; }
+            std::string why = id(pair_link).pair(f[0].id, "");
+            ESP_LOGI("pairtest", "pair -> [%s]", why.c_str());
+    - action: forget
+      then:
+        - lambda: id(pair_link).forget();
+    - action: set_pit
+      variables: {target: float}
+      then:
+        - lambda: id(grill).request_target(esphome::gravity980::PROBE_PIT, target);
+external_components:
+  - source: {type: local, path: ../components}
+gravity980:
+  id: grill
+  host: 127.0.0.1
+  port: ${grill_port}
+  temperature_unit: F
+sensor:
+  - platform: gravity980
+    pit_temperature: {id: pit_temp, name: Pit temperature}
+    pit_target: {id: pit_target_reported, name: Pit target reported}
+text_sensor:
+  - platform: gravity980
+    link: {name: Grill link}
+    link_status: {name: Grill link status}
+peer:
+  id: pair_link
+  grill: grill
+  name: ${unit_name}
+  prefer_grill_link: ${prefer}
+  port: ${peer_port}
+  peer_hosts: ["127.0.0.1:${other_port}"]
+  status:
+    name: Paired unit
