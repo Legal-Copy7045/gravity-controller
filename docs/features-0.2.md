@@ -5,7 +5,7 @@
 The same on the Home Assistant dashboard and the controller's own page
 ([more on the device page](standalone.md#on-the-device-page-no-home-assistant-needed)):
 
-- **Basic / Advanced** (the switch above the section bar, next to the Setup gear button; each browser remembers its choice). **Basic** is what the
+- **Basic / Advanced** (the switch above the section bar; Setup is the section bar's last entry; each browser remembers its choice). **Basic** is what the
   Char-Griller app does: pit and food temperatures and targets, a timer, Turbo, turning the grill on or off, the fan,
   lid and turbo state, the chart and Setup. **Advanced** is everything: programs, AI, charcoal, planning, the journal,
   estimates. **A browser new to the page starts in Basic, where Plan, AI, Journal and Charcoal are hidden:
@@ -91,7 +91,7 @@ any Assist device or the Companion app.
 
 ## Food probes from anywhere
 
-Six food slots, **Food 1-6**. Each reads one thermometer, picked with **Food N probe** (dashboard: *Probe sources*);
+Six food slots, **Food 1-6**. Each reads one thermometer, picked with **Food N probe** (dashboards: *Plan › Foods*, **Edit food**);
 every source but *Home Assistant* keeps working without Home Assistant:
 the probes plugged into the grill's controller (*Grill probe 1/2*, targets kept in step with the grill), a **Govee H5198** read directly over
 Bluetooth by the controller (*H5198 probe 1-4*), or any temperature sensor in Home Assistant (*Home Assistant*:

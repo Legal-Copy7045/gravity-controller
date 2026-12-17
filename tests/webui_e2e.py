@@ -157,7 +157,7 @@ def basic_mode(fr):
     if set(vis) - {"food", "chart"} or "food" not in vis or "chart" not in vis:
         fails.append(f"basic mode: sections shown {vis}")
     links = fr.evaluate("""() => [...document.querySelectorAll('#secbar a')].filter(a => a.offsetParent !== null).map(a => a.textContent.trim())""")
-    if set(links) != {"Food", "Temperatures"}:
+    if links != ["Food", "Temperatures", "Setup"]:  # (Setup is the bar's last entry, in Basic too)
         fails.append(f"basic mode: section bar {links}")
     if fr.evaluate("[...document.querySelectorAll('.adv')].some(e => e.offsetParent !== null)"):
         fails.append("basic mode: advanced parts of the food cards still shown")
@@ -263,7 +263,7 @@ def run_page(browser, width, height, shots):
     fc = pg.evaluate("""() => [...document.querySelectorAll('#food .food[data-slot]')].map(c => {
         const bs = [...c.querySelectorAll('button.btn')].filter(b => /probe|food|Change|Edit/.test(b.textContent));
         return [bs.map(b => b.textContent + '|' + b.getAttribute('aria-label')), bs.length ? bs[0].closest('.row').textContent : '']; })""")
-    check(fc and all(len(b) == 1 and b[0].startswith("Edit|Edit ") for b, _ in fc), f"one Edit button on each food card ({fc})")
+    check(fc and all(len(b) == 1 and b[0].startswith("Edit food|Edit ") for b, _ in fc), f"one Edit button on each food card ({fc})")
     check(bool(fc) and ("probe" in fc[0][1].lower() or "Spare" in fc[0][1] or "Grill" in fc[0][1]),
           f"the Edit row shows the food's probe ({fc})")
     pg.click("#food .food[data-slot='1'] [data-a=openfood]")
@@ -470,7 +470,7 @@ def pin_flow(browser):
     pg.route(BASE + "/0.js", lambda r: r.fulfill(status=200, content_type="text/javascript", body=src + "\nwindow.__gxTest = { ents, render };\n"))
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
-    def setup(open_=True):  # Setup is a page of its own, opened by the gear button beside Basic/Advanced
+    def setup(open_=True):  # Setup is a page of its own, opened from the section bar's last entry
         if pg.evaluate("document.documentElement.classList.contains('setup-view')") != open_:
             if open_:
                 pg.click('#setupbtn')
@@ -615,7 +615,18 @@ def pin_flow(browser):
     pg.wait_for_timeout(400)
     j = json.loads(urllib.request.urlopen(BASE + "/local/journal", timeout=5).read())["entries"][0]
     check(j.get("rating") == 4 and j.get("tags") == ["juicy"], f"journal: stars and 'How was it?' saved ({j.get('rating')}, {j.get('tags')})")
-    # Remove this cook: a quiet link at the end of the entry (not beside Save notes); the first tap only arms it.
+    # The notes save themselves a moment after typing stops (no Save button).
+    check(pg.locator("#journal [data-a=jnote]").count() == 0, "journal: no Save notes button")
+    jid = j.get("id")
+    pg.evaluate("id => { const d = document.querySelector('#jn-' + id); if (d) d.closest('details').open = true; }", jid)
+    pg.fill(f"#jn-{jid}", "Bark set early")
+    try:
+        pg.wait_for_function("document.querySelector('.jns') && /Saved\./.test(document.querySelector('.jns').textContent)", timeout=6000)
+    except Exception:
+        pass
+    j = json.loads(urllib.request.urlopen(BASE + "/local/journal", timeout=5).read())["entries"][0]
+    check(j.get("notes") == "Bark set early", f"journal: notes saved as you type ({j.get('notes')!r})")
+    # Remove this cook: a quiet link at the end of the entry; the first tap only arms it.
     n0 = len(json.loads(urllib.request.urlopen(BASE + "/local/journal", timeout=5).read())["entries"])
     pg.locator("#journal .je .jdel [data-a=jdel]").first.click()
     pg.wait_for_timeout(400)

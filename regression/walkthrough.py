@@ -112,15 +112,18 @@ def crawl_view(pg, fr, page, width, mode, shots, errors):
     d = fr.evaluate(INSPECT, phone)
     tag = f"{page}-{width}-{mode}"
     pg.screenshot(path=str(shots / f"{tag}.png"), full_page=True)
+    # (The sticky section bar would sit over the top of each section's own picture: hidden for those.)
+    fr.evaluate("() => { const b = document.getElementById('secbar'); if (b) b.style.visibility = 'hidden'; }")
     for s in d["screens"]:
         s["screenshot"] = f"shots/{tag}-{s['sect']}.png"
         try:
             fr.locator(f"#{s['id']}").screenshot(path=str(shots / f"{tag}-{s['sect']}.png"))
         except Exception:  # noqa: BLE001  (a section that can't be shot is still listed)
             s["screenshot"] = ""
+    fr.evaluate("() => { const b = document.getElementById('secbar'); if (b) b.style.visibility = ''; }")
     view = {"page": page, "width": width, "mode": mode, "screenshot": f"shots/{tag}.png", **d}
     results = checks_for(page, width, mode, d, list(errors))
-    # The Setup page (the gear button beside Basic/Advanced opens it on its own).
+    # The Setup page (the section bar's last entry opens it on its own).
     setup = fr.locator("#setupbtn")
     if setup.count():
         errors.clear()
@@ -130,13 +133,6 @@ def crawl_view(pg, fr, page, width, mode, shots, errors):
         ds = fr.evaluate(INSPECT, phone)
         pg.screenshot(path=str(shots / f"{tag}-setup-page.png"), full_page=True)
         view["setup_page"] = {"screenshot": f"shots/{tag}-setup-page.png", "screens": ds["screens"]}
-        # The Setup button is a menu entry of its own: its label must name the page it opens.
-        lbl = " ".join((setup.first.inner_text() or setup.first.get_attribute("aria-label") or "").split())
-        head = next((x["heading"] for x in ds["screens"] if x["sect"] == "setup"), "")
-        ok = bool(norm(lbl)) and (norm(lbl) in norm(head) or "setup" in norm(lbl) and "setup" in norm(head))
-        results.append((f"{page} {width} {mode} › menu label matches heading: Setup",
-                        f"{page} {width} {mode}: menu label 'Setup' matches its section's heading", ok,
-                        "" if ok else f"button {lbl!r} opens a page headed {head!r}"))
         results += [(k.replace(f"{page} {width} {mode} ›", f"{page} {width} {mode} setup ›"), c.replace(f"{mode}:", f"{mode} setup page:"), ok, det)
                     for k, c, ok, det in checks_for(page, width, mode, ds, list(errors)) if "menu label" not in k]
         # (The Setup page hides the section bar: its one "Back to the cook" leaves it.)

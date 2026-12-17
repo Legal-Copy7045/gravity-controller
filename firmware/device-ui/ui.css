@@ -247,7 +247,6 @@ html{background:#f2f4f6}
 .gx .view-off{display:none!important}
 .gx.setup-view .hero,.gx.setup-view #s-start,.gx.setup-view #secbar,.gx.setup-view #viewrow{display:none!important}
 .gx .viewrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.gx .setupbtn{display:inline-flex;align-items:center;gap:6px}
 .gx .sect-back{display:none;align-self:flex-start}
 .gx.setup-view .sect-back{display:inline-flex}
 .gx.setup-view [data-sect="setup"] h2.sec .fold{display:none}

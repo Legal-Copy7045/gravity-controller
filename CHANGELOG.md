@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.9.1] - 2026-12-17
+
+Both dashboards, from the 1.9.0 walkthrough.
+
+### Changed
+- **Setup is the section bar's last entry** (with the gear), in Basic too, instead of a separate button beside
+  Basic / Advanced: on a phone it's where the other sections are.
+- **Journal notes save themselves** a moment after you stop typing and when you leave the box; there's no Save notes
+  button any more. Stars and "How was it?" already saved on tap.
+- **One place for a food's cut, weight and probe:** Plan › Foods ("Edit food" on its Food card). Home Assistant's
+  Setup › Probe sources now shows which probe each food reads, with **Go to Foods**, instead of a second probe menu per
+  food (the Home Assistant thermometer picker stays there, as on the controller).
+- The program editor's "Watch" is now **Follow food**, and a Food card's button is **Edit food**.
+- The walkthrough's per-section pictures no longer show the sticky section bar over the top of each section.
+
 ## [1.9.0] - 2026-12-17
 
 The smoker display grows up, and four walkthrough points on both dashboards.

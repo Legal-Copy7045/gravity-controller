@@ -259,7 +259,6 @@ h2.sec .fold svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-wid
 .setup-view .hero,.setup-view #s-start,.setup-view #secbar,.setup-view #viewrow{display:none!important}
 .viewrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:4px 0 2px}
 .viewrow .modesw{margin:0}
-.setupbtn{display:inline-flex;align-items:center;gap:6px}
 details.je>summary.jsum{list-style:none;cursor:pointer;position:relative;padding-right:26px}
 details.je>summary.jsum::-webkit-details-marker{display:none}
 details.je>summary.jsum::after{content:'';position:absolute;right:6px;top:8px;width:8px;height:8px;border:solid var(--ink-2,currentColor);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
@@ -882,7 +881,7 @@ const PG = (() => {
         line('Then', `<select id="ps-wrap" data-ps="wrap" aria-label="Wrap">${opt(WRAPS, v.wrap)}</select>`) + line('And finish at', T('t2', 'Finish at', 1) + ' until it reaches ' + T('d2', 'Done at'));
       return `<div class="ps">
         ${line('Food', `<select id="ps-cut" data-ps="cut" aria-label="Food">${opt(COOKS.map(x => [x[0], x[1]]), v.cut)}</select>`)}
-        ${kind === '321' ? '' : line('Watch', `<select id="ps-probe" data-ps="probe" aria-label="Watch: the food the cook follows">${opt(labels.map((l, j) => [j + 1, l]), v.probe)}</select>`)}
+        ${kind === '321' ? '' : line('Follow food', `<select id="ps-probe" data-ps="probe" aria-label="Follow food: the food the cook follows">${opt(labels.map((l, j) => [j + 1, l]), v.probe)}</select>`)}
         ${stages}
         ${line('When it\'s done', `<select id="ps-after" data-ps="after" aria-label="When it's done">${opt([['hold', 'Keep it warm at ' + (f ? '200' : '93') + u], ['off', 'Turn the grill off']], v.after)}</select>`)}
         <p class="pe-hint">${h(c[4])}${v.wrap !== 'none' && kind === 'two' ? ' You get a notification when it\'s time to wrap.' : ''}</p>
@@ -1053,7 +1052,6 @@ window.act = {
   targetSet(key, v) { const p = PROBES.find(x => x.key === key); setNum(E(p.label + ' target', ['number']), parseFloat(v)); },
   profile(key, v) { const p = PROBES.find(x => x.key === key); const e = E(p.label + ' protein', ['select']); e && H().call('select', 'select_option', e, { option: v }).catch(fail); },
   weight(key, v) { const p = PROBES.find(x => x.key === key); setNum(E(p.label + ' weight', ['number']), parseFloat(v) || 0); },
-  source(key, v) { const p = PROBES.find(x => x.key === key); const e = E(p.label + ' probe', ['select']); e && H().call('select', 'select_option', e, { option: v }).then(() => toast(p.label + ' reads ' + v)).catch(fail); },
   extEntity(n, v) { const e = byName('Smoker external probe ' + n + ' entity', ['input_text']); e && H().call('input_text', 'set_value', e, { value: (v || '').trim() }).then(() => toast(v ? 'Food ' + n + ' reads ' + v : 'Food ' + n + ': default thermometer')).catch(fail); },
   pressName(n) { press(n); toast(n.replace('Grill Wi-Fi: ', 'Grill Wi-Fi · ')); },
   async grillPhoto(input) {
@@ -1183,6 +1181,11 @@ window.act = {
     renderScan(true); const c = $('cook'); if (c && c.classList.contains('folded')) SECT.toggle('cook');
     const t = $('scancard'); if (t) setTimeout(() => t.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   },
+  // Setup's "Go to Foods": back from Setup to Plan › Foods (the one place to change which probe a food reads).
+  toFoods() {
+    SECT.closeSetup();
+    setTimeout(() => { const n = (HENV.slots().find(x => foodUsed(x)) || { n: 1 }).n; act.openFood(n); }, 250);
+  },
   // Setup's groups: open Setup at one of them (the journal's sharing line, the AI section).
   openSetup(g) {
     SECT.openSetup();
@@ -1217,8 +1220,6 @@ window.act = {
     clearTimeout(delArmed.t); delArmed = {};
     api('DELETE', '/api/smoker/journal/' + id).then(() => { toast('Removed from the journal'); loadJournal(true); }).catch(fail);
   },
-  note(id) { const f = $('jn-' + id); if (!f) return;
-    api('POST', '/api/smoker/journal/' + id, { notes: f.value }).then(() => { clean('jn-' + id); toast('Saved'); loadJournal(true); }).catch(fail); },
   compare(id) { compareCooks(id).catch(fail); },
   summary(id) { cookSummary(id).catch(fail); },
   // Replay a cook (curves, scrubber, events, compare) and its summary as a picture: the shared "cook replay" block.
@@ -1705,7 +1706,7 @@ function renderProbes() {
       ${s.pullAt != null ? `<div class="row"><span>Pull at</span><span class="r">${fmt(s.pullAt)}${esc(TU())} <span class="muted">(coasts to target)</span>${pullExp(s.info) ? ' ' + EXP('A default until a couple of rests have been measured for this kind of meat: check with your thermometer.') : ''}</span></div>` : ''}
       ${s.pulledE ? `<div class="row"><span>Off the grill, resting</span><button class="tg ${s.isPulled ? 'on' : ''}" role="switch" aria-checked="${!!(s.isPulled)}" onclick="act.pulled('${p.key}')" aria-label="pulled"></button></div>` : ''}
       ${s.isPulled ? `<div class="row"><span>Ready to slice</span><span class="r">${s.restReady != null ? (s.restReady <= 0 ? 'now' : 'in ' + minsTxt(s.restReady) + ' (' + atTxt(s.restReady) + ')') : 'measuring…'}</span></div>` : ''}
-      <div class="row adv"><span class="small muted">${esc(bits.join(' · ') || 'Cut, weight and probe not set')}</span><button class="btn" onclick="act.openFood(${i + 1})" aria-label="Edit ${esc(fname || p.label)}">Edit</button></div>
+      <div class="row adv"><span class="small muted">${esc(bits.join(' · ') || 'Cut, weight and probe not set')}</span><button class="btn" onclick="act.openFood(${i + 1})" aria-label="Edit ${esc(fname || p.label)}">Edit food</button></div>
       <details class="more" data-k="more-${p.key}"><summary>Food details</summary>
         <div class="row"><span>Wrapped</span><button class="tg ${wrapped ? 'on' : ''}" role="switch" aria-checked="${!!(wrapped)}" onclick="act.wrap('${p.key}')" aria-label="wrapped"></button></div>
         <div class="row"><span>Rising</span><span class="r">${s.rate != null ? fmt(s.rate, 1) + ' ' + esc(s.rateU || TU() + '/h') : '--'}</span></div>
@@ -1714,7 +1715,7 @@ function renderProbes() {
       </details></div>
     </section>`);
   });
-  put('probes', (cards.join('') || '<div class="empty">No food probes reading. Plug one in, or pick a thermometer for a slot under Setup.</div>') + timerCard());
+  put('probes', (cards.join('') || '<div class="empty">No food probe is reading. Plug one in, or pick a thermometer for a food under Plan › Foods.</div>') + timerCard());
   renderSources();
 }
 
@@ -1744,16 +1745,19 @@ function haPicker(n, chosen) {
 function renderSources() {
   const rows = PROBES.map((p, i) => {
     const selE = E(p.label + ' probe', ['select']); if (!selE) return '';
-    const st = S(selE), opts = (st.attributes && st.attributes.options) || [];
+    const st = S(selE);
     const t = num(E(p.label + ' temperature', ['sensor']));
     const ha = st.state === 'Home Assistant';
     const txtE = byName('Smoker external probe ' + (i + 1) + ' entity', ['input_text']);
+    // (Which probe a food reads is changed in one place, Plan › Foods; here it's shown, with the Home Assistant
+    // thermometer picker for a food that reads one.)
     return `<div class="row"><span>${esc(p.label)} <span class="muted small">${t != null ? fmt(t) + esc(TU()) : 'no reading'}</span></span>
-      <span><select onchange="act.source('${p.key}', this.value)">${opts.map(o => `<option ${st.state === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></span></div>` +
+      <span class="r">${esc(st.state || '--')}</span></div>` +
       (ha && txtE ? haPicker(i + 1, val(txtE) || '') : ha ? pkgNote('Reading a Home Assistant thermometer') : '');
   }).join('');
   const conn = val(E('H5198 connected', ['binary_sensor'])), rssi = num(E('H5198 signal', ['sensor']));
-  put('sources', rows ? rows + `<div class="small muted" style="margin-top:8px">${EXP('Direct H5198 readings follow Home Assistant\'s Govee decoder but haven\'t been checked against the display on a real cook yet.')} H5198 direct: ${conn === 'on' ? 'receiving' + (rssi != null ? ' (' + fmt(rssi) + ' dBm)' : '') : 'not heard'}.
+  put('sources', rows ? `<p class="small muted" style="margin:0 0 6px">Which probe each food reads: "Edit food" on its Food card (Plan › Foods)<span class="sbasic">, under Advanced</span>.</p>` + rows +
+    `<div class="btns adv"><button type="button" class="btn" onclick="act.toFoods()">Go to Foods</button></div><div class="small muted" style="margin-top:8px">${EXP('Direct H5198 readings follow Home Assistant\'s Govee decoder but haven\'t been checked against the display on a real cook yet.')} H5198 direct: ${conn === 'on' ? 'receiving' + (rssi != null ? ' (' + fmt(rssi) + ' dBm)' : '') : 'not heard'}.
     Grill probes keep their targets in step with the grill. Everything except <em>Home Assistant</em> sources keeps working without Home Assistant.</div>` : '<div class="empty">This controller has fixed probes.</div>');
 }
 
@@ -1968,11 +1972,28 @@ const TASTE = [['juicy', 'tender', 'dry', 'tough'], ['undercooked', 'just right'
   ['good smoke', 'too smoky', 'too little smoke'], ['fat rendered', 'fat not rendered']];
 const TASTE_GROUPS = ['Texture', 'Doneness', 'Bark', 'Smoke', 'Fat'];
 // "How was it?": the tags and the notes, open only on the newest cook not yet rated (the others show what was chosen on
-// their folded line). Remove is a quiet link at the end of the entry, away from Save notes.
+// their folded line). The notes save themselves. Remove is a quiet link at the end of the entry.
 const tasteHTML = (e, open) => `<details class="more"${open ? ' open' : ''}><summary>How was it?${(e.tags || []).length ? ' · ' + esc(e.tags.join(', ')) : ''}${e.notes ? ' · ' + esc(e.notes.slice(0, 40)) + (e.notes.length > 40 ? '…' : '') : ''}</summary>
   <div class="taste">${TASTE.map((g, k) => `<span class="grp">${TASTE_GROUPS[k]}</span>` + g.map(t => `<button aria-pressed="${(e.tags || []).includes(t)}" data-act="tag" data-a="${esc(e.id)}" data-b="${esc(t)}">${t}</button>`).join('')).join('')}</div>
-  <label class="jnote"><span class="small muted">Notes: bark, tenderness, what you'd change</span><textarea id="jn-${esc(e.id)}" rows="2" aria-label="Notes">${esc(e.notes || '')}</textarea></label>
-  <div class="btns" style="margin-top:6px"><button class="btn pri" data-act="note" data-a="${esc(e.id)}">Save notes</button></div></details>`;
+  <label class="jnote"><span class="small muted">Notes: bark, tenderness, what you'd change</span><textarea id="jn-${esc(e.id)}" data-jn="${esc(e.id)}" rows="2" aria-label="Notes">${esc(e.notes || '')}</textarea></label>
+  <div class="small muted jns" id="jns-${esc(e.id)}" aria-live="polite" style="margin-top:4px">Saved as you type.</div></details>`;
+// Journal notes save themselves: a moment after typing stops, and when the box is left (no Save button). The list
+// isn't redrawn for it, so the caret stays put.
+const jnWait = {};
+async function jnoteSave(f) {
+  const id = f.dataset.jn; clearTimeout(jnWait[id]); delete jnWait[id];
+  const v = f.value, e = (journal.entries || []).find(x => x.id === id), st = $('jns-' + id);
+  if (e && (e.notes || '') === v) { clean(f.id); return; }
+  try {
+    await api('POST', '/api/smoker/journal/' + id, { notes: v }); if (e) e.notes = v;
+    if (f.value === v) clean(f.id);
+    if (st) st.textContent = 'Saved.';
+  } catch (err) { if (st) st.textContent = 'Not saved yet.'; fail(err); }
+}
+document.addEventListener('input', e => { const t = e.target; if (!t || !t.dataset || !t.dataset.jn) return;
+  const st = $('jns-' + t.dataset.jn); if (st) st.textContent = 'Saving…';
+  clearTimeout(jnWait[t.dataset.jn]); jnWait[t.dataset.jn] = setTimeout(() => jnoteSave(t), 1500); });
+document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.jn) jnoteSave(t); });
 const recWords = r => [r.cut, r.weight_lb != null ? r.weight_lb + ' lb' : '', r.pit_f != null ? 'pit ' + r.pit_f + '°F' : '',
   r.stall_h != null ? 'stall ' + r.stall_h + ' h' : '', r.total_h + ' h total', r.wrapped === true ? 'wrapped' : r.wrapped === false ? 'not wrapped' : '',
   r.outside_f != null ? r.outside_f + '–' + (r.outside_f + 5) + '°F outside' : '', r.season, r.rating ? r.rating + '★' : '', (r.tags || []).join(', ')].filter(Boolean).join(' · ');
@@ -2886,7 +2907,7 @@ function renderRange() {
 // Assistant's): tests/render_page.py checks. Both pages have the same sections (data-sect), in the same order, and
 // every section folds from its heading. Planning comes first while nothing is cooking; during a cook, the cook does.
 // A section's starting fold is set by the page (SECT.want); a fold this browser chooses is remembered and wins.
-// Setup is a page of its own: the gear button (beside Basic / Advanced, above the section bar) shows it alone, without
+// Setup is a page of its own: the section bar's last entry (Setup, with the gear) shows it alone, without
 // the section bar or that row, with one "Back to the cook" at its top, so the cook isn't buried under settings; the
 // browser's (and the phone's) back returns too.
 const SECT = (() => {
@@ -3063,7 +3084,15 @@ const SECT = (() => {
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; mark(); }); }, { passive: true });
     window.addEventListener('resize', () => { cur = null; barH(); mark(); });
     barH();
-    // Basic / Advanced and the Setup gear: one row just above the section bar (not on the Setup page itself).
+    // Setup: the section bar's last entry (Basic too); it opens Setup's own page.
+    const stp = sec('setup');
+    if (bar && stp && !document.getElementById('setupbtn')) {
+      const g = document.createElement('a'); g.href = '#' + stp.id; g.id = 'setupbtn'; g.className = 'setupnav';
+      g.setAttribute('aria-expanded', 'false');
+      g.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-setup"/></svg>Setup';
+      bar.appendChild(g);
+    }
+    // Basic / Advanced: just above the section bar (not on the Setup page itself).
     if (bar && !document.getElementById('modesw')) {
       const row = document.createElement('div'); row.className = 'viewrow'; row.id = 'viewrow';
       const sw = document.createElement('div');
@@ -3071,11 +3100,7 @@ const SECT = (() => {
       sw.innerHTML = '<button type="button" data-mode="basic" title="The essentials, like the Char-Griller app">Basic</button>' +
         '<button type="button" data-mode="advanced" title="Everything: programs, AI, charcoal, planning, the journal">Advanced</button>';
       sw.addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) mode(b.dataset.mode === 'basic'); });
-      const g = document.createElement('button'); g.type = 'button'; g.id = 'setupbtn'; g.className = 'btn setupbtn';
-      g.setAttribute('aria-expanded', 'false');
-      g.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-setup"/></svg>Setup';
-      g.addEventListener('click', () => { if (inSetup) closeSetup(); else openSetup(); });
-      row.append(sw, g);
+      row.append(sw);
       bar.parentNode.insertBefore(row, bar);
     }
     const st = sec('setup'), h = st && st.querySelector('h2.sec');
