@@ -264,10 +264,26 @@ def editor_text(fr):
     return fr.evaluate("progEd.text()")
 
 
+def open_plan(fr):
+    """While a program runs the cook builder is folded behind "Change the plan": open it."""
+    if fr.is_visible("#progchg") and not fr.is_visible("#cookform"):
+        fr.click("#progchg")
+
+
 def program_editor(pg, fr):
     """The step editor in Plan → Build the cook → Build it yourself."""
     fails = []
     fr.evaluate("document.activeElement && document.activeElement.blur()")
+    # A program is running: the cook builder is folded behind "Change the plan", and only Pause, Skip and Stop show.
+    if not fr.is_visible("#progchg") or fr.is_visible("#cookform"):
+        fails.append("program editor: the builder isn't folded behind Change the plan while a program runs")
+    btns = fr.inner_text("#progbtns")
+    if "Start program" in btns or "Stop" not in btns:
+        fails.append(f"program buttons while running: {btns!r}")
+    if fr.is_visible("#progchg"):
+        fr.click("#progchg")
+    if fr.evaluate("document.getElementById('progadj') && !document.getElementById('progadj').open"):
+        fr.click("#progadj > summary")
     # A program is loaded (and running): "Build it yourself" is the tab shown.
     if fr.evaluate("document.getElementById('ctab-build').getAttribute('aria-selected')") != "true" or not fr.is_visible("#progedit"):
         fails.append("program editor: Build it yourself not shown while a program is loaded")
@@ -486,6 +502,7 @@ def hero_and_cook(pg, fr):
         set_state(pg, f"text.smoker_food_{n}_name", "")
         set_state(pg, f"text.smoker_food_{n}_spot", "")
     # Build the cook: Plan with AI and Build it yourself are tabs over one stages list.
+    open_plan(fr)
     fr.click("#ctab-ai")
     if not fr.is_visible("#plantext") or fr.is_visible("#progedit") or fr.evaluate("document.getElementById('ctab-ai').getAttribute('aria-selected')") != "true":
         fails.append("build the cook: the Plan with AI tab doesn't show the request box")
@@ -493,7 +510,7 @@ def hero_and_cook(pg, fr):
     time.sleep(0.2)
     if not fr.is_visible("#progedit") or fr.locator("#progedit .pe-step").count() != 3 or fr.is_visible("#plantext"):
         fails.append(f"build the cook: Edit the stages didn't open the program as steps ({fr.locator('#progedit .pe-step').count()})")
-    if fr.locator("#progbtns button:has-text('Start')").count() != 1 or "Pork shoulder (Texas crutch)" not in fr.inner_text("#progpreset"):
+    if fr.locator("#progbtns button:has-text('Stop')").count() != 1 or "Pork shoulder (Texas crutch)" not in fr.inner_text("#progpreset"):
         fails.append("build the cook: run buttons or presets missing")
     w = fr.inner_text("#plancard")
     if "Serve by" not in w or "Light the grill by" not in w or "Slice when" not in w or "Rest timer" not in w:
@@ -607,6 +624,9 @@ def editor_on_phone(pg, fr):
     """At 390 px: the editor with a few conditions fits the screen."""
     fails = []
     fr.evaluate("document.getElementById('progfold') && (document.getElementById('progfold').open = true)")
+    if fr.is_visible("#progchg") and not fr.is_visible("#cookform"):  # a program runs: the builder is folded
+        fr.click("#progchg")
+    fr.evaluate("document.getElementById('progadj') && (document.getElementById('progadj').open = true)")
     if fr.locator("#pe-advanced").count():
         fr.click("#pe-advanced")
     fr.click("#pe-addstep")
@@ -1126,6 +1146,7 @@ def main():
                     ap = fr.evaluate("(document.getElementById('aiplanbox') || {}).textContent || ''")
                     if "about 11 h" not in ap or "Edit the stages" not in ap:
                         failures.append(f"AI plan box: {ap[:160]!r}")
+                    open_plan(fr)
                     fr.click("#ctab-ai")
                     fr.fill("#plantext", "8 lb pork butt for 6 pm")
                     if "Planning" not in fr.evaluate("document.activeElement.blur(), act.plan(), document.getElementById('cookai').textContent"):

@@ -821,7 +821,12 @@ def program_editor(pg, width, shots):
             r.fulfill(status=200, body="")
         pg.route(BASE + "/text/Program/set*", catch)
     pg.wait_for_selector("#ctab-build", timeout=10000)
+    if pg.is_visible("#progchg") and not pg.is_visible("#cookform"):  # a program runs: the builder is folded
+        pg.click("#progchg")
     pg.click("#ctab-build")  # Cook → Build the cook → Build it yourself
+    if pg.evaluate("innerWidth <= 560"):
+        check(pg.evaluate("!document.getElementById('progadj').open"), "on a phone the step editor starts folded (a preset, then Start)")
+    pg.evaluate("document.getElementById('progadj').open = true")
     if pg.locator("#progedit #pe-simple").count():  # the AI's plan left it on the steps: the simple form
         pg.click("#pe-simple")
     pg.wait_for_selector("#progedit #ps-cut", timeout=10000)

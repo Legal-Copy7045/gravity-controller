@@ -295,6 +295,8 @@ html{background:#f2f4f6}
 .gx .ck-stat:empty{display:none}
 .gx .row.ck-preset{border-top:0;padding-top:0;margin-bottom:8px}
 .gx .ck-from{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px}
+.gx .ck-adj{margin:4px 0 8px}.gx .ck-adj>summary{cursor:pointer;font-weight:600;color:var(--ink-2);min-height:40px;display:flex;align-items:center}.gx .ck-adj>summary:hover{color:var(--page)}
+.gx .ck-chg{margin:0 0 10px}
 .gx .fds{display:flex;flex-direction:column;margin-top:8px}
 .gx .fd{padding:10px 0;border-top:1px solid var(--line)}
 .gx .fd-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:start}

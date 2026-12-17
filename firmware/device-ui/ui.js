@@ -38,9 +38,10 @@ function start() {
   <section class="sect" id="s-cook" data-sect="cook"><h2 class="sec">${ic('plan')}Plan <small id="cooksub"></small></h2><div class="cookgrid">
     <div class="card ck-what" id="cookfood"><h3><span><span class="ck-n" aria-hidden="true">1</span>Foods</span></h3><div id="ailabel"></div><div id="ckfoods"></div></div>
     <div class="card ck-build" id="prog"><h3 id="proghead"></h3>
+      <button type="button" class="btn ck-chg" id="progchg" data-a="chgplan" aria-controls="cookform" hidden></button><div id="cookform">
       <div class="ctabs" role="tablist" aria-label="How to build the cook"><button type="button" role="tab" id="ctab-ai" aria-controls="aiplan" data-a="cooktab" data-t="ai">Plan with AI</button><button type="button" role="tab" id="ctab-build" aria-controls="cookbuild" data-a="cooktab" data-t="build">Build it yourself</button></div>
       <div id="aiplan" role="tabpanel" aria-labelledby="ctab-ai"></div>
-      <div id="cookbuild" role="tabpanel" aria-labelledby="ctab-build"><div id="progfrom"></div><div id="progpreset"></div><div id="progedit" class="pe"></div></div>
+      <div id="cookbuild" role="tabpanel" aria-labelledby="ctab-build"><div id="progfrom"></div><div id="progpreset"></div><details id="progadj" class="ck-adj"><summary>Adjust the steps</summary><div id="progedit" class="pe"></div></details></div></div>
       <div id="progstat" class="ck-stat"></div><div id="progbtns"></div></div>
     <div class="card ck-when" id="plan"></div></div>
     <input id="aicam" type="file" accept="image/*" capture="environment" hidden><input id="aifile" type="file" accept="image/*" hidden></section>
@@ -274,6 +275,7 @@ const ACT = {
     else aiAskedPlan = null;
   },
   // The controller loads it in its main loop: ask again a moment later for what happened.
+  chgplan() { formOpen = !formOpen; renderProg(); },
   cooktab(el) { showTab(el.dataset.t); const t = $('ctab-' + el.dataset.t); if (t) t.focus({ preventScroll: true }); },
   // The AI's program in the step editor, to check or change before Load (nothing is sent yet).
   aiedit() { const pl = AI && AI.plan; if (!pl || !pl.program) return; fromAI = true; progEd.open(pl.program, true); showTab('build', true); },
@@ -1244,7 +1246,7 @@ const progEd = PG.editor({
   // (Start once the controller holds the new program: its Program text shows it a moment after the load.)
   start: () => new Promise(r => setTimeout(r, 1200)).then(() => post('button', 'Start program', 'press')),
 });
-let cookTab = null, fromAI = false, aiAskedPlan = null;  // the tab picked here (remembered in this browser); the stages came from the AI
+let cookTab = null, fromAI = false, aiAskedPlan = null, formOpen = false;  // the tab picked here (remembered in this browser); the stages came from the AI
 try { cookTab = localStorage.getItem('smoker-cook-tab'); } catch (e) { /* private window: not remembered */ }
 const aiReady = () => !!(AI && LOCAL && AI.provider && AI.key);
 function showTab(t, open) {
@@ -1252,12 +1254,26 @@ function showTab(t, open) {
   if (!open) fromAI = false;
   renderProg();
 }
+// While a program runs the cook builder folds behind "Change the plan"; on a phone the step editor starts folded
+// under "Adjust the steps" (a preset and Start are the quick way), and opens for the AI's plan or unsent edits.
+const PHONE = () => !!(window.matchMedia && matchMedia('(max-width:560px)').matches);
+function planFold(busy) {
+  if (!busy) formOpen = false;
+  const form = $('cookform'); if (form) form.hidden = busy && !formOpen;
+  const chg = $('progchg');
+  if (chg) { chg.hidden = !busy; chg.textContent = formOpen ? 'Hide the plan' : 'Change the plan'; chg.setAttribute('aria-expanded', String(!!formOpen)); }
+  const adj = $('progadj');
+  if (adj && !adj.dataset.set) { adj.dataset.set = '1'; adj.open = !PHONE(); }
+  if (adj && (fromAI || progEd.state.touched)) adj.open = true;
+}
 function renderProg() {
   const st = T('Program state') || 'Idle', status = T('Program status'), err = T('Program error'), txt = E('text', 'Program');
   const run = st === 'Running', paused = st === 'Paused', known = !!E('text_sensor', 'Program state');
   const b = (name, label, ok, pri, confirm) => E('button', name) ? `<button class="btn${armed[name] ? ' arm' : pri ? ' pri' : ''}" data-a="press" data-n="${esc(name)}"${confirm ? ' data-confirm="1"' : ''}${known && !ok ? ' disabled' : ''}>${armed[name] ? 'Tap again to ' + label.toLowerCase() : label}</button>` : '';
   // (No "Program" text: firmware too old to take a program from this page. Build it yourself is hidden, not a dead end.)
-  const tab = !txt ? 'ai' : cookTab === 'ai' || cookTab === 'build' ? cookTab : aiReady() && !str(txt) && !run && !paused ? 'ai' : 'build';
+  // (A phone starts on Build it yourself: pick a preset, then Start.)
+  const tab = !txt ? 'ai' : cookTab === 'ai' || cookTab === 'build' ? cookTab : aiReady() && !str(txt) && !run && !paused && !PHONE() ? 'ai' : 'build';
+  planFold(run || paused);
   { const bt = $('ctab-build'); if (bt) bt.hidden = !txt; }
   [['ai', 'aiplan'], ['build', 'cookbuild']].forEach(([k, id]) => {
     const t = $('ctab-' + k); if (t) { t.setAttribute('aria-selected', String(tab === k)); t.tabIndex = tab === k ? 0 : -1; }
@@ -1269,7 +1285,9 @@ function renderProg() {
   put('progstat', `${status ? `<p style="margin:0">${esc(status)}</p>` : ''}${err ? `<p class="err" role="alert">The controller says: ${esc(err)}</p>` : ''}
     ${txt ? '' : '<p class="note">This controller\'s firmware is too old to take a cook program from this page: update it (<a href="#" data-a="opencard" data-c="dev">Setup › Maintenance</a>), or load programs from Home Assistant.</p>'}`);
   if (txt) progEd.render(); else if ($('progedit').innerHTML) { $('progedit').innerHTML = ''; $('progedit')._h = ''; }
-  put('progbtns', `<div class="btns">${b('Start program', 'Start program', !run && !paused, !progEd.state.touched)}${b('Pause program', 'Pause', run)}${b('Resume program', 'Resume', paused, true)}${b('Skip program step', 'Skip step', run || paused, false, true)}${b('Stop program', 'Stop', run || paused, false, true)}</div>`);
+  // Only what can be done now: Start when idle; Pause or Resume, Skip step and Stop while a program runs.
+  const idleNow = !run && !paused;
+  put('progbtns', `<div class="btns">${!known || idleNow ? b('Start program', 'Start program', idleNow, !progEd.state.touched) : ''}${!known || run ? b('Pause program', 'Pause', run) : ''}${!known || paused ? b('Resume program', 'Resume', paused, true) : ''}${!known || !idleNow ? b('Skip program step', 'Skip step', run || paused, false, true) + b('Stop program', 'Stop', run || paused, false, true) : ''}</div>`);
   const P = LOCAL && LOCAL.plan, sum = [run || paused ? 'program ' + st.toLowerCase() : str(txt) ? 'program loaded' : '',
     P && P.serve_by && P.serve_by * 1000 > Date.now() ? 'serve by ' + atClock(P.serve_by) : ''].filter(Boolean).join(' · ');
   const cs = $('cooksub'); if (cs && cs.textContent !== sum) cs.textContent = sum;
@@ -2317,7 +2335,10 @@ function renderAI() {
   // The AI section is there whenever the firmware has the AI; until a provider and key are set, it says how.
   if (sect) sect.hidden = !A;
   if (nav) nav.hidden = !A;
-  if (A) SECT.want('ai', !ready, ready ? '' : 'not set up');
+  // Until a provider and key are set the AI section stays out of the page and the bar: Setup › AI is where it's set
+  // up (Plan's "Plan with AI" says so too).
+  SECT.away('ai', !ready);
+  if (A) SECT.want('ai', false, '');
   if (A && !ready) {
     put('aisub', '');
     put('aiadv', `<h3>Not set up yet</h3><p class="note" style="margin-top:0">Set up the AI with your own key (Gemini, Claude or OpenAI): advice during a cook, Plan with AI and label reading.</p>
@@ -2406,7 +2427,7 @@ const SECT = (() => {
   const COOKING = ['food', 'cook', 'charcoal', 'chart', 'ai', 'journal', 'setup'];
   let mine = {};
   try { mine = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { /* private window: not remembered */ }
-  const dflt = {}, sums = {}, peek = {};
+  const dflt = {}, sums = {}, peek = {}, gone = {};  // gone: a section with nothing to offer yet (the AI before it's set up)
   const sec = k => document.querySelector(`[data-sect="${k}"]`);
   let inSetup = false, pushed = false, after = null, pin = null, cur = null;
   // The section bar sticks under Home Assistant's site bar when there is one (the home-dashboards project).
@@ -2492,7 +2513,7 @@ const SECT = (() => {
   }
   function show() {
     document.documentElement.classList.toggle('basic', basic);
-    document.querySelectorAll('[data-sect]').forEach(s => s.classList.toggle('mode-off', basic && !BASIC.includes(s.dataset.sect)));
+    document.querySelectorAll('[data-sect]').forEach(s => s.classList.toggle('mode-off', (basic && !BASIC.includes(s.dataset.sect)) || !!gone[s.dataset.sect]));
     const bar = document.getElementById('secbar');
     if (bar) bar.querySelectorAll('a[href^="#"]').forEach(a => {
       const s = document.getElementById(a.getAttribute('href').slice(1));
@@ -2607,6 +2628,8 @@ const SECT = (() => {
     show();
   }
   // How a section starts unless this browser chose (folded or not), and the line its heading shows while folded.
+  // Leave a section (and its entry in the section bar) out while it has nothing to offer.
+  function away(k, g) { g = !!g; if (!!gone[k] === g) return; gone[k] = g; show(); }
   function want(k, folded, summary) { dflt[k] = !!folded; if (summary != null) sums[k] = summary; apply(k); }
   let was = null;
   function order(cooking) {
@@ -2618,7 +2641,7 @@ const SECT = (() => {
       const a = bar && bar.querySelector(`a[href="#${s.id}"]`); if (a) bar.appendChild(a);
     });
   }
-  return { init, want, order, toggle, openSetup, closeSetup, inSetup: () => inSetup, basic: () => basic, mode };
+  return { init, want, away, order, toggle, openSetup, closeSetup, inSetup: () => inSetup, basic: () => basic, mode };
 })();
 // ==== END page sections (shared block) ====
 

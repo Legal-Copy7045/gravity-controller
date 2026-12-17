@@ -33,6 +33,11 @@ Two units on one grill, and the smoker box: the controller and the touch screen 
 - Dashboards: the controller's Setup links to the Smoker dashboard (when it knows its address); Plan's buttons read
   "Load plan" and "Add food"; the temperature chart no longer shows an empty reading label in its corner; the
   journal's stars and taste tags are larger on a phone.
+- Dashboards (your choices from the walkthrough): the AI section stays out of the page and the section bar until the
+  AI is set up (on the controller a provider and key, in Home Assistant the Smoker package); while a program runs the
+  cook builder folds behind "Change the plan" and only Pause or Resume, Skip step and Stop show (Start only when
+  idle); on a phone, Build it yourself opens first and its step editor folds under "Adjust the steps", so a preset
+  and Start program are the quick way to start a cook.
 
 ## [1.9.1] - 2026-12-17
 

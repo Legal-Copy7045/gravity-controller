@@ -306,6 +306,8 @@ details.je[open]>summary.jsum::after{transform:rotate(-135deg);top:12px}
 .ck-stat:empty{display:none}
 .row.ck-preset{border-top:0;padding-top:0;margin-bottom:8px}
 .ck-from{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;color:var(--ink-2)}
+.ck-adj{margin:4px 0 8px}.ck-adj>summary{cursor:pointer;font-weight:600;color:var(--ink-2);min-height:40px;display:flex;align-items:center}.ck-adj>summary:hover{color:var(--page)}
+.ck-chg{margin:0 0 10px}
 .row.ck-preset select{min-width:0;flex:0 1 auto;max-width:62%}
 .fds{display:flex;flex-direction:column;margin-top:8px}
 .fd{padding:10px 0;border-top:1px solid var(--line)}
@@ -1095,6 +1097,7 @@ window.act = {
   wrap(key) { const p = PROBES.find(x => x.key === key); const e = E(p.label + ' wrapped', ['switch']); e && H().call('switch', 'toggle', e).catch(fail); },
   preset(v) { progEd.state.touched = false; progEd.state.mode = 'steps'; progEd.state.sent = null; const e = E('Program preset', ['select']); e && H().call('select', 'select_option', e, { option: v }).then(() => toast('Preset loaded')).catch(fail); },
   // Build the cook: Plan with AI or Build it yourself (`open`: show the controller's program as steps).
+  chgPlan() { formOpen = !formOpen; renderProgram(); },
   cookTab(t, open) {
     cookTab = t; try { localStorage.setItem('smoker-cook-tab', t); } catch (e) { /* not remembered */ }
     fromAI = !!open;
@@ -1582,19 +1585,32 @@ const progEd = PG.editor({
   idle: () => !/Running|Paused/.test(val(E('Program state', ['sensor'])) || ''),
   start: () => new Promise(r => setTimeout(r, 1200)).then(() => esph('start_program', {})),
 });
-let cookTab = null, aiSeen = null, fromAI = false;  // the tab picked here (remembered in this browser); when the AI plan
+let cookTab = null, aiSeen = null, fromAI = false, formOpen = false;  // the tab picked here (remembered in this browser); when the AI plan
 // last changed; the stages shown came from it
 try { cookTab = localStorage.getItem('smoker-cook-tab'); } catch (e) { /* private window: not remembered */ }
 const stepNo = n => `<span class="ck-n" aria-hidden="true">${n}</span>`;
+// While a program runs the cook builder folds behind "Change the plan"; on a phone the step editor starts folded
+// under "Adjust the steps" (a preset and Start are the quick way), and opens for the AI's plan or unsent edits.
+const PHONE = () => !!(window.matchMedia && matchMedia('(max-width:560px)').matches);
+function planFold(busy) {
+  if (!busy) formOpen = false;
+  const form = $('cookform'); if (form) form.hidden = busy && !formOpen;
+  const chg = $('progchg');
+  if (chg) { chg.hidden = !busy; chg.textContent = formOpen ? 'Hide the plan' : 'Change the plan'; chg.setAttribute('aria-expanded', String(!!formOpen)); }
+  const adj = $('progadj');
+  if (adj && !adj.dataset.set) { adj.dataset.set = '1'; adj.open = !PHONE(); }
+  if (adj && (fromAI || progEd.state.touched)) adj.open = true;
+}
 function renderProgram() {
   const st = val(E('Program state', ['sensor'])) || 'Idle', status = val(E('Program status', ['sensor'])) || '';
   const preset = S(E('Program preset', ['select'])), err = val(E('Program error', ['sensor']));
   const opts = preset ? (preset.attributes.options || []) : [];
   const running = st === 'Running', paused = st === 'Paused', txt = val(E('Program', ['text']));
   if (!$('progedit')) $('progcard').innerHTML = `<h3 id="proghead"></h3>
+    <button type="button" class="btn ck-chg" id="progchg" onclick="act.chgPlan()" aria-controls="cookform" hidden></button><div id="cookform">
     <div class="ctabs" role="tablist" aria-label="How to build the cook"><button type="button" role="tab" id="ctab-ai" aria-controls="cookai" onclick="act.cookTab('ai')">Plan with AI</button><button type="button" role="tab" id="ctab-build" aria-controls="cookbuild" onclick="act.cookTab('build')">Build it yourself</button></div>
     <div id="cookai" role="tabpanel" aria-labelledby="ctab-ai"></div>
-    <div id="cookbuild" role="tabpanel" aria-labelledby="ctab-build"><div id="progfrom"></div><div id="progpreset"></div><div id="progedit" class="pe"></div></div>
+    <div id="cookbuild" role="tabpanel" aria-labelledby="ctab-build"><div id="progfrom"></div><div id="progpreset"></div><details id="progadj" class="ck-adj"><summary>Adjust the steps</summary><div id="progedit" class="pe"></div></details></div></div>
     <div id="progstat" class="ck-stat"></div><div id="progbtns"></div>`;
   // A new plan from the AI: its stages open in the step editor, to check or change before Start.
   const ap = S(byName('Smoker AI plan', ['input_text'])), apAt = ap ? ap.last_changed : null;
@@ -1604,7 +1620,9 @@ function renderProgram() {
     else { cookTab = 'build'; fromAI = true; progEd.open(); }
   }
   if (apAt) aiSeen = apAt;
-  const tab = cookTab === 'ai' || cookTab === 'build' ? cookTab : hasPkg() && !txt && !running && !paused ? 'ai' : 'build';
+  // (A phone starts on Build it yourself: pick a preset, then Start.)
+  const tab = cookTab === 'ai' || cookTab === 'build' ? cookTab : hasPkg() && !txt && !running && !paused && !PHONE() ? 'ai' : 'build';
+  planFold(running || paused);
   [['ai', 'cookai'], ['build', 'cookbuild']].forEach(([k, id]) => {
     const b = $('ctab-' + k); if (b) { b.setAttribute('aria-selected', String(tab === k)); b.tabIndex = tab === k ? 0 : -1; }
     const pane = $(id); if (pane) pane.hidden = tab !== k;
@@ -1616,11 +1634,12 @@ function renderProgram() {
   progEd.render();
   put('progstat', `${status ? `<div class="small">${esc(status)}</div>` : ''}
     ${err ? `<div class="err" role="alert">The controller says: ${esc(err)}</div>` : ''}`);
-  put('progbtns', `<div class="btns">
-      <button class="btn${progEd.state.touched ? '' : ' pri'}" onclick="act.prog('start_program')" ${running ? 'disabled' : ''}>Start program</button>
-      <button class="btn" onclick="act.prog(${paused ? "'resume_program'" : "'pause_program'"})" ${!(running || paused) ? 'disabled' : ''}>${paused ? 'Resume' : 'Pause'}</button>
-      <button class="btn" onclick="act.prog('skip_step')" ${!(running || paused) ? 'disabled' : ''}>Skip step</button>
-      <button class="btn" onclick="act.prog('stop_program')" ${!(running || paused) ? 'disabled' : ''}>Stop</button>
+  // Only what can be done now: Start when idle; Pause or Resume, Skip step and Stop while a program runs.
+  put('progbtns', `<div class="btns">${!(running || paused) ? `
+      <button class="btn${progEd.state.touched ? '' : ' pri'}" onclick="act.prog('start_program')">Start program</button>` : `
+      <button class="btn${paused ? ' pri' : ''}" onclick="act.prog(${paused ? "'resume_program'" : "'pause_program'"})">${paused ? 'Resume' : 'Pause'}</button>
+      <button class="btn" onclick="act.prog('skip_step')">Skip step</button>
+      <button class="btn" onclick="act.prog('stop_program')">Stop</button>`}
     </div>`);
   const serve = val(byName('Smoker serve by', ['input_datetime'])), sv = serve ? Date.parse(serve.replace(' ', 'T')) : NaN;
   const sum = [running || paused ? 'program ' + st.toLowerCase() : txt && !/^(unknown|unavailable)$/.test(txt) ? 'program loaded' : '',
@@ -2929,7 +2948,7 @@ const SECT = (() => {
   const COOKING = ['food', 'cook', 'charcoal', 'chart', 'ai', 'journal', 'setup'];
   let mine = {};
   try { mine = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { /* private window: not remembered */ }
-  const dflt = {}, sums = {}, peek = {};
+  const dflt = {}, sums = {}, peek = {}, gone = {};  // gone: a section with nothing to offer yet (the AI before it's set up)
   const sec = k => document.querySelector(`[data-sect="${k}"]`);
   let inSetup = false, pushed = false, after = null, pin = null, cur = null;
   // The section bar sticks under Home Assistant's site bar when there is one (the home-dashboards project).
@@ -3015,7 +3034,7 @@ const SECT = (() => {
   }
   function show() {
     document.documentElement.classList.toggle('basic', basic);
-    document.querySelectorAll('[data-sect]').forEach(s => s.classList.toggle('mode-off', basic && !BASIC.includes(s.dataset.sect)));
+    document.querySelectorAll('[data-sect]').forEach(s => s.classList.toggle('mode-off', (basic && !BASIC.includes(s.dataset.sect)) || !!gone[s.dataset.sect]));
     const bar = document.getElementById('secbar');
     if (bar) bar.querySelectorAll('a[href^="#"]').forEach(a => {
       const s = document.getElementById(a.getAttribute('href').slice(1));
@@ -3130,6 +3149,8 @@ const SECT = (() => {
     show();
   }
   // How a section starts unless this browser chose (folded or not), and the line its heading shows while folded.
+  // Leave a section (and its entry in the section bar) out while it has nothing to offer.
+  function away(k, g) { g = !!g; if (!!gone[k] === g) return; gone[k] = g; show(); }
   function want(k, folded, summary) { dflt[k] = !!folded; if (summary != null) sums[k] = summary; apply(k); }
   let was = null;
   function order(cooking) {
@@ -3141,7 +3162,7 @@ const SECT = (() => {
       const a = bar && bar.querySelector(`a[href="#${s.id}"]`); if (a) bar.appendChild(a);
     });
   }
-  return { init, want, order, toggle, openSetup, closeSetup, inSetup: () => inSetup, basic: () => basic, mode };
+  return { init, want, away, order, toggle, openSetup, closeSetup, inSetup: () => inSetup, basic: () => basic, mode };
 })();
 // ==== END page sections (shared block) ====
 
@@ -3152,7 +3173,8 @@ function placeSections() {
   const conn = val(E('Grill connected', ['binary_sensor'])) === 'on', rel = val(E('Release', ['sensor']));
   SECT.want('setup', true, `${conn ? 'grill connected' : 'grill not connected'}${rel ? ' · controller ' + rel : ''}`);
   const ai = byName('Smoker AI advisor', ['input_boolean']);
-  SECT.want('ai', !hasPkg() || val(ai) !== 'on', hasPkg() ? (val(ai) === 'on' ? '' : 'off') : 'needs the Smoker package');
+  SECT.away('ai', !hasPkg());  // the AI comes with the Smoker package: no section until it's installed
+  SECT.want('ai', val(ai) !== 'on', val(ai) === 'on' ? '' : 'off');
   SECT.want('journal', cooking, 'past cooks');
 }
 // Setup's line about the controller's own page links to it (its address from Home Assistant's device registry).

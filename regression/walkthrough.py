@@ -234,6 +234,9 @@ def crawl(esphome_python=None, pages=("device", "ha")):
     from playwright.sync_api import sync_playwright
     shots = OUT / "shots"
     shots.mkdir(parents=True, exist_ok=True)
+    # Start clean: a screenshot left from an earlier run (a section since removed) would reach the reviewers.
+    for old in shots.glob("*.png"):
+        old.unlink()
     inventory, results, problems = {"widths": WIDTHS, "modes": MODES, "views": []}, [], []
     procs = []
     try:
