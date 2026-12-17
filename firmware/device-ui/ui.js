@@ -378,7 +378,6 @@ const ACT = {
     e.tags = TASTE.flat().filter(x => t.has(x)); renderJournal();
     await jpost(e.id, { tags: e.tags });
   },
-  async jnote(el) { const f = $('jn-' + el.dataset.id); if (!f) return; await jpost(el.dataset.id, { notes: f.value.slice(0, 99) }); delete f.dataset.dirty; toast('Saved'); },
   async jdel(el) {
     const k = 'del' + el.dataset.id;
     // (Never one tap: the first arms it, a second within 10 s removes the cook.)
@@ -429,6 +428,7 @@ function wire() {
   doc.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && ACT[b.dataset.a]) { if (b.tagName === 'A') e.preventDefault(); ACT[b.dataset.a](b); } });
   doc.addEventListener('change', e => {
     const t = e.target, n = t.dataset && t.dataset.n;
+    if (t.dataset && t.dataset.jn) { jnoteSave(t); return; }
     if (t.dataset && t.dataset.c === 'aiprov') { ACT.aiprov(t); return; }
     if (t.id === 'servein' || t.id === 'restin') { ACT.plansave(t.id); return; }  // (saved as it changes, as on Home Assistant)
     if (t.dataset && t.dataset.c === 'route') { local('settings', { route: t.value }).then(d => { LOCAL = d; renderLocal(); toast('Notifications: ' + t.selectedOptions[0].text); }).catch(err => { if (/PIN/.test(err.message)) needPin(); else toast(err.message); }); return; }
@@ -437,7 +437,10 @@ function wire() {
     if (t.dataset.c === 'select') post('select', n, 'set', { option: t.value }).then(ok => ok && toast(n + ': ' + t.value));
     else if (t.dataset.c === 'number') { delete t.dataset.dirty; setNum(n, parseFloat(t.value)); }
   });
-  doc.addEventListener('input', e => { if (e.target.id) e.target.dataset.dirty = '1'; });
+  doc.addEventListener('input', e => {
+    const t = e.target; if (t.id) t.dataset.dirty = '1';
+    if (t.dataset && t.dataset.jn) { const st = $('jns-' + t.dataset.jn); if (st) st.textContent = 'Saving…'; clearTimeout(jnWait[t.dataset.jn]); jnWait[t.dataset.jn] = setTimeout(() => jnoteSave(t), 1500); }
+  });
   doc.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const k = { heropit: 'heroset', timerin: 'timer', ipin: 'ip', pinin: 'login', pin2: 'pinset', geoq: 'geo', aimodel: 'aimodel' }[e.target.id]; if (k) ACT[k](); });
   doc.addEventListener('focusout', () => setTimeout(render, 0));  // redraw what was held back while a field had focus
   // (the section bar marks the section in view: SECT)
@@ -708,7 +711,7 @@ function renderFood(u) {
       ${pulled ? row('Ready to slice', rest != null ? (rest <= 0 ? 'now' : 'in ' + mins(rest)) : 'measuring…') : ''}
       ${(() => { const bits = [prot && !/^Auto/i.test(prot) ? prot : '', num(w) > 0 ? fmt(num(w), 1) + ' ' + (w.uom || (isF() ? 'lb' : 'kg')) : '', src].filter(Boolean);
         // (The cut, weight and probe are set in one place: Plan > Foods. Edit opens this food there.)
-        return `<div class="row adv"><span class="small muted">${esc(bits.join(' · ') || 'Cut, weight and probe not set')}</span><button class="btn" data-a="openfood" data-n="${i}" aria-label="Edit ${esc(fname || L)}">Edit</button></div>`; })()}
+        return `<div class="row adv"><span class="small muted">${esc(bits.join(' · ') || 'Cut, weight and probe not set')}</span><button class="btn" data-a="openfood" data-n="${i}" aria-label="Edit ${esc(fname || L)}">Edit food</button></div>`; })()}
       <details class="more" data-k="more${i}"><summary>Food details</summary>
         ${tog(L + ' wrapped', 'Wrapped')}${tog(L + ' pulled', 'Off the grill, resting')}
         ${rate ? row('Rising', num(rate) != null ? fmt(num(rate), 1) + ' ' + esc(rate.uom || '') : '--') : ''}
@@ -1082,7 +1085,7 @@ const PG = (() => {
         line('Then', `<select id="ps-wrap" data-ps="wrap" aria-label="Wrap">${opt(WRAPS, v.wrap)}</select>`) + line('And finish at', T('t2', 'Finish at', 1) + ' until it reaches ' + T('d2', 'Done at'));
       return `<div class="ps">
         ${line('Food', `<select id="ps-cut" data-ps="cut" aria-label="Food">${opt(COOKS.map(x => [x[0], x[1]]), v.cut)}</select>`)}
-        ${kind === '321' ? '' : line('Watch', `<select id="ps-probe" data-ps="probe" aria-label="Watch: the food the cook follows">${opt(labels.map((l, j) => [j + 1, l]), v.probe)}</select>`)}
+        ${kind === '321' ? '' : line('Follow food', `<select id="ps-probe" data-ps="probe" aria-label="Follow food: the food the cook follows">${opt(labels.map((l, j) => [j + 1, l]), v.probe)}</select>`)}
         ${stages}
         ${line('When it\'s done', `<select id="ps-after" data-ps="after" aria-label="When it's done">${opt([['hold', 'Keep it warm at ' + (f ? '200' : '93') + u], ['off', 'Turn the grill off']], v.after)}</select>`)}
         <p class="pe-hint">${h(c[4])}${v.wrap !== 'none' && kind === 'two' ? ' You get a notification when it\'s time to wrap.' : ''}</p>
@@ -1380,6 +1383,19 @@ const COLORS = ['var(--pit)', 'var(--muted)', 'var(--food1, #2563eb)', 'var(--fo
 async function loadHistory() { try { HIST = await local('history?hours=' + chartHours); } catch (e) { /* older firmware */ } drawChart(); }
 async function loadJournal() { try { JOURNAL = await local('journal'); } catch (e) { /* older firmware */ } renderJournal(); renderShare(); }
 async function loadCommunity() { try { COMMUNITY = await local('community'); } catch (e) { /* offline */ } renderPlan(); }
+// Journal notes save themselves: a moment after typing stops, and when the box is left (no Save button). The page
+// isn't redrawn for it, so the caret stays put.
+const jnWait = {};
+async function jnoteSave(f) {
+  const id = f.dataset.jn; clearTimeout(jnWait[id]); delete jnWait[id];
+  const v = f.value.slice(0, 99), e = (JOURNAL.entries || []).find(x => x.id === id), st = $('jns-' + id);
+  if (e && (e.notes || '') === v) { if (f.value.slice(0, 99) === v) delete f.dataset.dirty; return; }
+  try {
+    await local('journal/' + id, { notes: v }); if (e) e.notes = v;
+    if (f.value.slice(0, 99) === v) delete f.dataset.dirty;
+    if (st) st.textContent = 'Saved.';
+  } catch (err) { if (st) st.textContent = 'Not saved yet.'; if (/PIN/.test(err.message)) needPin(); else toast(err.message); }
+}
 async function jpost(path, body) { try { JOURNAL = await local('journal/' + path, body); renderJournal(); renderShare(); return true; } catch (e) { if (/PIN/.test(e.message)) needPin(); else toast(e.message); return false; } }
 async function sharePost(path, body) { try { JOURNAL = await local(path, body || {}); renderJournal(); renderShare(); return true; } catch (e) { if (/PIN/.test(e.message)) needPin(); else toast(e.message); return false; } }
 const tF = c => c == null ? null : (isF() ? c * 9 / 5 + 32 : c);
@@ -2036,8 +2052,8 @@ function renderJournal() {
       <div class="btns"><button class="btn" data-a="jreplay" data-id="${esc(e.id)}">Replay</button><button class="btn" data-a="jimg" data-id="${esc(e.id)}" aria-label="Share image: a picture of this cook" title="A picture of this cook (its chart, times and stars) to send or save">Share image</button></div>
       <details class="more jtaste" data-k="t${e.id}" data-id="${esc(e.id)}"${String(e.id) === tasteOpen ? ' open' : ''}><summary>How was it?${(e.tags || []).length ? ' · ' + esc(e.tags.join(', ')) : ''}${e.notes ? ' · ' + esc(e.notes.slice(0, 40)) + (e.notes.length > 40 ? '…' : '') : ''}</summary>
         <div class="taste">${TASTE.map((g, k) => `<span class="grp">${TASTE_GROUPS[k]}</span>` + g.map(t => `<button aria-pressed="${(e.tags || []).includes(t)}" data-a="jtag" data-id="${e.id}" data-t="${t}">${t}</button>`).join('')).join('')}</div>
-        <label class="jnote"><span class="small muted">Notes: bark, tenderness, what you'd change</span><textarea id="jn-${e.id}" rows="2" maxlength="99" aria-label="Notes">${esc(e.notes || '')}</textarea></label>
-        <div class="btns"><button class="btn pri" data-a="jnote" data-id="${e.id}">Save notes</button></div></details>
+        <label class="jnote"><span class="small muted">Notes: bark, tenderness, what you'd change</span><textarea id="jn-${e.id}" data-jn="${e.id}" rows="2" maxlength="99" aria-label="Notes">${esc(e.notes || '')}</textarea></label>
+        <p class="note jns" id="jns-${e.id}" aria-live="polite">Saved as you type.</p></details>
       <div class="btns jdel"><button class="btn lnk${armed['del' + e.id] ? ' arm' : ''}" data-a="jdel" data-id="${e.id}">${armed['del' + e.id] ? 'Tap again to remove' : 'Remove this cook'}</button></div></details>`;
   };
   put('journal', state + ask + (list.length ? shown.map(ent).join('') + (list.length > shown.length ? `<div class="btns"><button class="btn" onclick="journalAll=true;renderJournal()">Show older (${list.length - shown.length})</button></div>` : '')
@@ -2307,7 +2323,7 @@ function renderAI() {
 // Assistant's): tests/render_page.py checks. Both pages have the same sections (data-sect), in the same order, and
 // every section folds from its heading. Planning comes first while nothing is cooking; during a cook, the cook does.
 // A section's starting fold is set by the page (SECT.want); a fold this browser chooses is remembered and wins.
-// Setup is a page of its own: the gear button (beside Basic / Advanced, above the section bar) shows it alone, without
+// Setup is a page of its own: the section bar's last entry (Setup, with the gear) shows it alone, without
 // the section bar or that row, with one "Back to the cook" at its top, so the cook isn't buried under settings; the
 // browser's (and the phone's) back returns too.
 const SECT = (() => {
@@ -2484,7 +2500,15 @@ const SECT = (() => {
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; mark(); }); }, { passive: true });
     window.addEventListener('resize', () => { cur = null; barH(); mark(); });
     barH();
-    // Basic / Advanced and the Setup gear: one row just above the section bar (not on the Setup page itself).
+    // Setup: the section bar's last entry (Basic too); it opens Setup's own page.
+    const stp = sec('setup');
+    if (bar && stp && !document.getElementById('setupbtn')) {
+      const g = document.createElement('a'); g.href = '#' + stp.id; g.id = 'setupbtn'; g.className = 'setupnav';
+      g.setAttribute('aria-expanded', 'false');
+      g.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-setup"/></svg>Setup';
+      bar.appendChild(g);
+    }
+    // Basic / Advanced: just above the section bar (not on the Setup page itself).
     if (bar && !document.getElementById('modesw')) {
       const row = document.createElement('div'); row.className = 'viewrow'; row.id = 'viewrow';
       const sw = document.createElement('div');
@@ -2492,11 +2516,7 @@ const SECT = (() => {
       sw.innerHTML = '<button type="button" data-mode="basic" title="The essentials, like the Char-Griller app">Basic</button>' +
         '<button type="button" data-mode="advanced" title="Everything: programs, AI, charcoal, planning, the journal">Advanced</button>';
       sw.addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) mode(b.dataset.mode === 'basic'); });
-      const g = document.createElement('button'); g.type = 'button'; g.id = 'setupbtn'; g.className = 'btn setupbtn';
-      g.setAttribute('aria-expanded', 'false');
-      g.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-setup"/></svg>Setup';
-      g.addEventListener('click', () => { if (inSetup) closeSetup(); else openSetup(); });
-      row.append(sw, g);
+      row.append(sw);
       bar.parentNode.insertBefore(row, bar);
     }
     const st = sec('setup'), h = st && st.querySelector('h2.sec');

@@ -512,7 +512,7 @@ def basic_mode(fr):
     if set(vis) - {"food", "chart"} or "food" not in vis or "chart" not in vis:
         fails.append(f"basic mode: sections shown {vis}")
     links = fr.evaluate("""() => [...document.querySelectorAll('#secbar a')].filter(a => a.offsetParent !== null).map(a => a.textContent.trim())""")
-    if set(links) != {"Food", "Temperatures"}:
+    if links != ["Food", "Temperatures", "Setup"]:  # (Setup is the bar's last entry, in Basic too)
         fails.append(f"basic mode: section bar {links}")
     if fr.evaluate("[...document.querySelectorAll('.adv')].some(e => e.offsetParent !== null)"):
         fails.append("basic mode: advanced parts of the food cards still shown")
@@ -907,11 +907,19 @@ def main():
                 if "Sharing with Open Pitmaster is on" not in js[0] or "Open Setup" not in js[0] \
                         or js[1] != ["Contribute this cook", "Don't contribute"]:
                     failures.append(f"{scheme}/{name}: journal sharing line / choice: {js!r}")
-                # Remove this cook: a quiet link at the end of each entry, away from Save notes; two taps.
+                # The notes save themselves (no Save button): leaving the box sends them.
+                jn = fr.evaluate("""async () => { const t = document.querySelector('#jlist textarea[data-jn]'); if (!t) return 'no notes box';
+                    if (document.querySelector('#jlist [data-act=note]')) return 'a Save notes button is still there';
+                    const n0 = window.parent.calls.length; t.value = 'Bark set early'; t.dispatchEvent(new Event('input', {bubbles: true}));
+                    t.dispatchEvent(new Event('change', {bubbles: true})); await new Promise(r => setTimeout(r, 300));
+                    const c = window.parent.calls.slice(n0).filter(c => c[0] === 'api' && c[2] === 'POST' && /journal\//.test(c[1] || ''));
+                    return c.length ? 'ok' : 'not saved: ' + JSON.stringify(window.parent.calls.slice(n0)).slice(0, 200); }""")
+                if jn != "ok":
+                    failures.append(f"{scheme}/{name}: journal notes save themselves: {jn}")
+                # Remove this cook: a quiet link at the end of each entry; two taps.
                 rm = fr.evaluate("""async () => { const je = document.querySelector('#jlist .je'); if (!je) return 'no entry';
-                    const b = je.lastElementChild.querySelector('[data-act=jdel]'), save = je.querySelector('[data-act=note]');
+                    const b = je.lastElementChild.querySelector('[data-act=jdel]');
                     if (!b || !b.classList.contains('lnk')) return 'not the last thing in the entry';
-                    if (save && save.parentElement.contains(b)) return 'next to Save notes';
                     const n0 = window.parent.calls.length; b.click(); await new Promise(r => setTimeout(r, 200));
                     const del = () => window.parent.calls.slice(n0).filter(c => c[0] === 'api' && c[2] === 'DELETE').length;
                     if (del()) return 'removed on the first tap';
@@ -953,7 +961,7 @@ def main():
                     return r; }""")
                 if not photo["img"] or photo["pins"] < 6 or "251" not in photo["text"] or "62%" not in photo["text"] or not photo["back"]:
                     failures.append(f"{scheme}/{name}: photo mode {photo}")
-                if checks["secbar"] != ["Food", "Plan", "Charcoal", "Temperatures", "AI", "Journal"]:
+                if checks["secbar"] != ["Food", "Plan", "Charcoal", "Temperatures", "AI", "Journal", "Setup"]:
                     failures.append(f"{scheme}/{name}: section bar {checks['secbar']}")
                 if "Pork shoulder" not in checks["heronext"] or "Poultry" not in checks["heronext"]:
                     failures.append(f"{scheme}/{name}: coming up: {checks['heronext'][:160]!r}")
@@ -972,9 +980,12 @@ def main():
                 if opened != "kept":
                     failures.append(f"{scheme}/{name}: food card fold after redraw: {opened}")
                 src = checks["sources"]
-                if (src.count("<select") != 4 or 'value="sensor.example_probe" selected' not in src or "H5198 probe 4" not in src
+                # Setup shows which probe each food reads (changed in Plan › Foods): only the Home Assistant
+                # thermometer picker is a field here.
+                if (src.count("<select") != 1 or "act.source" in src or "Go to Foods" not in src
+                        or 'value="sensor.example_probe" selected' not in src or "Grill probe 1" not in src
                         or "Porch temperature" not in src or "example_probe_alarm" in src):
-                    failures.append(f"{scheme}/{name}: probe sources: {src[:160]!r}")
+                    failures.append(f"{scheme}/{name}: probe sources ({src.count('<select')} fields): {src[:160]!r}")
                 if src.count("chip exp") != 1:  # the H5198 note
                     failures.append(f"{scheme}/{name}: experimental chips in probe sources: {src.count('chip exp')}")
                 if "Home Assistant" not in checks["probes"]:
@@ -1013,9 +1024,9 @@ def main():
                         failures.append("program card did not re-render on state change")
                     if fr.input_value("#progtext") != "pit 300 until food1 >= 190":
                         failures.append("typed program text was lost on re-render")
-                    # Setup is a page of its own: the gear button beside Basic/Advanced shows it alone, Back returns.
-                    if fr.evaluate("document.querySelector('#secbar a[href=\"#setup\"]') !== null"):
-                        failures.append("section bar still has a Setup chip (it is the gear button now)")
+                    # Setup is a page of its own: the section bar's last entry (with the gear) shows it alone, Back returns.
+                    if fr.evaluate("(() => { const l = [...document.querySelectorAll('#secbar a')]; return l.length && l[l.length - 1].id === 'setupbtn' && l.filter(a => a.getAttribute('href') === '#setup').length === 1; })()") is not True:
+                        failures.append("section bar: Setup isn't its one last entry")
                     fr.click('#setupbtn'); time.sleep(0.3)
                     if fr.evaluate("document.getElementById('setupbtn').getAttribute('aria-expanded')") != "true":
                         failures.append("setup button: aria-expanded not set while Setup is open")
@@ -1173,7 +1184,7 @@ def main():
                         const bs = [...c.querySelectorAll('button.btn')].filter(b => /probe|food|Change|Edit/.test(b.textContent));
                         return { n: c.querySelector('h3').textContent.trim(), btns: bs.map(b => [b.textContent, b.getAttribute('aria-label')]),
                                  row: bs.length ? bs[0].closest('.row').textContent.replace(/\\s+/g, ' ').trim() : '' }; })""")
-                    if (not fc or any(len(c["btns"]) != 1 or c["btns"][0][0] != "Edit" or not (c["btns"][0][1] or "").startswith("Edit ") for c in fc)
+                    if (not fc or any(len(c["btns"]) != 1 or c["btns"][0][0] != "Edit food" or not (c["btns"][0][1] or "").startswith("Edit ") for c in fc)
                             or "Pork shoulder" not in fc[0]["row"] or "lb" not in fc[0]["row"] or "Grill probe 1" not in fc[0]["row"]):
                         failures.append(f"food cards: one Edit with the food, weight and probe on its row: {fc}")
                     fr.evaluate("document.querySelector('#probes .probe button[aria-label^=\"Edit \"]').click()"); time.sleep(0.4)

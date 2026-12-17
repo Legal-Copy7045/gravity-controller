@@ -115,7 +115,7 @@ Pick one or more services:
 
 ## On the device page (no Home Assistant needed)
 
-- **Basic and Advanced:** the switch sits just above the section bar, next to the **Setup** button (the gear). **Basic** is what the Char-Griller app does:
+- **Basic and Advanced:** the switch sits just above the section bar; **Setup** (the gear) is the section bar's last entry, in Basic too. **Basic** is what the Char-Griller app does:
   pit and food temperatures and targets, the timer, Turbo, turning the grill on or off, the fan/lid/turbo state, the
   chart and Setup. **Advanced** adds everything else: Plan, AI, the journal, Charcoal, programs and estimates. A
   browser that hasn't used the page before starts in **Basic**, so switch to **Advanced** to see Plan, AI, Journal and

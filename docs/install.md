@@ -189,7 +189,7 @@ page shows it too.
 ## 5. Food probes: grill, H5198 or anything in Home Assistant
 
 The controller has six food slots, **Food 1** to **Food 6**. Each slot reads one thermometer, chosen with its
-**Food N probe** select (on the dashboard: *Probe sources*):
+**Food N probe** select (on the dashboards: **Edit food** on its Food card, *Plan › Foods*):
 
 | Source | What it is | Defaults |
 |---|---|---|
@@ -205,8 +205,8 @@ name, cut and weight. **Add another probe in it** puts a second slot in the same
 with its own target. Slots with the same **Food N name** are one food: the serve-together plan and its "put it on"
 reminder count it once (at its slowest probe), and alerts name it ("Turkey (breast) is done").
 
-**Choosing Home Assistant thermometers.** On the dashboard, open *Probe sources*, set a slot to *Home Assistant* and
-pick the sensor from the list (temperature sensors, probe-like ones first). Use as many slots as you have probes.
+**Choosing Home Assistant thermometers.** On the dashboard, set a food's probe to *Home Assistant* (*Plan › Foods*,
+**Edit food**), then open *Setup › Probe sources* and pick the sensor from the list (temperature sensors, probe-like ones first). Use as many slots as you have probes.
 Left on the default, slots 3–6 read `sensor.meat_thermometer_temperature_probe_1` … `_4`: if your thermometer's
 entities are named differently, pick them in the list, or change the defaults in the package's *Smoker external
 probe N* template sensors. Behind the scenes slot N follows the helper *Smoker external probe N entity*. A Govee probe
