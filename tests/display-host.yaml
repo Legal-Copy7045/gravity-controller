@@ -41,6 +41,7 @@ esphome:
           id(program_status).publish_state(idle ? "" : "Step 2 of 3: pit 250 until Brisket reaches 203\xC2\xB0" "F");
           id(program_text).publish_state("name: Brisket; pit 225 until food1 >= 165; pit 250 until food1 >= 203; hold 200");
           id(power_prompt).publish_state("Press again within 10 s to turn the grill off");
+          id(timer_left).publish_state(725);
           id(food1_name).publish_state("Brisket");
           id(food1_temp).publish_state(178);
           id(food1_target).publish_state(203);
@@ -107,6 +108,19 @@ globals:
   - id: demo
     type: std::string
 
+# No speaker on a computer: the alarm is a log line.
+script:
+  - id: alarm_sound
+    parameters:
+      urgent: bool
+    then:
+      - logger.log:
+          format: "alarm (%s)"
+          args: ['urgent ? "urgent" : "chime"']
+  - id: alarm_quiet
+    then:
+      - logger.log: "alarm quiet"
+
 interval:
   # Hold the screen asked for (route() would otherwise pick the one that fits the made-up states).
   - interval: 200ms
@@ -118,7 +132,8 @@ interval:
           else if (d == "pit") { id(nav_page) = 2; id(pit_window) = 0; id(nav_since) = now; }
           else if (d == "pit3h") { id(nav_page) = 2; id(pit_window) = 10800; id(nav_since) = now; }
           else if (d == "settings") { id(nav_page) = 7; id(nav_since) = now; }
-          else if (d == "alert") id(alert_text) = "2 14:47\nThe fire may be out\nPit has dropped to 188\xC2\xB0" "F (target 250\xC2\xB0" "F) and is still falling after 20 minutes. Check the hopper and the chute for a hang-up.";
+          else if (d == "glance") { id(glance_hold) = true; }
+          else if (d == "alert") id(alert_text) = "2 14:47 fire_dying\nThe fire may be out\nPit has dropped to 188\xC2\xB0" "F (target 250\xC2\xB0" "F) and is still falling after 20 minutes. Check the hopper and the chute for a hang-up.";
           else if (d == "power") id(power_until) = now + 8200;
 
 lvgl:

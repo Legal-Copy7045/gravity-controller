@@ -134,7 +134,7 @@ Pick one or more services:
   button follows the grill's own on flag (*Grill on*).
 - **Temperatures:** a chart of the pit, the pit target and every food probe for the last 3, 6, 12 or 24 hours. The
   controller keeps one point a minute for 24 hours in memory, so a restart clears it.
-- **Charcoal:** log it as on the dashboard: *Started at*, *It's at*, *Topped up to*, *Added*, *Finished with*.
+- **Charcoal:** log it as on the dashboard: *Level now*, *Topped up to* (also when you light it), *Finished with*.
 - **Plan:** set **Serve by** and the rest time. The controller works out *Light the grill by* from its own estimate
   (set the cut and weight on a Food card) and sends a notification when it's time. Resting and the "ready to slice"
   alert were already on the controller.

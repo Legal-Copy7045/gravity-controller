@@ -9,7 +9,7 @@
 # the substitutions: `smoker` is the start of the controller's entity ids (sensor.smoker_pit_temperature).
 
 substitutions:
-  project_version: "1.8.1"
+  project_version: "1.9.0"
   name: smoker-display
   friendly_name: Smoker display
   smoker: smoker                   # the controller's entity id prefix in Home Assistant
@@ -143,6 +143,41 @@ light:
     output: backlight_pwm
     restore_mode: RESTORE_DEFAULT_ON
     default_transition_length: 250ms
+
+# The speaker header (P6) and its amplifier on the board: an alarm for alerts (a small 8 ohm speaker plugs in there;
+# the case has room for one). Pins from the board's schematic: I2S DIN 41, BCLK 42, LRCLK 2.
+i2s_audio:
+  - id: i2s_out
+    i2s_lrclk_pin: GPIO2
+    i2s_bclk_pin: GPIO42
+
+speaker:
+  - platform: i2s_audio
+    id: spk
+    i2s_audio_id: i2s_out
+    dac_type: external
+    i2s_dout_pin: GPIO41
+
+rtttl:
+  speaker: spk
+  gain: 0.8
+
+# The alarm screens.yaml rings: a chime for an alert worth a look, a louder run for an urgent one.
+script:
+  - id: alarm_sound
+    parameters:
+      urgent: bool
+    then:
+      - if:
+          condition:
+            lambda: return urgent;
+          then:
+            - rtttl.play: "urgent:d=8,o=6,b=180:c,e,g,c7,p,c,e,g,c7,p,c,e,g,c7"
+          else:
+            - rtttl.play: "chime:d=8,o=6,b=140:e,c,p,e,c"
+  - id: alarm_quiet
+    then:
+      - rtttl.stop
 
 binary_sensor:
   - platform: gpio

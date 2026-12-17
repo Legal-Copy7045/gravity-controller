@@ -4,7 +4,7 @@
 # that will never see Home Assistant can include this file alone. Override any substitution.
 
 substitutions:
-  project_version: "1.8.1"
+  project_version: "1.9.0"
   name: gravity980
   friendly_name: Smoker
   temperature_unit: "F"            # F or C: the controller's own unit (HA converts for display anyway)
@@ -827,8 +827,9 @@ cook_assistant:
     # Straight to your phone (ntfy, Pushover, Telegram), as chosen on the device page (Setup > Notifications);
     # home-assistant.yaml adds the copy via Home Assistant. Critical alarms always go direct too.
     - lambda: id(local).notify(title, message, priority, tag);
-    # The newest alert worth a look (priority 1-2) for the smoker display (firmware/display): "P HH:MM", the title
-    # and the message on three lines, cut to Home Assistant's 255 characters.
+    # The newest alert worth a look (priority 1-2) for the smoker display (firmware/display): "P HH:MM tag", the
+    # title and the message on three lines, cut to Home Assistant's 255 characters. The tag (a-z, 0-9, _) lets the
+    # display clear the phone's copy when someone dismisses it there.
     - lambda: |-
         if (priority < 1) return;
         std::string s = std::to_string(priority > 2 ? 2 : priority);
@@ -838,6 +839,10 @@ cook_assistant:
           std::snprintf(b, sizeof(b), " %02d:%02d", t.hour, t.minute);
           s += b;
         }
+        std::string tg;
+        for (char c : tag)
+          if (((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') && tg.size() < 40) tg += c;
+        if (!tg.empty()) s += " " + tg;
         s += "\n" + title + "\n" + message;
         if (s.size() > 255) {
           s.resize(252);

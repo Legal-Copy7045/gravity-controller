@@ -1,7 +1,8 @@
 # Smoker display: what it reads from Home Assistant, what it keeps, and its screens. smoker-display.yaml adds the
 # hardware (the JC3248W535) and the network; tests/display-host.yaml draws the same screens on a computer.
 # Needs the substitutions smoker, temperature_unit, clock_24h and project_version, the ids ip (a text sensor with the
-# address) and backlight (the screen's light), and the two headers (smoker_display.h, display_ui.h) in `includes`.
+# address) and backlight (the screen's light), the scripts alarm_sound (parameter urgent) and alarm_quiet (the
+# speaker, or nothing), and the two headers (smoker_display.h, display_ui.h) in `includes`.
 
 packages:
   food1: !include {file: food.yaml, vars: {n: 1}}
@@ -30,6 +31,23 @@ sensor:
     id: charcoal
     entity_id: sensor.${smoker}_charcoal_level
     internal: true
+  # The controller's kitchen timer (seconds left, sent every 5 s while it runs): counted down here in between.
+  - platform: homeassistant
+    id: timer_left
+    entity_id: sensor.${smoker}_timer_remaining
+    internal: true
+    on_value:
+      - lambda: |-
+          id(timer_val) = x;
+          id(timer_at) = millis();
+
+# The fonts: the built-in Montserrat, and big digits for the glance screen (read from across the patio).
+font:
+  - file: "gfonts://Montserrat@600"
+    id: big_digits
+    size: 88
+    bpp: 4
+    glyphs: "0123456789-\u00B0"
 
 text_sensor:
   - platform: homeassistant
@@ -64,6 +82,34 @@ text_sensor:
     id: power_prompt
     entity_id: sensor.${smoker}_grill_power
     internal: true
+  # The package's rest timer (timer.smoker_rest): its end, counted down on the screen; when it ends, the alert screen
+  # says so (and the alarm rings), as the phone does.
+  - platform: homeassistant
+    id: rest_finish
+    entity_id: timer.smoker_rest
+    attribute: finishes_at
+    internal: true
+  - platform: homeassistant
+    id: rest_state
+    entity_id: timer.smoker_rest
+    internal: true
+    on_value:
+      - lambda: |-
+          using namespace smoker_display;
+          std::string was = id(rest_was);
+          id(rest_was) = x;
+          if (was != "active" || x != "idle") return;
+          auto tn = id(ha_time).now();
+          int64_t end = iso_epoch(id(rest_finish).state);
+          if (!tn.is_valid() || end < 0 || std::llabs(int64_t(tn.timestamp) - end) > 90) return;  // cancelled, not finished
+          char b[24];
+          std::snprintf(b, sizeof(b), "1 %02d:%02d rest", tn.hour, tn.minute);
+          id(alert_text) = std::string(b) + "\nRest complete\nThe meat has rested. Time to slice!";
+          id(alert_seen) = id(alert_text);
+          id(alert_shown_at) = millis();
+          id(alert_rings) = 0;
+          id(nav_page) = -1;
+          lv_display_trigger_activity(id(ui).get_disp());
   # The controller's newest alert ("P HH:MM", title, message). The value it has when the display first hears from
   # Home Assistant is an old one: only a change after that shows the alert screen.
   - platform: homeassistant
@@ -79,7 +125,10 @@ text_sensor:
           }
           if (x != id(alert_seen) && smoker_display::parse_alert(x).valid) {
             id(alert_text) = x;
+            id(alert_shown_at) = millis();
+            id(alert_rings) = 0;
             id(nav_page) = -1;
+            lv_display_trigger_activity(id(ui).get_disp());  // wakes the screen
           }
 
 # ------------------------------------------------------------------ state
@@ -151,6 +200,51 @@ globals:
     type: std::string
   - id: last_values
     type: std::string
+  # Brightness (10-100) by day and from 10 pm to 6 am, and whether alerts ring: set on the settings page, kept.
+  - id: bright_day
+    type: int
+    restore_value: true
+    initial_value: "100"
+  - id: bright_night
+    type: int
+    restore_value: true
+    initial_value: "40"
+  - id: sound_on
+    type: bool
+    restore_value: true
+    initial_value: "true"
+  - id: level_now         # the backlight level last set (-1 = set it again)
+    type: int
+    initial_value: "-1"
+  - id: alert_shown_at    # when the alert on screen came, how often it has rung and when it last did
+    type: uint32_t
+    initial_value: "0"
+  - id: alert_rings
+    type: int
+    initial_value: "0"
+  - id: alert_rang_at
+    type: uint32_t
+    initial_value: "0"
+  - id: ring
+    type: int             # 0 = quiet, 1 = chime, 2 = urgent (alarm_tick decides, the speaker plays it)
+    initial_value: "0"
+  - id: fuel_until        # "Topped up" armed until (millis): a second tap logs it
+    type: uint32_t
+    initial_value: "0"
+  - id: fuel_done_at      # when a top-up was sent (millis), to say so for a few seconds
+    type: uint32_t
+    initial_value: "0"
+  - id: timer_val         # the kitchen timer's seconds left when Home Assistant last said, and when
+    type: float
+    initial_value: "NAN"
+  - id: timer_at
+    type: uint32_t
+    initial_value: "0"
+  - id: rest_was          # the rest timer's state before the latest change
+    type: std::string
+  - id: glance_hold       # keeps the glance screen up (the desktop test build sets it; nothing else does)
+    type: bool
+    initial_value: "false"
 
 script:
   # Show a page someone asked for (food, pit, settings) and note the touch.
@@ -187,12 +281,93 @@ script:
             want = id(nav_page);
           else {
             id(nav_page) = -1;
-            bool cooking = id(cook_active).state == "on" || id(grill_on).state == "on" ||
-                           id(program_state).state == "Running" || id(program_state).state == "Paused";
-            want = cooking ? 0 : 4;
+            // A minute without a touch during a cook: the glance screen (big pit and finish times), dimmed.
+            uint32_t idle = lv_display_get_inactive_time(id(ui).get_disp());
+            want = (id(cook_active).state == "on" || id(grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused") ? (idle >= 60000 || id(glance_hold) ? 8 : 0) : 4;
           }
           if (id(power_until) != 0 && int32_t(id(power_until) - now) <= 0) id(power_until) = 0;
           if (int(id(ui).get_current_page()) != want) id(ui).show_page(want, LV_SCREEN_LOAD_ANIM_NONE, 0);
+      - script.execute: draw
+      - script.execute: screen_power
+      - script.execute: alarm_tick
+
+  # The backlight: full while it's used or an alert is up, dimmed after a minute, off after 5 minutes when nothing is
+  # cooking (a touch on the dark screen only wakes it).
+  - id: screen_power
+    then:
+      - lambda: |-
+          using namespace smoker_display;
+          uint32_t idle = lv_display_get_inactive_time(id(ui).get_disp());
+          auto t = id(ha_time).now();
+          int base = t.is_valid() && night_hour(t.hour) ? id(bright_night) : id(bright_day);
+          int lvl = screen_level(idle, (id(cook_active).state == "on" || id(grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused"), !id(alert_text).empty(), base);
+          shown(id(wake_cover), lvl == 0);
+          if (lvl == id(level_now)) return;
+          id(level_now) = lvl;
+          auto call = lvl == 0 ? id(backlight).turn_off() : id(backlight).turn_on();
+          if (lvl > 0) call.set_brightness(lvl / 100.0f);
+          call.perform();
+
+  # The alarm while an alert is up (smoker_display.h ring_now: urgent ones every 15 s, for up to 10 minutes).
+  - id: alarm_tick
+    then:
+      - lambda: |-
+          using namespace smoker_display;
+          id(ring) = 0;
+          if (id(alert_text).empty() || !id(sound_on)) return;
+          auto a = parse_alert(id(alert_text));
+          const uint32_t now = millis();
+          uint32_t since = id(alert_rings) ? now - id(alert_rang_at) : 4000000000u;
+          if (!ring_now(a.priority, now - id(alert_shown_at), since, id(alert_rings))) return;
+          id(alert_rings)++;
+          id(alert_rang_at) = now;
+          id(ring) = a.priority >= 2 ? 2 : 1;
+      - if:
+          condition:
+            lambda: return id(ring) > 0;
+          then:
+            - script.execute: {id: alarm_sound, urgent: !lambda return id(ring) == 2;}
+
+  # "Got it" on the alert screen: quiet, gone, and the phone's copy of the alert cleared (the package does that).
+  - id: dismiss_alert
+    then:
+      - script.execute: alarm_quiet
+      - if:
+          condition:
+            lambda: return !smoker_display::parse_alert(id(alert_text)).tag.empty();
+          then:
+            - homeassistant.event:
+                event: esphome.smoker_display
+                data:
+                  command: dismiss_alert
+                  tag: !lambda return smoker_display::parse_alert(id(alert_text)).tag;
+                  secret: !lambda return id(display_secret);
+      - lambda: |-
+          id(alert_seen) = id(alert_text);
+          id(alert_text).clear();
+
+  # "Topped up": the hopper is full again (the controller's fuel_refilled at 100 %).
+  - id: fuel_full
+    then:
+      - homeassistant.event:
+          event: esphome.smoker_display
+          data:
+            command: fuel_full
+            secret: !lambda return id(display_secret);
+      - lambda: "id(fuel_done_at) = millis() ? millis() : 1;"
+
+  # The "Topped up" buttons on the idle and pit screens: the first tap arms it for 5 s, the second logs it.
+  - id: fuel_tap
+    then:
+      - if:
+          condition:
+            lambda: return id(fuel_until) != 0 && int32_t(id(fuel_until) - millis()) > 0;
+          then:
+            - lambda: id(fuel_until) = 0;
+            - script.execute: fuel_full
+          else:
+            - lambda: id(fuel_until) = millis() + 5000;
+      - lambda: id(nav_since) = millis();
       - script.execute: draw
 
   # Every label on the screen showing, from the latest states.
@@ -244,6 +419,45 @@ script:
             id(last_values) = v;
           }
 
+          // The kitchen timer and the rest timer, counting down ("Timer 12:05  Rest 45:10"; "" when neither runs).
+          std::string timers;
+          if (!std::isnan(id(timer_val)) && id(timer_val) > 0) {
+            float left = id(timer_val) - (now - id(timer_at)) / 1000.0f;
+            if (left > 0) timers = "Timer " + countdown(left);
+          }
+          if (id(rest_state).state == "active") {
+            int64_t end = iso_epoch(id(rest_finish).state);
+            auto tn = id(ha_time).now();
+            if (end > 0 && tn.is_valid())
+              timers += std::string(timers.empty() ? "" : "   ") + "Rest " + countdown(float(end - int64_t(tn.timestamp)));
+          }
+          // The charcoal, and the "Topped up" button's words (armed, just sent).
+          float coal = id(charcoal).state;
+          std::string coal_txt;
+          if (!std::isnan(coal)) {
+            char cb[24];
+            std::snprintf(cb, sizeof(cb), "%.0f%%", coal);
+            coal_txt = cb;
+          }
+          if (id(fuel_until) != 0 && int32_t(id(fuel_until) - now) <= 0) id(fuel_until) = 0;
+          std::string fuel_btn = id(fuel_done_at) != 0 && now - id(fuel_done_at) < 4000 ? "Logged: full"
+                               : id(fuel_until) != 0 ? "Tap again: topped up" : "Topped up";
+          // How the pit is doing.
+          std::string st;
+          uint32_t sc = MUTED;
+          if (!std::isnan(p) && !std::isnan(tgt)) {
+            float d = p - tgt;
+            if (std::fabs(d) <= band) st = "Holding steady", sc = GOOD;
+            else if (d > 0) st = "Above target", sc = EMBER;
+            else {
+              const auto &s = smoker_display::history().samples();
+              bool rising = s.size() > 10 && s.back().pit - s[s.size() - 11].pit >= (F ? 3.0f : 2.0f);
+              st = rising ? "Heating up" : "Below target", sc = EMBER;
+            }
+          }
+          auto use = foods_in_use({ftemp[0]->state, ftemp[1]->state, ftemp[2]->state, ftemp[3]->state, ftemp[4]->state, ftemp[5]->state},
+                                  {fname[0]->state, fname[1]->state, fname[2]->state, fname[3]->state, fname[4]->state, fname[5]->state});
+
           // The grill's link, for the headers.
           std::string link;
           uint32_t dot;
@@ -259,26 +473,14 @@ script:
             text(id(m_link), link);
             fill(id(m_dot), dot);
             float el = id(cook_elapsed).state;
-            text(id(m_cook), id(cook_active).state == "on" && !std::isnan(el) ? "Cooking " + duration(el) : "");
+            text(id(m_cook), !timers.empty() ? timers : id(cook_active).state == "on" && !std::isnan(el) ? "Cooking " + duration(el) : "");
+            ink(id(m_cook), timers.empty() ? MUTED : EMBER);
             text(id(m_clock), clock_now());
             text(id(m_pit), temp(p));
-            std::string st;
-            uint32_t sc = MUTED;
-            if (!std::isnan(p) && !std::isnan(tgt)) {
-              float d = p - tgt;
-              if (std::fabs(d) <= band) st = "Holding steady", sc = GOOD;
-              else if (d > 0) st = "Above target", sc = EMBER;
-              else {
-                const auto &s = smoker_display::history().samples();
-                bool rising = s.size() > 10 && s.back().pit - s[s.size() - 11].pit >= (F ? 3.0f : 2.0f);
-                st = rising ? "Heating up" : "Below target", sc = EMBER;
-              }
-            }
+            text(id(m_fuel), coal_txt.empty() ? "" : "Charcoal " + coal_txt);
             text(id(m_pit_state), st);
             ink(id(m_pit_state), sc);
             text(id(m_tgt), temp(tgt));
-            auto use = foods_in_use({ftemp[0]->state, ftemp[1]->state, ftemp[2]->state, ftemp[3]->state, ftemp[4]->state, ftemp[5]->state},
-                                    {fname[0]->state, fname[1]->state, fname[2]->state, fname[3]->state, fname[4]->state, fname[5]->state});
             void *rbtn[3] = {id(m_f0), id(m_f1), id(m_f2)};
             void *rname[3] = {id(m_f0_name), id(m_f1_name), id(m_f2_name)};
             void *rtemps[3] = {id(m_f0_temps), id(m_f1_temps), id(m_f2_temps)};
@@ -374,7 +576,9 @@ script:
             char b[16];
             std::snprintf(b, sizeof(b), "%.0f%%", st.within);
             text(id(p_within), st.valid && !std::isnan(st.within) ? std::string(b) : "--");
-            text(id(p_within_key), F ? "Within 10\xC2\xB0 of target" : "Within 5\xC2\xB0 of target");
+            text(id(p_within_key), F ? "Within 10\xC2\xB0" : "Within 5\xC2\xB0");
+            text(id(p_fuel), coal_txt.empty() ? "--" : coal_txt);
+            text(id(p_fuel_lbl), fuel_btn);
             void *rb[3] = {id(p_1h), id(p_3h), id(p_cook)};
             void *rl[3] = {id(p_1h_lbl), id(p_3h_lbl), id(p_cook_lbl)};
             int on = id(pit_window) == 3600 ? 0 : id(pit_window) == 10800 ? 1 : 2;
@@ -390,6 +594,7 @@ script:
             text(id(a_when), read_hhmm(a.when, 0, ah, am) ? "Sent at " + clock(ah, am, h24) : "");
             fill(id(a_card), a.priority >= 2 ? ALERT : CARD);
             ink(id(a_title), a.priority >= 2 ? TEXT : EMBER);
+            text(id(a_btn2_lbl), fuel_tag(a.tag) ? "I topped it up (full)" : "Show the cook");
           } else if (page == 4) {  // ---------------- grill off
             text(id(i_link), link);
             fill(id(i_dot), dot);
@@ -399,10 +604,9 @@ script:
             std::string pname = program_name(id(program_text).state);
             text(id(i_prog), pname.empty() ? (blank(id(program_text).state) ? "No cook program loaded" : "A cook program is loaded")
                                            : "Program loaded: " + pname);
-            float c = id(charcoal).state;
-            char b[32];
-            std::snprintf(b, sizeof(b), "Charcoal about %.0f%%", c);
-            text(id(i_fuel), std::isnan(c) ? "" : std::string(b));
+            text(id(i_fuel), coal_txt.empty() ? "Charcoal level not set" : "Charcoal about " + coal_txt);
+            text(id(i_fuel_lbl), fuel_btn);
+            text(id(i_timer), timers);
             int32_t left = int32_t(id(power_on_until) - now);
             if (id(power_on_until) != 0 && left <= 0) id(power_on_until) = 0;
             text(id(i_on_lbl), id(power_on_until) != 0 ? "Tap again to turn it on (" + std::to_string(int((left + 999) / 1000)) + " s)"
@@ -433,6 +637,32 @@ script:
             info += "\nHome Assistant ";
             info += (api::global_api_server != nullptr && api::global_api_server->is_connected(true)) ? "connected" : "not connected";
             text(id(s_info), info);
+            if (!lv_obj_has_state(obj(id(s_bright)), LV_STATE_PRESSED)) lv_slider_set_value(obj(id(s_bright)), id(bright_day), LV_ANIM_OFF);
+            if (!lv_obj_has_state(obj(id(s_night)), LV_STATE_PRESSED)) lv_slider_set_value(obj(id(s_night)), id(bright_night), LV_ANIM_OFF);
+            text(id(s_sound_lbl), id(sound_on) ? "Alarm sound: on" : "Alarm sound: off");
+          } else if (page == 8) {  // ---------------- glance (a cook, nobody touching the screen)
+            text(id(g_pit), std::isnan(p) ? "--" : temp(p));
+            text(id(g_state), st);
+            ink(id(g_state), sc);
+            text(id(g_tgt), std::isnan(tgt) ? "" : "target " + temp(tgt));
+            text(id(g_clock), clock_now());
+            void *gn[2] = {id(g_f0_name), id(g_f1_name)};
+            void *gt[2] = {id(g_f0_temps), id(g_f1_temps)};
+            void *gd[2] = {id(g_f0_done), id(g_f1_done)};
+            for (int r = 0; r < 2; r++) {
+              int i = r < int(use.size()) ? use[r] : -1;
+              text(gn[r], i < 0 ? "" : label_of(i));
+              text(gt[r], i < 0 ? "" : temp(ftemp[i]->state) + " / " + temp(ftarget[i]->state));
+              std::string d;
+              if (i >= 0) {
+                bool pulled = fpulled[i]->state == "on";
+                std::string f = pulled ? "" : finish(ffinish[i]->state, h24);
+                d = pulled ? "Pulled - resting" : f.empty() ? food_line(fphase[i]->state, frate[i]->state, false) : "Done " + f;
+              }
+              text(gd[r], d);
+            }
+            text(id(g_timer), timers);
+            text(id(g_fuel), coal_txt.empty() ? "" : "Charcoal " + coal_txt);
           }
 
   # A pit target change from the -/+ buttons: shown at once, sent to Home Assistant.
@@ -555,6 +785,7 @@ lvgl:
                     - label: {text: "Pit  \uF054", x: 12, y: 8, styles: muted}
                     - label: {id: m_pit, text: "--", x: 12, y: 30, text_font: montserrat_48}
                     - label: {id: m_pit_state, text: "", x: 12, y: 92}
+                    - label: {id: m_fuel, text: "", align: TOP_RIGHT, x: -12, y: 8, text_font: montserrat_12, styles: muted}
               - label: {text: "Target", x: 12, y: 134, styles: muted}
               - button:
                   id: m_tgt_minus
@@ -812,30 +1043,44 @@ lvgl:
         - obj:
             x: 8
             y: 254
-            width: 148
+            width: 104
             height: 60
             styles: card
             widgets:
               - label: {text: "Average", x: 10, y: 8, text_font: montserrat_12, styles: muted}
               - label: {id: p_avg, text: "--", x: 10, y: 28, text_font: montserrat_20}
         - obj:
-            x: 164
+            x: 118
             y: 254
-            width: 148
+            width: 112
             height: 60
             styles: card
             widgets:
               - label: {text: "Low / high", x: 10, y: 8, text_font: montserrat_12, styles: muted}
-              - label: {id: p_lowhigh, text: "--", x: 10, y: 28, text_font: montserrat_20}
+              - label: {id: p_lowhigh, text: "--", x: 10, y: 28, text_font: montserrat_16}
         - obj:
-            x: 320
+            x: 236
             y: 254
-            width: 152
+            width: 96
             height: 60
             styles: card
             widgets:
               - label: {id: p_within_key, text: "", x: 10, y: 8, text_font: montserrat_12, styles: muted}
               - label: {id: p_within, text: "--", x: 10, y: 28, text_font: montserrat_20, text_color: 0x5BC08A}
+        # The charcoal, and "Topped up" (two taps: the first arms it for 5 s).
+        - button:
+            id: p_fuel_btn
+            x: 338
+            y: 254
+            width: 134
+            height: 60
+            styles: card
+            on_click:
+              - script.execute: fuel_tap
+            widgets:
+              - label: {text: "Charcoal", x: 10, y: 8, text_font: montserrat_12, styles: muted}
+              - label: {id: p_fuel, text: "--", align: TOP_RIGHT, x: -10, y: 6, text_font: montserrat_14}
+              - label: {id: p_fuel_lbl, text: "Topped up", x: 10, y: 32, width: 118, long_mode: DOT, text_font: montserrat_12, styles: ember}
 
     # 3 ------------------------------------------------ alert
     - id: pg_alert
@@ -861,9 +1106,7 @@ lvgl:
             styles: btn
             bg_color: 0xF2F0EC
             on_click:
-              - lambda: |-
-                  id(alert_seen) = id(alert_text);
-                  id(alert_text).clear();
+              - script.execute: dismiss_alert
               - script.execute: route
             widgets:
               - label: {text: "Got it", align: CENTER, text_color: 0x16171A}
@@ -874,13 +1117,17 @@ lvgl:
             height: 58
             styles: btn
             on_click:
-              - lambda: |-
-                  id(alert_seen) = id(alert_text);
-                  id(alert_text).clear();
-                  id(nav_page) = -1;
+              # A charcoal alert: "I topped it up (full)"; any other: back to the cook.
+              - if:
+                  condition:
+                    lambda: return smoker_display::fuel_tag(smoker_display::parse_alert(id(alert_text)).tag);
+                  then:
+                    - script.execute: fuel_full
+              - script.execute: dismiss_alert
+              - lambda: id(nav_page) = -1;
               - script.execute: route
             widgets:
-              - label: {text: "Show the cook", align: CENTER}
+              - label: {id: a_btn2_lbl, text: "Show the cook", align: CENTER}
 
     # 4 ------------------------------------------------ grill off, no cook
     - id: pg_idle
@@ -899,8 +1146,19 @@ lvgl:
             widgets:
               - label: {id: i_big, text: "Grill off", x: 16, y: 16, text_font: montserrat_28}
               - label: {id: i_pit, text: "", x: 16, y: 58, text_font: montserrat_16, styles: muted}
-              - label: {id: i_prog, text: "", x: 16, y: 100, width: 432, long_mode: WRAP, text_font: montserrat_16, styles: ember}
-              - label: {id: i_fuel, text: "", x: 16, y: 150, styles: muted}
+              - label: {id: i_prog, text: "", x: 16, y: 96, width: 432, long_mode: WRAP, text_font: montserrat_16, styles: ember}
+              - label: {id: i_fuel, text: "", x: 16, y: 150, width: 270, long_mode: DOT, styles: muted}
+              - label: {id: i_timer, text: "", x: 16, y: 176, width: 270, long_mode: DOT, styles: ember}
+              - button:
+                  x: 296
+                  y: 142
+                  width: 152
+                  height: 52
+                  styles: btn
+                  on_click:
+                    - script.execute: fuel_tap
+                  widgets:
+                    - label: {id: i_fuel_lbl, text: "Topped up", align: CENTER, width: 140, long_mode: DOT, text_align: CENTER, text_font: montserrat_12}
         - button:
             x: 8
             y: 254
@@ -1017,11 +1275,11 @@ lvgl:
             height: 256
             styles: card
             widgets:
-              - label: {text: "Brightness", x: 16, y: 16}
+              - label: {text: "Brightness", x: 16, y: 12}
               - slider:
                   id: s_bright
                   x: 24
-                  y: 52
+                  y: 40
                   width: 416
                   height: 16
                   min_value: 10
@@ -1033,8 +1291,94 @@ lvgl:
                   knob:
                     bg_color: 0xF2F0EC
                   on_release:
-                    - light.turn_on:
-                        id: backlight
-                        brightness: !lambda return x / 100.0f;
-                    - lambda: id(nav_since) = millis();
-              - label: {id: s_info, text: "", x: 16, y: 100, width: 432, long_mode: WRAP, styles: muted}
+                    - lambda: |-
+                        id(bright_day) = int(x);
+                        id(level_now) = -1;
+                        id(nav_since) = millis();
+                    - script.execute: screen_power
+              - label: {text: "At night (10 PM to 6 AM)", x: 16, y: 70}
+              - slider:
+                  id: s_night
+                  x: 24
+                  y: 98
+                  width: 416
+                  height: 16
+                  min_value: 10
+                  max_value: 100
+                  value: 40
+                  bg_color: 0x34373E
+                  indicator:
+                    bg_color: 0xF08A3C
+                  knob:
+                    bg_color: 0xF2F0EC
+                  on_release:
+                    - lambda: |-
+                        id(bright_night) = int(x);
+                        id(level_now) = -1;
+                        id(nav_since) = millis();
+                    - script.execute: screen_power
+              - button:
+                  x: 16
+                  y: 128
+                  width: 220
+                  height: 44
+                  styles: btn
+                  on_click:
+                    - lambda: |-
+                        id(sound_on) = !id(sound_on);
+                        id(nav_since) = millis();
+                    - if:
+                        condition:
+                          lambda: return id(sound_on);
+                        then:
+                          - script.execute: {id: alarm_sound, urgent: false}
+                    - script.execute: draw
+                  widgets:
+                    - label: {id: s_sound_lbl, text: "Alarm sound: on", align: CENTER}
+              - label: {id: s_info, text: "", x: 16, y: 182, width: 432, long_mode: WRAP, text_font: montserrat_12, styles: muted}
+
+    # 8 ------------------------------------------------ glance: a cook, nobody touching the screen for a minute
+    - id: pg_glance
+      bg_color: 0x16171A
+      widgets:
+        - button:
+            x: 0
+            y: 0
+            width: 480
+            height: 320
+            bg_opa: TRANSP
+            shadow_width: 0
+            border_width: 0
+            on_click:
+              - script.execute: route
+            widgets:
+              - label: {text: "Pit", x: 16, y: 12, text_font: montserrat_16, styles: muted}
+              - label: {id: g_state, text: "", x: 56, y: 12, text_font: montserrat_16}
+              - label: {id: g_clock, text: "", align: TOP_RIGHT, x: -16, y: 12, text_font: montserrat_16}
+              - label: {id: g_pit, text: "--", x: 10, y: 52, text_font: big_digits}
+              - label: {id: g_tgt, text: "", x: 16, y: 156, text_font: montserrat_20, styles: muted}
+              - label: {id: g_f0_name, text: "", x: 262, y: 52, width: 206, long_mode: DOT, text_font: montserrat_20}
+              - label: {id: g_f0_temps, text: "", x: 262, y: 80, text_font: montserrat_28, styles: ember}
+              - label: {id: g_f0_done, text: "", x: 262, y: 116, width: 206, long_mode: DOT, text_font: montserrat_20}
+              - label: {id: g_f1_name, text: "", x: 262, y: 160, width: 206, long_mode: DOT, text_font: montserrat_20}
+              - label: {id: g_f1_temps, text: "", x: 262, y: 188, text_font: montserrat_28, styles: ember}
+              - label: {id: g_f1_done, text: "", x: 262, y: 224, width: 206, long_mode: DOT, text_font: montserrat_20}
+              - label: {id: g_timer, text: "", x: 16, y: 276, width: 300, long_mode: DOT, text_font: montserrat_20, styles: ember}
+              - label: {id: g_fuel, text: "", align: TOP_RIGHT, x: -16, y: 280, text_font: montserrat_16, styles: muted}
+
+  # Over every screen while the backlight is off: a touch on the dark screen only wakes it (it doesn't press a button).
+  top_layer:
+    widgets:
+      - obj:
+          id: wake_cover
+          x: 0
+          y: 0
+          width: 480
+          height: 320
+          bg_opa: TRANSP
+          border_width: 0
+          hidden: true
+          clickable: true
+          on_click:
+            - lambda: id(level_now) = -1;
+            - script.execute: route

@@ -459,7 +459,7 @@ def hero_and_cook(pg, fr):
     set_state(pg, "binary_sensor.smoker_lid", "off")
     # What's cooking: one entry per food (not per slot), with its probes; Change opens it.
     foods = fr.evaluate("[...document.querySelectorAll('#scancard .fd:not(.fd-l)')].map(e => e.innerText.replace(/\\s+/g, ' '))")
-    if len(foods) != 2 or "Pork shoulder" not in foods[0] or "Grill probe 1" not in foods[0] or "Poultry" not in foods[1] or "Home Assistant" not in foods[1]:
+    if len(foods) != 2 or "Pork shoulder" not in foods[0] or "Food 1 (Grill probe 1)" not in foods[0] or "Poultry" not in foods[1] or "Home Assistant" not in foods[1]:
         fails.append(f"what's cooking: foods {foods}")
     fr.click("#scancard [data-fa=edit][data-n='1']")
     if fr.evaluate("document.querySelector('#scancard select[data-ff=prof]').value") != "Pork shoulder":
@@ -798,6 +798,17 @@ def main():
                     "topbar": fr.inner_text("#topbar"),
                     "secbar": fr.eval_on_selector_all("#secbar a", "as => as.map(a => a.textContent)"),
                 }
+                # 1.9.0: three charcoal modes with a hint, a time-only Serve by, and on a phone the section bar's right
+                # edge fades while more sections are off to the side.
+                walk = fr.evaluate("""() => [[...document.querySelectorAll('#fuelcard .fuelmode button')].map(b => b.textContent),
+                    !!document.querySelector('#fuelcard .fuelhint'), (document.querySelector('#plancard input[aria-label="Serve by"]') || {}).type,
+                    document.getElementById('secbar').className, (b => b.scrollWidth > b.clientWidth)(document.getElementById('secbar'))]""")
+                if walk[0] != ["Level now", "Topped up to", "Finished with"] or not walk[1]:
+                    failures.append(f"{scheme}/{name}: charcoal modes {walk[0]} (hint {walk[1]})")
+                if walk[2] != "time":
+                    failures.append(f"{scheme}/{name}: Serve by is a {walk[2]!r} field, not a time")
+                if walk[4] and "fade-" not in walk[3]:
+                    failures.append(f"{scheme}/{name}: the section bar scrolls but shows no fade ({walk[3]!r})")
                 if errors:
                     failures.append(f"{scheme}/{name}: JS errors {errors}")
                 if "251" not in checks["pit"]:
@@ -1173,7 +1184,7 @@ def main():
                     if fr.locator("#scancard [data-fa=done]").count():
                         fr.click("#scancard [data-fa=done]"); time.sleep(0.2)
                     # Fuel: 'Topped up to' then '1/2' calls the refill action with 50 %.
-                    fr.click("#fuelcard .seg button:nth-child(3)")
+                    fr.click("#fuelcard .seg button:nth-child(2)")
                     time.sleep(0.3)
                     fr.click("#fuelcard .fracs button:nth-child(2)")
                     time.sleep(0.3)

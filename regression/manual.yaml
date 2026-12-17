@@ -56,3 +56,11 @@
   check: "Smoker display controls: target -/+, Pause/Resume, Wrapped/Pulled, turn off (two taps) and on (two taps) reach the controller; an alert appears and Got it clears it"
   steps: "With 'Allow the device to perform Home Assistant actions' left off for the display. Grill unlit: -/+ changes Pit target in Home Assistant; Pause/Resume a test program; Wrapped it/Pulled it toggle Food 1's switches; power button then Turn off turns the grill off, Keep it on doesn't; Turn the grill on twice turns it on. Trigger an alert (lid open 2 min): the alert screen shows it."
   last: "not done yet"
+- key: smoker display alarm on the speaker
+  check: "Smoker display alarm: with a small 8 ohm speaker on the P6 header, an alert rings (urgent ones every 15 s), Got it stops it and clears the phone's copy of that alert"
+  steps: "Plug a speaker into P6. Settings > Alarm sound: on plays a chime. Trigger an alert (lid open 2 min, or a 1-minute kitchen timer): the display wakes and rings; an urgent one (grill connection lost) rings again every 15 s. Got it stops it, and the same alert disappears from the phone. A charcoal alert offers I topped it up (full): the Charcoal level goes to 100 %."
+  last: "not done yet"
+- key: smoker display dimming and glance screen
+  check: "Smoker display brightness: dims after a minute, the glance screen (big pit, finish times, timers) shows during a cook, off after 5 minutes with the grill off; a touch on the dark screen only wakes it; the night brightness applies from 10 PM"
+  steps: "During a cook leave the display for a minute: the glance screen comes up dimmed, readable from a few metres; a tap brings back the cooking screen at full brightness. Grill off and no cook: after 5 minutes the screen goes dark; a tap on a button's spot only wakes it. Set the night slider low and check after 10 PM. Start the kitchen timer and a rest: both count down on the cooking, glance and grill-off screens."
+  last: "not done yet"

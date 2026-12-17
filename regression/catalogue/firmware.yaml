@@ -68,3 +68,7 @@
   since: 1.8.0
   docs: docs/display.md
   match: ["^core:core tests: display: alerts", "^manual:.*alert screen"]
+- feature: "Smoker display alarm (speaker), dimming and sleep, night brightness, glance screen, timers, charcoal top-up"
+  since: 1.9.0
+  docs: docs/display.md
+  match: ["^core:core tests: display: alarm", "^manual:smoker display (alarm|dimming)", "^integration:test_smoker:test_display_fuel"]

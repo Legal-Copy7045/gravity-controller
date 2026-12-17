@@ -368,7 +368,7 @@ const ACT = {
   range(el) { chartHours = +el.dataset.h; loadHistory(); },
   fuelmode(el) { fuelMode = el.dataset.m; renderFuel(); },
   async fuel(el) {
-    const words = { start: 'Started at', check: 'Level', refill: 'Topped up to', add: 'Added', end: 'Finished with' };
+    const words = { check: 'Level', refill: 'Topped up to', end: 'Finished with' };
     try { await local('fuel', { mode: fuelMode, percent: +el.dataset.p }); toast(words[fuelMode] + ' ' + el.dataset.p + '%'); } catch (e) { if (/PIN/.test(e.message)) needPin(); else toast(e.message); }
   },
   async jrate(el) { await jpost(el.dataset.id, { rating: +el.dataset.n }); },
@@ -410,7 +410,7 @@ const ACT = {
   },
   async plansave() {
     const v = ($('servein') || {}).value, r = parseInt(($('restin') || {}).value, 10);
-    const o = {}; if (v) o.serve_by = Math.round(new Date(v).getTime() / 1000); if (Number.isFinite(r)) o.rest_min = r;
+    const o = {}; const at = nextAt(v); if (at) o.serve_by = Math.round(at.getTime() / 1000); if (Number.isFinite(r)) o.rest_min = r;
     // (Saved as it changes: the field is left, or the plan wouldn't redraw while it has the focus.)
     try { await local('plan', o); ['servein', 'restin'].forEach(k => { const f = $(k); if (f) { delete f.dataset.dirty; if (doc.activeElement === f) f.blur(); } }); toast('Plan saved'); loadLocal(); } catch (e) { if (/PIN/.test(e.message)) needPin(); else toast(e.message); }
   },
@@ -682,11 +682,13 @@ function timerCard() {
     <p class="note">You get a notification when it's done.</p></article>`;
 }
 
+// The controller's "No probe" phase means the slot isn't on a food (its card shows only while it reads).
+const phaseTxt = p => p === 'No probe' ? 'No food assigned' : p;
 function renderFood(u) {
   const cards = [];
   for (let i = 1; i <= 6; i++) {
     const L = 'Food ' + i, t = S(L + ' temperature'); if (t == null) continue;
-    const tg = cur(L + ' target'), info = T(L + ' estimate basis'), phase = T(L + ' phase');
+    const tg = cur(L + ' target'), info = T(L + ' estimate basis'), phase = phaseTxt(T(L + ' phase'));
     const rem = S(L + ' time remaining'), fin = T(L + ' finish time'), pull = S(L + ' pull at');
     const stall = on(E('binary_sensor', L + ' stall')), warn = on(E('binary_sensor', L + ' probe warning'));
     const prot = str(E('select', L + ' protein')), pulled = on(E('switch', L + ' pulled')), rest = S(L + ' rest ready in');
@@ -715,7 +717,13 @@ function renderFood(u) {
   put('food', (cards.join('') || '<div class="empty">No food probe is reading. Plug one in, or pick a thermometer for a food under Plan › Foods.</div>') + timerCard());
 }
 
+// Serve by: a time of day, the next time it comes round (today, or tomorrow once it has passed).
+const nextAt = hm => { const m = /^(\d{1,2}):(\d{2})/.exec(hm || ''); if (!m) return null; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); if (d.getTime() < Date.now() - 60000) d.setDate(d.getDate() + 1); return d; };
+const dayWord = d => { const a = new Date(); a.setHours(0, 0, 0, 0); const n = Math.round((new Date(d).setHours(0, 0, 0, 0) - a) / 864e5);
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : new Date(d).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); };
+
 let fuelMode = 'check';
+const FUEL_HINT = { check: 'Just looked in the hopper: how full is it?', refill: 'Filled it (or lit it): how full is it now?', end: 'Cook over: how much is left? It learns your grill\'s burn from this.' };
 function renderFuel() {
   const lvl = S('Charcoal level'), hrs = S('Charcoal hours left'), empty = T('Charcoal empty at'), basis = T('Charcoal estimate basis');
   const left = E('sensor', 'Charcoal left'), rate = E('sensor', 'Charcoal burn rate');
@@ -725,9 +733,10 @@ function renderFuel() {
       ${row('Runs out', esc(empty || '--'))}${rate ? row('Burning', num(rate) != null ? fmt(num(rate), 2) + ' ' + esc(rate.uom || '') : '--') : ''}
       ${basis ? `<p class="note">${esc(basis)}</p>` : ''}` : '<p class="note" style="margin-top:0">No charcoal level yet.</p>'}
     ${LOCAL && LOCAL.plan ? (() => {
-      const modes = [['start', 'Started at'], ['check', 'It\'s at'], ['refill', 'Topped up to'], ['add', 'Added'], ['end', 'Finished with']];
-      const fr = fuelMode === 'add' ? [[25, '¼'], [50, '½'], [75, '¾']] : fuelMode === 'end' ? [[0, 'Empty'], [12.5, '⅛'], [25, '¼'], [50, '½'], [75, '¾']] : [[25, '¼'], [50, '½'], [75, '¾'], [100, 'Full']];
+      const modes = [['check', 'Level now'], ['refill', 'Topped up to'], ['end', 'Finished with']];
+      const fr = fuelMode === 'end' ? [[0, 'Empty'], [12.5, '⅛'], [25, '¼'], [50, '½'], [75, '¾']] : [[25, '¼'], [50, '½'], [75, '¾'], [100, 'Full']];
       return `<div class="seg fuelmode" style="margin:8px 0;flex-wrap:wrap">${modes.map(([k, l]) => `<button aria-pressed="${fuelMode === k}" data-a="fuelmode" data-m="${k}">${l}</button>`).join('')}</div>
+        <p class="note fuelhint" style="margin:0 0 6px">${FUEL_HINT[fuelMode]}</p>
         <div class="btns fracs">${fr.map(([v, l]) => `<button class="btn" data-a="fuel" data-p="${v}">${l}</button>`).join('')}</div>`;
     })() : '<p class="note">Log charcoal (lit, checked, topped up) from Home Assistant: this controller\'s firmware is too old to log it here.</p>'}`);
 }
@@ -1403,7 +1412,7 @@ function foodGroups(slots) {
 const foodFree = slots => slots.find(s => !foodUsed(s));
 function foodProbeLine(s, tu) {
   const t = s.t != null && isFinite(s.t) ? Math.round(s.t) + tu : 'no reading';
-  return [s.src || s.label, s.spot, t + (s.tgt != null && isFinite(s.tgt) ? ' → ' + Math.round(s.tgt) + tu : '')].filter(Boolean).join(' · ');
+  return [s.label + (s.src && s.src !== s.label ? ' (' + s.src + ')' : ''), s.spot, t + (s.tgt != null && isFinite(s.tgt) ? ' → ' + Math.round(s.tgt) + tu : '')].filter(Boolean).join(' · ');
 }
 // The list, the open food's editor, and the buttons (the page adds its photo buttons through `more`).
 function foodsHTML(env, more) {
@@ -1436,7 +1445,7 @@ function foodsHTML(env, more) {
   const loose = slots.filter(s => !foodUsed(s) && s.t != null && isFinite(s.t));
   return `<div class="fds">${groups.length ? groups.map(row).join('') : `<p class="note" style="margin:0">Nothing added yet. Add each food
       you're cooking: its cut and weight give it a finish time. One food can have several probes (a turkey's breast and thigh).</p>`}
-    ${loose.map(s => `<div class="fd fd-l"><span class="small muted">${e(s.src || s.label)} reads ${Math.round(s.t)}${e(tu)}, not on a food yet</span>
+    ${loose.map(s => `<div class="fd fd-l"><span class="small muted">${e(s.label)}${s.src && s.src !== s.label ? ' (' + e(s.src) + ')' : ''} reads ${Math.round(s.t)}${e(tu)}, not on a food yet</span>
       <span class="btns" style="margin:0">${s.has.name ? groups.slice(0, 3).map(g => `<button class="btn" data-fa="join" data-n="${s.n}" data-to="${g.first.n}">Add to ${e(g.title)}</button>`).join('') : ''}
       <button class="btn" data-fa="take" data-n="${s.n}">${groups.length && s.has.name ? 'New food' : 'Add it'}</button></span></div>`).join('')}
     <div class="btns"><button class="btn" data-fa="add">Add food</button>${more || ''}</div></div>`;
@@ -1973,13 +1982,13 @@ function renderPlan() {
   const L = LOCAL, P = L && L.plan;
   const head = '<h3><span><span class="ck-n" aria-hidden="true">3</span>When</span>' + (P && P.serve_by ? '<span class="chip ok">planned</span>' : '') + '</h3>';
   if (!P) { put('plan', head + '<p class="note">Planning needs firmware 0.2.29 or later.</p>'); return; }
-  const sv = P.serve_by ? new Date(P.serve_by * 1000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+  const sv = P.serve_by ? new Date(P.serve_by * 1000 - new Date(P.serve_by * 1000).getTimezoneOffset() * 60000).toISOString().slice(11, 16) : '';
   const profiles = [1, 2, 3, 4, 5, 6].map(i => T('Food ' + i + ' protein') || str(E('select', 'Food ' + i + ' protein'))).filter(Boolean);
   const like = COMMUNITY && COMMUNITY.groups ? COMMUNITY.groups.filter(g => profiles.includes(g.cut)).slice(0, 3) : [];
   // Serve together: when each food goes on (the controller sends a notification at each).
   const sp = P.serve_by && P.serve_by * 1000 > Date.now() - 3600e3 ? serveTogether(P.serve_by * 1000, P.rest_min, 0, serveFoods()) : null;
   put('plan', `${head}
-    <div class="row"><span>Serve by</span><span class="entry"><input id="servein" type="datetime-local" value="${esc(sv)}" aria-label="Serve by"></span></div>
+    <div class="row"><span>Serve by</span><span class="entry"><input id="servein" type="time" value="${esc(sv)}" aria-label="Serve by"><span class="muted small">${P.serve_by ? esc(dayWord(P.serve_by * 1000)) : ''}</span></span></div>
     <div class="row"><span>Rest</span><span class="entry"><input id="restin" type="number" inputmode="numeric" min="0" max="360" step="5" value="${P.rest_min}" style="width:70px" aria-label="Rest minutes"><span class="muted">min</span></span></div>
     ${P.serve_by ? '<div class="btns"><button class="btn" data-a="planclear">Clear the serve time</button></div>' : ''}
     ${P.serve_by ? row('Light the grill by', P.light_by ? `${atClock(P.light_by)} <span class="muted small">(${P.light_by <= P.now ? 'now' : 'in ' + mins((P.light_by - P.now) / 60)})</span>` : '<span class="muted small">set the cut and weight (What\'s cooking) for an estimate</span>') : ''}
@@ -2444,6 +2453,14 @@ const SECT = (() => {
     // A section-bar link opens its section (for now: the remembered fold isn't changed); Setup opens its own page,
     // and any other link leaves it.
     const bar = document.getElementById('secbar');
+    // On a narrow screen the bar scrolls sideways: its edges fade where there are more sections to see.
+    const edges = () => {
+      if (!bar) return;
+      const more = bar.scrollWidth - bar.clientWidth;
+      bar.classList.toggle('fade-l', more > 2 && bar.scrollLeft > 2);
+      bar.classList.toggle('fade-r', more > 2 && bar.scrollLeft < more - 2);
+    };
+    if (bar) { bar.addEventListener('scroll', edges, { passive: true }); addEventListener('resize', edges); edges(); setTimeout(edges, 500); }
     if (bar) bar.addEventListener('click', e => {
       const a = e.target.closest('a[href^="#"]'), s = a && document.getElementById(a.getAttribute('href').slice(1));
       if (!s || !s.dataset.sect) return;

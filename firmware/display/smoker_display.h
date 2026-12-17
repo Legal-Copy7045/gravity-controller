@@ -86,13 +86,20 @@ inline std::string program_name(const std::string &program) {
   return n;
 }
 
-// The controller's "Last alert": "P HH:MM\nTitle\nMessage", P the priority (1 = worth a look, 2 = urgent) and HH:MM
-// when it was sent (missing when the controller has no clock yet).
+// The controller's "Last alert": "P HH:MM tag\nTitle\nMessage", P the priority (1 = worth a look, 2 = urgent), HH:MM
+// when it was sent (missing when the controller has no clock yet) and the alert's tag (fuel, lid, done_food1...: from
+// firmware 1.9.0; the phone's copy carries the same tag, so dismissing it here can clear it there).
 struct Alert {
   bool valid{false};
   int priority{1};
-  std::string when, title, message;
+  std::string when, title, message, tag;
 };
+inline bool tag_ok(const std::string &t) {
+  if (t.empty() || t.size() > 40) return false;
+  for (char c : t)
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
+  return true;
+}
 inline Alert parse_alert(const std::string &s) {
   Alert a;
   size_t n1 = s.find('\n');
@@ -100,12 +107,80 @@ inline Alert parse_alert(const std::string &s) {
   size_t n2 = s.find('\n', n1 + 1);
   std::string head = s.substr(0, n1);
   if (!head.empty() && head[0] >= '0' && head[0] <= '9') a.priority = head[0] - '0';
-  size_t sp = head.find(' ');
-  a.when = sp == std::string::npos ? "" : head.substr(sp + 1);
+  // The words after the priority: a time (HH:MM) and/or a tag.
+  size_t p = head.find(' ');
+  while (p != std::string::npos) {
+    size_t q = head.find(' ', p + 1);
+    std::string w = head.substr(p + 1, q == std::string::npos ? std::string::npos : q - p - 1);
+    int h, m;
+    if (a.when.empty() && read_hhmm(w, 0, h, m) && w.size() == 5) a.when = w;
+    else if (a.tag.empty() && tag_ok(w)) a.tag = w;
+    p = q;
+  }
   a.title = s.substr(n1 + 1, n2 == std::string::npos ? std::string::npos : n2 - n1 - 1);
   a.message = n2 == std::string::npos ? "" : s.substr(n2 + 1);
   a.valid = !a.title.empty();
   return a;
+}
+// Alerts about the charcoal: the alert screen offers "I topped it up".
+inline bool fuel_tag(const std::string &t) { return t == "fuel" || t == "fuel_short" || t == "fire_dying"; }
+
+// The alarm: every alert rings when it arrives; an urgent one (2) again every 15 s until it's dismissed, for up to 10
+// minutes; one worth a look (1) once more a minute later. `rings`: how often it has rung so far.
+inline bool ring_now(int priority, uint32_t shown_ms, uint32_t since_ring_ms, int rings) {
+  if (rings == 0) return true;
+  if (priority >= 2) return shown_ms < 600000 && since_ring_ms >= 15000;
+  return rings < 2 && shown_ms >= 60000;
+}
+
+// How bright the screen is (0-100): `base` (the day or night brightness someone set) while it's being used or an
+// alert is up; a quarter of it (at least 5) after a minute without a touch; off after 5 minutes when nothing is
+// cooking. A cook keeps it lit (dimmed), for a glance from across the patio.
+inline int screen_level(uint32_t idle_ms, bool cooking, bool alert, int base) {
+  base = std::max(5, std::min(100, base));
+  if (alert || idle_ms < 60000) return base;
+  if (!cooking && idle_ms >= 300000) return 0;
+  return std::max(5, base / 4);
+}
+// Night (10 pm to 6 am) uses the night brightness.
+inline bool night_hour(int hour) { return hour >= 22 || hour < 6; }
+
+// Seconds left as "12:05" or "1:02:05" ("0:00" at the end).
+inline std::string countdown(float secs) {
+  if (std::isnan(secs)) return "";
+  long s = std::max(0L, long(std::lround(secs)));
+  char b[24];
+  if (s >= 3600)
+    std::snprintf(b, sizeof(b), "%ld:%02ld:%02ld", s / 3600, s / 60 % 60, s % 60);
+  else
+    std::snprintf(b, sizeof(b), "%ld:%02ld", s / 60, s % 60);
+  return b;
+}
+
+// Home Assistant's timer.finishes_at ("2026-12-17T18:40:05+00:00", ".123456" and "Z" allowed) as Unix seconds, or -1.
+inline int64_t iso_epoch(const std::string &s) {
+  int y, mo, d, h, mi, se;
+  if (s.size() < 19 || std::sscanf(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &y, &mo, &d, &h, &mi, &se) != 6) return -1;
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || se > 60) return -1;
+  size_t p = 19;
+  if (p < s.size() && s[p] == '.')
+    while (++p < s.size() && s[p] >= '0' && s[p] <= '9') {}
+  int off = 0;
+  if (p < s.size() && (s[p] == '+' || s[p] == '-')) {
+    int oh, om;
+    if (!read_hhmm(s, p + 1, oh, om)) return -1;
+    off = (oh * 60 + om) * 60 * (s[p] == '-' ? -1 : 1);
+  } else if (p < s.size() && s[p] != 'Z') {
+    return -1;
+  }
+  // Days from 1970-01-01 (Howard Hinnant's days_from_civil).
+  y -= mo <= 2;
+  const int64_t era = (y >= 0 ? y : y - 399) / 400;
+  const int64_t yoe = y - era * 400;
+  const int64_t doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  const int64_t days = era * 146097 + doe - 719468;
+  return days * 86400 + h * 3600 + mi * 60 + se - off;
 }
 
 // Home Assistant's "unknown", "unavailable" and the controller's "--" mean nothing to show.
@@ -115,6 +190,7 @@ inline bool blank(const std::string &s) { return s.empty() || s == "unknown" || 
 inline std::string food_line(const std::string &phase, float rate, bool pulled) {
   if (pulled) return "Pulled - resting";
   std::string p = blank(phase) ? "" : phase.substr(0, phase.find(" ("));
+  if (p == "No probe") return "No food assigned";  // it reads, but isn't on a food (the dashboards say the same)
   if (p == "Stall" || p == "In the stall") return "In the stall";
   if (!std::isnan(rate) && rate >= 1.0f) {
     char b[24];

@@ -8,7 +8,10 @@ module carries out a fixed set of commands:
 * set_target (value): the pit target, kept within the controller's own pit target range;
 * press (button): pause_program, resume_program, turn_the_grill_off, turn_the_grill_on (on and off still take the
   controller's two presses);
-* toggle (food 1-6, what wrapped|pulled): a food's Wrapped or Pulled switch.
+* toggle (food 1-6, what wrapped|pulled): a food's Wrapped or Pulled switch;
+* fuel_full: "I topped up the hopper" (the controller's fuel_refilled action at 100 %, straight over its API);
+* dismiss_alert (tag): the alert was dismissed on the display: fires smoker_display_alert_dismissed with the tag
+  (a-z, 0-9, _), and the package clears the phone's copy of that alert.
 
 Each event must be fired inside Home Assistant (by the ESPHome integration, not through the API or a phone's webhook)
 and carry the display secret: a random value this integration makes once (.storage/smoker_display_secret). It is
@@ -37,7 +40,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from .controller_events import fired_inside
-from .esphome_direct import DISPLAY_PROJECT, async_run_action, async_track_reconnect
+from .esphome_direct import CONTROLLER_PROJECT, DISPLAY_PROJECT, async_run_action, async_track_reconnect
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,6 +51,8 @@ SET_SECRET_ACTION = "set_display_secret"
 SET_SECRET_SUFFIX = "_" + SET_SECRET_ACTION
 BUTTONS = ("pause_program", "resume_program", "turn_the_grill_off", "turn_the_grill_on")
 FOOD_SWITCHES = ("wrapped", "pulled")
+DISMISSED_EVENT = "smoker_display_alert_dismissed"
+_TAG = re.compile(r"^[a-z0-9_]{1,40}$")
 
 
 def _slug(text: str) -> str:
@@ -91,6 +96,11 @@ def command(data: dict[str, Any]) -> tuple[str, str, str, dict[str, Any]] | None
         except ValueError:
             return None
         return ("switch", "toggle", f"food_{n}_{what}", {}) if 1 <= n <= 6 and what in FOOD_SWITCHES else None
+    if cmd == "fuel_full":
+        return ("esphome", "fuel_refilled", "", {"percent": 100.0})
+    if cmd == "dismiss_alert":
+        tag = data.get("tag")
+        return ("event", DISMISSED_EVENT, "", {"tag": tag}) if isinstance(tag, str) and _TAG.match(tag) else None
     return None
 
 
@@ -131,6 +141,12 @@ class DisplayEvents:
             _LOGGER.debug("Ignored a smoker display event: not one of the display's commands")
             return
         domain, service, key, extra = cmd
+        if domain == "event":
+            self.hass.bus.async_fire(service, extra, context=event.context)
+            return
+        if domain == "esphome":
+            await async_run_action(self.hass, CONTROLLER_PROJECT, service, [extra])
+            return
         entity_id = smoker_entity(self.hass, domain, key)
         if entity_id is None:
             _LOGGER.warning("The smoker display asked for %s, but the smoker controller has no such entity", key)
