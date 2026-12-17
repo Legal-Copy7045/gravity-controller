@@ -1,8 +1,9 @@
 # Smoker display: a touch screen for the kitchen or the patio that shows what the smoker is doing and has its main
 # controls (docs/display.md). Hardware: Guition JC3248W535 (ESP32-S3, 16 MB flash, 8 MB PSRAM, 3.5" 320x480
-# capacitive touch, AXS15231B), used in landscape. It reads the smoker's entities from Home Assistant and acts through
-# Home Assistant actions (allow it to: Settings > Devices > ESPHome > the display > Configure > "Allow the device to
-# perform Home Assistant actions"). It never talks to the controller itself.
+# capacitive touch, AXS15231B), used in landscape. It reads the smoker's entities from Home Assistant; its buttons send
+# esphome.smoker_display events signed with the secret the Smoker integration gives it, and the integration carries
+# out a fixed set of commands. Leave "Allow the device to perform Home Assistant actions" OFF (it isn't needed, and it
+# would allow every action in Home Assistant). It never talks to the controller itself.
 #
 # Prebuilt and signed like the controller (GitHub Pages installer, updates over the air). Building your own? Override
 # the substitutions: `smoker` is the start of the controller's entity ids (sensor.smoker_pit_temperature).

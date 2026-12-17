@@ -11,10 +11,13 @@ module carries out a fixed set of commands:
 * toggle (food 1-6, what wrapped|pulled): a food's Wrapped or Pulled switch.
 
 Each event must be fired inside Home Assistant (by the ESPHome integration, not through the API or a phone's webhook)
-and carry the display secret: a random value this integration makes once (.storage/smoker_display_secret) and hands to
-every ESPHome device with a `<name>_set_display_secret` action, when it registers that action (on each connection).
-Any other ESPHome device can fire the event but doesn't know the secret. The events carry the secret, so the package
-keeps them out of the history database.
+and carry the display secret: a random value this integration makes once (.storage/smoker_display_secret). It is
+handed only to ESPHome devices running the smoker display's firmware (its ESPHome project), straight over their API
+connection (esphome_direct: never through Home Assistant's actions, which the history database records): at start,
+when a display registers its set_display_secret action, when it comes back online, and when it sends a command
+without the right secret (at most every 30 s), so a display that lost it (reflashed, reset) gets it again. Another
+ESPHome device can fire the event but isn't given the secret. The events carry the secret, so the package keeps them
+out of the history database.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ import logging
 import math
 import re
 import secrets
+import time
 from typing import Any
 
 from homeassistant.const import EVENT_SERVICE_REGISTERED
@@ -33,13 +37,15 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from .controller_events import fired_inside
+from .esphome_direct import DISPLAY_PROJECT, async_run_action, async_track_reconnect
 
 _LOGGER = logging.getLogger(__name__)
 
 DATA = "smoker_display_events"
 STORE_KEY = "smoker_display_secret"
 EVENT = "esphome.smoker_display"
-SET_SECRET_SUFFIX = "_set_display_secret"
+SET_SECRET_ACTION = "set_display_secret"
+SET_SECRET_SUFFIX = "_" + SET_SECRET_ACTION
 BUTTONS = ("pause_program", "resume_program", "turn_the_grill_off", "turn_the_grill_on")
 FOOD_SWITCHES = ("wrapped", "pulled")
 
@@ -94,6 +100,7 @@ class DisplayEvents:
         self.store: Store = Store(hass, 1, STORE_KEY, private=True)
         self.secret = ""
         self.unsubs: list = []
+        self._pushed_at = -1e9
 
     async def async_load(self) -> None:
         stored = await self.store.async_load()
@@ -110,7 +117,14 @@ class DisplayEvents:
 
     async def async_handle(self, event: Event) -> None:
         if not self.check(event):
-            _LOGGER.debug("Ignored a smoker display event: not fired by a display that has the secret")
+            if fired_inside(event):
+                # A display that lost the secret (reflashed, reset): hand it over again, at most every 30 s.
+                now = time.monotonic()
+                if now - self._pushed_at >= 30:
+                    self._pushed_at = now
+                    _LOGGER.warning("Ignored a smoker display command without the display secret; handing the secret "
+                                    "to the smoker display again")
+                    self.push_all()
             return
         cmd = command(dict(event.data))
         if cmd is None:
@@ -131,22 +145,18 @@ class DisplayEvents:
         await self.hass.services.async_call(domain, service, {"entity_id": entity_id, **extra}, blocking=False,
                                             context=event.context)
 
-    async def async_push_secret(self, service: str) -> None:
-        try:
-            await self.hass.services.async_call("esphome", service, {"secret": self.secret}, blocking=True)
-        except Exception as err:  # noqa: BLE001 - the display may be offline; sent again when it reconnects
-            _LOGGER.debug("Couldn't give the smoker display its secret: %s", err)
+    async def async_push_secret(self) -> None:
+        await async_run_action(self.hass, DISPLAY_PROJECT, SET_SECRET_ACTION, [{"secret": self.secret}])
 
+    @callback
     def push_all(self) -> None:
-        for service in self.hass.services.async_services().get("esphome", {}):
-            if service.endswith(SET_SECRET_SUFFIX):
-                self.hass.async_create_task(self.async_push_secret(service))
+        self.hass.async_create_task(self.async_push_secret())
 
     @callback
     def _service_registered(self, event: Event) -> None:
         service = event.data.get("service") or ""
         if event.data.get("domain") == "esphome" and service.endswith(SET_SECRET_SUFFIX):
-            self.hass.async_create_task(self.async_push_secret(service))
+            self.push_all()
 
 
 async def async_setup_display_events(hass: HomeAssistant) -> DisplayEvents:
@@ -157,7 +167,8 @@ async def async_setup_display_events(hass: HomeAssistant) -> DisplayEvents:
         hass.data[DATA] = de
     async_unload_display_events(hass)
     de.unsubs = [hass.bus.async_listen(EVENT, de.async_handle),
-                 hass.bus.async_listen(EVENT_SERVICE_REGISTERED, de._service_registered)]
+                 hass.bus.async_listen(EVENT_SERVICE_REGISTERED, de._service_registered),
+                 async_track_reconnect(hass, DISPLAY_PROJECT, de.push_all)]
     de.push_all()
     return de
 

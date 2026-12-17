@@ -423,7 +423,7 @@ html:not(.basic) .sbasic,.sbasic:empty{display:none}
   </div>
 
   <div class="sect" id="charcoal" data-sect="charcoal">
-    <h2 class="sec"><svg class="ic"><use href="#i-hopper"/></svg>Charcoal and upkeep</h2>
+    <h2 class="sec"><svg class="ic"><use href="#i-hopper"/></svg>Charcoal</h2>
     <div class="grid"><section class="tc" id="fuelcard"></section><section class="tc" id="supplycard"></section></div>
   </div>
 
@@ -883,7 +883,7 @@ const PG = (() => {
         ${stages}
         ${line('When it\'s done', `<select id="ps-after" data-ps="after" aria-label="When it's done">${opt([['hold', 'Keep it warm at ' + (f ? '200' : '93') + u], ['off', 'Turn the grill off']], v.after)}</select>`)}
         <p class="pe-hint">${h(c[4])}${v.wrap !== 'none' && kind === 'two' ? ' You get a notification when it\'s time to wrap.' : ''}</p>
-        <div class="btns"><button type="button" class="btn" id="pe-advanced" data-pe-act="advanced">Advanced: edit the steps</button></div></div>`;
+        <div class="btns"><button type="button" class="btn" id="pe-advanced" data-pe-act="advanced">Edit the steps by hand</button></div></div>`;
     }
     function mainHTML() {
       if (S.mode === 'simple') return simpleHTML();

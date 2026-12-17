@@ -54,5 +54,5 @@
   last: "not done yet"
 - key: smoker display controls through Home Assistant
   check: "Smoker display controls: target -/+, Pause/Resume, Wrapped/Pulled, turn off (two taps) and on (two taps) reach the controller; an alert appears and Got it clears it"
-  steps: "With 'Allow the device to perform Home Assistant actions' on for the display only. Grill unlit: -/+ changes Pit target in Home Assistant; Pause/Resume a test program; Wrapped it/Pulled it toggle Food 1's switches; power button then Turn off turns the grill off, Keep it on doesn't; Turn the grill on twice turns it on. Trigger an alert (lid open 2 min): the alert screen shows it."
+  steps: "With 'Allow the device to perform Home Assistant actions' left off for the display. Grill unlit: -/+ changes Pit target in Home Assistant; Pause/Resume a test program; Wrapped it/Pulled it toggle Food 1's switches; power button then Turn off turns the grill off, Keep it on doesn't; Turn the grill on twice turns it on. Trigger an alert (lid open 2 min): the alert screen shows it."
   last: "not done yet"

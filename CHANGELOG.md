@@ -18,6 +18,18 @@ The owner's choices from the 1.8.0 walkthrough, and its clear fixes.
 - The controller's "Setup › Maintenance" and "Setup › AI" hints are links that open those cards.
 - Home Assistant's Setup page links to the controller's own page when Home Assistant knows its address.
 
+### Fixed (from the full check of this release)
+- The smoker display gets its secret again whenever it comes back online or sends a command without it (a display
+  that was reflashed or reset used to ignore every button until Home Assistant restarted), and a refused command is
+  logged as a warning.
+- The display's and the controller's secrets are handed over straight over the device's ESPHome connection, only to
+  devices running this project's firmware: no longer through Home Assistant's actions, which kept them in the history
+  database (and backups), and no longer to any ESPHome device that declares an action with the same name.
+- The display firmware's header and the manual test now say to leave "perform Home Assistant actions" off.
+- Both dashboards: "Edit the steps by hand" (was "Advanced: edit the steps", which read like the page's Advanced
+  mode); the Home Assistant Charcoal heading matches its chip; the controller's Plan offers "Set up the AI" when the
+  AI isn't set up.
+
 ## [1.8.0] - 2026-12-16
 
 ### Added

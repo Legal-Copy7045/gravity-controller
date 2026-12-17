@@ -1076,7 +1076,7 @@ const PG = (() => {
         ${stages}
         ${line('When it\'s done', `<select id="ps-after" data-ps="after" aria-label="When it's done">${opt([['hold', 'Keep it warm at ' + (f ? '200' : '93') + u], ['off', 'Turn the grill off']], v.after)}</select>`)}
         <p class="pe-hint">${h(c[4])}${v.wrap !== 'none' && kind === 'two' ? ' You get a notification when it\'s time to wrap.' : ''}</p>
-        <div class="btns"><button type="button" class="btn" id="pe-advanced" data-pe-act="advanced">Advanced: edit the steps</button></div></div>`;
+        <div class="btns"><button type="button" class="btn" id="pe-advanced" data-pe-act="advanced">Edit the steps by hand</button></div></div>`;
     }
     function mainHTML() {
       if (S.mode === 'simple') return simpleHTML();
@@ -2234,8 +2234,9 @@ function renderAI() {
       <div class="btns"><button type="button" class="btn pri" data-a="opencard" data-c="aisetup">Set up the AI</button></div>`);
   }
   if (!ready) {
-    const why = !A ? 'needs firmware 0.2.31 or later' : 'needs the AI: set it up under <a href="#" data-a="opencard" data-c="aisetup">Setup › AI</a> (your own key)';
-    put('aiplan', `<p class="note" style="margin-top:0">Plan with AI ${why}. Or build the cook yourself.</p>`);
+    put('aiplan', !A ? '<p class="note" style="margin-top:0">Plan with AI needs firmware 0.2.31 or later. Or build the cook yourself.</p>'
+      : `<p class="note" style="margin-top:0">Plan with AI needs the AI (your own key). Or build the cook yourself.</p>
+      <div class="btns"><button type="button" class="btn pri" data-a="opencard" data-c="aisetup">Set up the AI</button></div>`);
     put('ailabel', '');
     renderFoods();
   }
