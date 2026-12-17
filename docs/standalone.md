@@ -140,8 +140,8 @@ Pick one or more services:
   alert were already on the controller.
 - **Grill photo:** Setup → Grill photo. **Upload a photo** keeps it on the controller (shrunk to at most 960 px),
   so the grill drawing at the top becomes your photo with the readings pinned on it, with or without Home Assistant.
-  A photo uploaded on Home Assistant's Smoker dashboard is copied to the controller over the home network (a small
-  copy, within a minute of opening the dashboard), and replaced when you upload a new one there. **Remove** (two
+  A photo uploaded on Home Assistant's Smoker dashboard is copied to the controller over the home network by
+  itself (a small copy; a transparent background stays transparent), and replaced when you upload a new one there. **Remove** (two
   taps) brings back the drawing. With a PIN set, the photo shows only on an unlocked page. A paired unit gets the
   same photo.
 - **Journal:** (tap a cook to open its stars, notes and buttons)

@@ -1,7 +1,7 @@
 # Stable check IDs for the device stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: DEV-231
+# highest issued: DEV-232
 DEV-001: "food 1 has a reading"
 DEV-002: "1440px › hero shows the pit temperature"
 DEV-003: "1440px › grill drawing rendered"
@@ -232,3 +232,4 @@ DEV-228: "PIN › locked: Setup › Grill photo offers Unlock"
 DEV-229: "PIN › unlocked: the grill photo shows again"
 DEV-230: "PIN › Remove asks for a second tap"
 DEV-231: "PIN › removed: the drawing is back"
+DEV-232: "PIN › a transparent photo stays transparent"
