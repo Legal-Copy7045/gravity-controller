@@ -46,6 +46,7 @@ struct Request {
   uint64_t id;
   std::string name;
   uint32_t code;      // six digits
+  uint32_t req;       // this request's number: answer() takes it back
   bool replaces;      // allowing it replaces the pairing this unit has now
 };
 
@@ -103,7 +104,7 @@ class PeerLink : public Component {
   /// Pairing requests waiting for Allow on this unit.
   std::vector<Request> requests() const;
   /// Allow (or refuse) a waiting request. Returns "" when done, else why not.
-  std::string answer(uint64_t id, bool allow);
+  std::string answer(uint64_t id, uint32_t req, bool allow);
   /// Forget the pairing (both units forget it when they can reach each other).
   void forget();
   /// The last pairing's outcome ("" while none): for the screen's prompt.
@@ -118,7 +119,8 @@ class PeerLink : public Component {
 
  protected:
   // AUTH: the hello carried the pairing's hint; READY only once a frame sealed with the pairing key has checked out.
-  enum class Stage : uint8_t { CONNECTING, HELLO, OPEN, PAIR_SENT, PAIR_KEYED, PAIR_ANSWER, AUTH, READY, CLOSED };
+  // PAIR_REVEAL: the asked unit has a request's commitment and sent its key; it waits for the asking unit's key.
+  enum class Stage : uint8_t { CONNECTING, HELLO, OPEN, PAIR_SENT, PAIR_KEYED, PAIR_REVEAL, PAIR_ANSWER, AUTH, READY, CLOSED };
   struct Conn {
     int fd{-1};
     bool dialed{false};
@@ -137,6 +139,8 @@ class PeerLink : public Component {
     uint8_t eph_priv[32]{}, eph_pub[32]{};
     Key pair_key{};   // while pairing: the key both derived (kept once the pairing is allowed)
     uint32_t code{0}; // while pairing: the six-digit code both units show
+    Key commit{};     // the asked unit: the asking unit's commitment to its key
+    uint32_t req{0};  // the asked unit: this request's number (Allow names it, not just the claimed unit id)
   };
 
   void listen_();
@@ -182,6 +186,7 @@ class PeerLink : public Component {
   uint32_t peer_up_since_{0}, neither_since_{0}, released_at_{0};
   bool released_{false};
   uint32_t pair_attempt_at_{0};
+  uint32_t req_seq_{0};
   std::string status_, pair_result_;
   std::map<char, std::function<void(const std::string &)>> handlers_;
   std::vector<std::function<void()>> connected_cbs_;
@@ -223,6 +228,7 @@ class PeerLink : public Component {
   std::string web_status_{"{}"};
   bool web_req_set_{false};
   std::string web_action_, web_id_;
+  uint32_t web_req_num_{0};
   uint32_t web_at_{0};
   // The device page's own records (standalone): settings, PIN, plan, AI pitmaster, the journal and its replays.
   struct SyncRec {

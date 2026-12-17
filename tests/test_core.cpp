@@ -1659,6 +1659,8 @@ static void test_peer() {
     const P::Key ka = P::pairing_key(sa, 7, pa, 3, pb), kb = P::pairing_key(sb, 3, pb, 7, pa);
     CHECK(ka == kb);
     CHECK(P::pairing_code(ka) == P::pairing_code(kb) && P::pairing_code(ka) < 1000000);
+    // the commitment is fixed by the key and differs for another key
+    CHECK(P::pairing_commit(pa) == P::pairing_commit(pa) && !(P::pairing_commit(pa) == P::pairing_commit(pb)));
   }
   // ChaCha20, RFC 8439 section 2.4.2
   {

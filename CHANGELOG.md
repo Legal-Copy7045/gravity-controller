@@ -27,6 +27,9 @@ Two units on one grill, and the smoker box: the controller and the touch screen 
 - A firmware update that rolls itself back is reported by the unit it happened on, even while the other unit holds
   the grill; a PIN set on one unit closes the other's setup window too; Setup's button to Plan › Foods reads
   "Go to Foods" on both dashboards.
+- Pairing hardened after the full check: the asking unit commits to its key before seeing the other's (nobody in
+  between can match the codes), one request waits at a time and Allow names it, two requests in one unit's name are
+  both refused, and a waiting request gives way when the paired unit needs the connection slot.
 
 ## [1.9.1] - 2026-12-17
 

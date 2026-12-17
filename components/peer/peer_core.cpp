@@ -228,6 +228,14 @@ Key pairing_key(const uint8_t shared[32], uint64_t id_a, const uint8_t pub_a[32]
   return hkey(shared, 32, m);
 }
 
+Key pairing_commit(const uint8_t pub[32]) {
+  std::vector<uint8_t> m;
+  const char *tag = "smoker-pair-commit-v1";
+  m.insert(m.end(), tag, tag + std::strlen(tag));
+  m.insert(m.end(), pub, pub + 32);
+  return sha::sha256(m.data(), m.size());
+}
+
 uint32_t pairing_code(const Key &k) {
   const Key c = label(k, "smoker-pair-code");
   return (uint32_t(c[0]) | uint32_t(c[1]) << 8 | uint32_t(c[2]) << 16 | uint32_t(c[3]) << 24) % 1000000;

@@ -29,7 +29,7 @@ api:
         - lambda: |-
             auto r = id(pair_link).requests();
             if (r.empty()) { ESP_LOGW("pairtest", "no request"); return; }
-            std::string why = id(pair_link).answer(r[0].id, allow);
+            std::string why = id(pair_link).answer(r[0].id, r[0].req, allow);
             ESP_LOGI("pairtest", "answer -> [%s]", why.c_str());
     - action: forget
       then:

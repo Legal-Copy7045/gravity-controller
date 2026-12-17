@@ -2,8 +2,10 @@
 // The link between two smoker units (a garage relay and a screen box, or any two): the parts that need no hardware,
 // so the host tests cover them (tests/test_core.cpp).
 //
-//  - Pairing (Pair on one unit, Allow on the other): an X25519 key exchange over the home network. Both show a
-//    six-digit code from the exchanged key (pairing_code), and the unit asked waits for a person to tap Allow on it.
+//  - Pairing (Pair on one unit, Allow on the other): an X25519 key exchange over the home network. The asking unit
+//    commits to its key first (pairing_commit) and shows it only after the other has sent its own, so nobody in
+//    between can try keys until the codes match. Both show a six-digit code from the exchanged key (pairing_code),
+//    and the unit asked waits for a person to tap Allow on it.
 //    Both keep a 32-byte pairing key; nothing else is stored.
 //  - Every later connection: each side sends a fresh 16-byte nonce; per-direction keys come from the pairing key and
 //    both nonces, and every frame is ChaCha20-encrypted and HMAC-SHA256-tagged with a counter that must rise, so a
@@ -38,6 +40,8 @@ bool same(const uint8_t *a, const uint8_t *b, size_t len);
 /// The pairing key both units derive from the exchange (ids and public keys sorted, so both get the same key).
 Key pairing_key(const uint8_t shared[32], uint64_t id_a, const uint8_t pub_a[32], uint64_t id_b,
                 const uint8_t pub_b[32]);
+/// What the asking unit sends before its public key: a hash that binds it to that key.
+Key pairing_commit(const uint8_t pub[32]);
 /// A six-digit number both units can show while pairing (the same on both only if nobody sat in between).
 uint32_t pairing_code(const Key &k);
 

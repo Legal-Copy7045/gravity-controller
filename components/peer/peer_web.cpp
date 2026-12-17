@@ -76,6 +76,8 @@ std::string PeerLink::web_json_() const {
     std::snprintf(code, sizeof(code), "%06u", unsigned(r.code));
     o += ",\"code\":";
     json_str(o, code);
+    o += ",\"req\":";
+    o += std::to_string(r.req);
     o += ",\"replaces\":";
     o += r.replaces ? "true" : "false";
     o += '}';
@@ -105,14 +107,19 @@ void PeerLink::web_setup_() {
     std::lock_guard<std::mutex> g(this->web_lock_);
     return this->web_status_;
   };
-  h.request = [this](const std::string &action, const std::string &id, const std::string &) -> std::string {
+  h.request = [this](const std::string &action, const std::string &id, const std::string &req) -> std::string {
     if (action != "pair" && action != "allow" && action != "refuse" && action != "forget") return "unknown action";
     if (action != "forget" && (id.size() != 16 || id.find_first_not_of("0123456789abcdef") != std::string::npos))
       return "pick a unit";
+    // Allow and Refuse name the request by its number too: another request claiming the same unit can't take it.
+    if ((action == "allow" || action == "refuse") &&
+        (req.empty() || req.size() > 9 || req.find_first_not_of("0123456789") != std::string::npos))
+      return "that request has gone: ask again from the other unit";
     std::lock_guard<std::mutex> g(this->web_lock_);
     if (this->web_req_set_) return "busy: try again in a moment";
     this->web_action_ = action;
     this->web_id_ = id;
+    this->web_req_num_ = req.empty() ? 0 : uint32_t(std::strtoul(req.c_str(), nullptr, 10));
     this->web_req_set_ = true;
     return "";
   };
@@ -124,11 +131,13 @@ void PeerLink::web_loop_(uint32_t now) {
 #ifdef USE_PEER_STANDALONE
   if (this->standalone_ == nullptr) return;
   std::string action, id;
+  uint32_t req = 0;
   {
     std::lock_guard<std::mutex> g(this->web_lock_);
     if (this->web_req_set_) {
       action.swap(this->web_action_);
       id.swap(this->web_id_);
+      req = this->web_req_num_;
       this->web_req_set_ = false;
     }
   }
@@ -138,7 +147,7 @@ void PeerLink::web_loop_(uint32_t now) {
   if (action == "pair") {
     why = this->pair(who);
   } else if (action == "allow" || action == "refuse") {
-    why = this->answer(who, action == "allow");
+    why = this->answer(who, req, action == "allow");
   } else if (action == "forget") {
     this->forget();
   }

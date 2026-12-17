@@ -15,7 +15,7 @@ house). Each is a whole controller on its own; together they keep the same cook.
   controller when it can) passes the readings to the other and carries out its commands, so the box works from
   anywhere on the home Wi-Fi. If the holder goes away, the other takes the grill over within about half a minute.
 - **One set of alerts.** Only the unit holding the grill sends phone alerts, files the cook in the journal and asks
-  the AI advisor, so nothing arrives twice.
+  the AI advisor, so nothing arrives twice. (A unit still tells you about its own firmware update rolling back.)
 - **The same page.** Open either unit's page (`http://gravity980.local` or `http://smoker-box.local`): they show the
   same cook.
 
@@ -43,10 +43,13 @@ garage controller only.
   then on every message is encrypted and authenticated (ChaCha20 + HMAC-SHA256) with that pair's key. A unit
   answers only the unit it's paired with.
 - Nothing is shared until a person taps **Allow** on the unit that was asked, after checking both units show the
-  same code: a device on the network can ask, but can't pair by itself, and a device sitting in between would make
-  the codes differ. Allowing a new unit replaces the old pairing (the page says so).
+  same code: a device on the network can ask, but can't pair by itself. The asking unit commits to its key (sends a
+  hash of it) before it sees the other's, so a device sitting in between can't try keys until the codes match: the
+  codes would differ. One request waits at a time; Allow names that request, and two requests in the same unit's
+  name are both refused (ask again). Allowing a request replaces the pairing this unit has now (the page says so).
 - A connection counts only once it has shown the pairing key (its first sealed message checks out); a device that
-  only claims to be the paired unit can't close the real link, keep it "online" or take a connection slot from it.
+  only claims to be the paired unit can't close the real link, keep it "online" or take a connection slot from it
+  (at the limit an unproven connection gives way, then a request still waiting for Allow).
 - The link carries readings, commands and settings: data only, never firmware or code. Updates stay signed and come
   from the release, as before.
 - The notification tokens and the AI key are copied to the paired unit, so whichever unit holds the grill can send

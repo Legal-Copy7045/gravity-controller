@@ -51,11 +51,14 @@ static const uint32_t PAIR_EVERY_MS = 3000;   // pairing requests (each costs a 
 static const uint32_t ALLOW_MS = 90000;       // a pairing request waits this long for a tap on Allow
 static const size_t MAX_CONNS = 4;
 
-// Frame types before the channel is up: 'H' hello, 'A' pairing request (key), 'B' pairing answer (key), 'p' keep-alive.
+// Frame types before the channel is up: 'H' hello, 'A' pairing request (a commitment to the asking unit's key),
+// 'B' pairing answer (the asked unit's key), 'R' the asking unit's key, 'N' request not taken (busy), 'p' keep-alive.
 // Inside the channel (first byte): 'h' heartbeat, 's' grill status, 'c' grill command, 'r' releasing the grill,
 // 'k' pairing allowed, 'n' pairing refused, 'x' forget. Other types belong to the cook-state sync.
 // Pairing: the asked unit shows a six-digit code from the exchanged key and waits for a person to tap Allow there;
-// the asking unit shows the same code. A unit in between would make the codes differ. Nothing is shared until Allow.
+// the asking unit shows the same code. The asking unit's key is committed before it sees the other's, so a unit in
+// between can't try keys until the codes match: the codes would differ. One request waits at a time, Allow and Refuse
+// name it by its number, and nothing is shared until Allow.
 
 void PeerLink::setup() {
   uint8_t mac[6] = {0};
@@ -192,7 +195,8 @@ void PeerLink::accept_() {
 }
 
 // At the limit, a connection that hasn't shown the pairing key (a stranger saying hello, or idling unpaired) gives
-// way, oldest first, so idle connections can't keep the paired unit out. Pairing in progress and the paired link stay.
+// way, oldest first, so idle connections can't keep the paired unit out; failing that, a request waiting for Allow.
+// This unit's own pairing request and the paired link stay.
 void PeerLink::make_room_() {
   if (this->conns_.size() < MAX_CONNS)
     return;
@@ -201,6 +205,10 @@ void PeerLink::make_room_() {
     if ((c.stage == Stage::CONNECTING || c.stage == Stage::HELLO || c.stage == Stage::OPEN || c.stage == Stage::AUTH) &&
         (old == nullptr || int32_t(c.since - old->since) < 0))
       old = &c;
+  if (old == nullptr)  // then a request waiting on this unit (one at most): the paired unit still gets in
+    for (auto &c : this->conns_)
+      if (c.stage == Stage::PAIR_REVEAL || c.stage == Stage::PAIR_ANSWER)
+        old = &c;
   if (old == nullptr)
     return;
   this->close_(*old, "making room");
@@ -432,7 +440,7 @@ void PeerLink::service_(Conn &c) {
     if (now - c.last_tx >= HEARTBEAT_MS)
       this->heartbeat_(c);
   } else if (c.stage != Stage::CONNECTING && c.stage != Stage::AUTH && c.stage != Stage::PAIR_ANSWER &&
-             c.stage != Stage::PAIR_KEYED && now - c.last_rx > OPEN_IDLE_MS) {
+             c.stage != Stage::PAIR_KEYED && c.stage != Stage::PAIR_REVEAL && now - c.last_rx > OPEN_IDLE_MS) {
     this->close_(c, "idle");
     return;
   } else if ((c.stage == Stage::OPEN || c.stage == Stage::PAIR_ANSWER || c.stage == Stage::PAIR_KEYED) &&
@@ -524,21 +532,62 @@ void PeerLink::handle_(Conn &c, const std::vector<uint8_t> &b) {
     this->update_status_();
     return;
   }
-  if (t == 'A') {  // the other unit asks to pair (again, if it gave up on an earlier request on this connection)
-    if ((c.stage != Stage::OPEN && c.stage != Stage::PAIR_ANSWER) || b.size() != 33)
+  if (t == 'A') {  // the other unit asks to pair: a commitment to its key (the key itself comes in 'R')
+    if (c.stage != Stage::OPEN || b.size() != 33)
       return;
+    auto not_taken = [&](const std::string &why) {
+      std::vector<uint8_t> r{'N'};
+      r.insert(r.end(), why.begin(), why.end());
+      this->send_raw_(c, r);
+    };
     // The paired unit is connected and has shown the key: a request in its name on another connection is someone else.
     for (auto &o : this->conns_)
       if (&o != &c && o.stage == Stage::READY && o.peer_id == c.peer_id) {
         this->close_(c, "the paired unit is already connected");
         return;
       }
+    // One request waits at a time. Two claiming the same unit: there's no telling which is real, so neither stays.
+    for (auto &o : this->conns_) {
+      if (&o == &c || (o.stage != Stage::PAIR_REVEAL && o.stage != Stage::PAIR_ANSWER))
+        continue;
+      if (o.peer_id == c.peer_id) {
+        if (o.stage == Stage::PAIR_ANSWER)
+          this->send_sealed_(o, "ntwo requests came in this unit's name: ask again");
+        this->close_(o, "two pairing requests in one name");
+        this->close_(c, "two pairing requests in one name");
+        this->pair_result_ = "Two pairing requests said they were " + c.peer_name +
+                             ": both refused. Ask again from " + c.peer_name + ".";
+        ESP_LOGW(TAG, "%s", this->pair_result_.c_str());
+        this->set_status_(this->pair_result_);
+        return;
+      }
+      not_taken("another pairing request is waiting there");
+      return;
+    }
     const uint32_t now = millis();
-    if (this->pair_attempt_at_ != 0 && now - this->pair_attempt_at_ < PAIR_EVERY_MS)
-      return;  // a key exchange costs time: one request every few seconds
+    if (this->pair_attempt_at_ != 0 && now - this->pair_attempt_at_ < PAIR_EVERY_MS) {
+      not_taken("busy: try again in a few seconds");  // a key exchange costs time: one request every few seconds
+      return;
+    }
     this->pair_attempt_at_ = now ? now : 1;
+    std::memcpy(c.commit.data(), b.data() + 1, 32);
     random_bytes(c.eph_priv, 32);
     x25519_base(c.eph_pub, c.eph_priv);
+    std::vector<uint8_t> r{'B'};
+    r.insert(r.end(), c.eph_pub, c.eph_pub + 32);
+    this->send_raw_(c, r);
+    c.stage = Stage::PAIR_REVEAL;
+    c.since = now;
+    return;
+  }
+  if (t == 'R') {  // the asking unit's key, which must match what it committed to
+    if (c.stage != Stage::PAIR_REVEAL || b.size() != 33)
+      return;
+    if (!(pairing_commit(b.data() + 1) == c.commit)) {
+      std::memset(c.eph_priv, 0, 32);
+      this->close_(c, "the pairing key didn't match its commitment");
+      return;
+    }
     uint8_t shared[32];
     x25519(shared, c.eph_priv, b.data() + 1);
     const Key k = pairing_key(shared, this->id_, c.eph_pub, c.peer_id, b.data() + 1);
@@ -547,15 +596,30 @@ void PeerLink::handle_(Conn &c, const std::vector<uint8_t> &b) {
     c.pair_key = k;
     c.code = pairing_code(k);
     c.ch.start(k, this->id_, c.my_nonce, c.peer_id, c.peer_nonce);
-    std::vector<uint8_t> r{'B'};
-    r.insert(r.end(), c.eph_pub, c.eph_pub + 32);
-    this->send_raw_(c, r);
     c.stage = Stage::PAIR_ANSWER;
-    c.since = now;
+    c.since = millis();
+    if (++this->req_seq_ == 0)
+      ++this->req_seq_;
+    c.req = this->req_seq_;
     ESP_LOGI(TAG, "Pairing request from %s · code %06u: allow it on this unit's page", c.peer_name.c_str(),
              unsigned(c.code));
     this->set_status_("Pairing request from " + c.peer_name + " · code " + six(c.code) +
                       " · allow it on this unit's page");
+    return;
+  }
+  if (t == 'N') {  // the other unit didn't take our request (busy, or another one is waiting there)
+    if (c.stage != Stage::PAIR_SENT)
+      return;
+    std::string why(reinterpret_cast<const char *>(b.data() + 1), std::min<size_t>(b.size() - 1, 60));
+    for (auto &ch : why)
+      if (uint8_t(ch) < 0x20 || uint8_t(ch) > 0x7e)
+        ch = ' ';
+    std::memset(c.eph_priv, 0, 32);
+    c.stage = Stage::OPEN;
+    c.since = millis();
+    this->pair_result_ = "Couldn't pair with " + c.peer_name + ": " + why;
+    ESP_LOGW(TAG, "%s", this->pair_result_.c_str());
+    this->set_status_(this->pair_result_);
     return;
   }
   if (t == 'B') {  // our request answered: key exchanged; the other unit waits for Allow
@@ -569,6 +633,9 @@ void PeerLink::handle_(Conn &c, const std::vector<uint8_t> &b) {
     c.pair_key = k;
     c.code = pairing_code(k);
     c.ch.start(k, this->id_, c.my_nonce, c.peer_id, c.peer_nonce);
+    std::vector<uint8_t> r{'R'};  // now our key, which the commitment already fixed
+    r.insert(r.end(), c.eph_pub, c.eph_pub + 32);
+    this->send_raw_(c, r);
     c.stage = Stage::PAIR_KEYED;
     c.since = millis();
     ESP_LOGI(TAG, "Pairing with %s · code %06u: allow it there", c.peer_name.c_str(), unsigned(c.code));
@@ -660,14 +727,14 @@ std::vector<Request> PeerLink::requests() const {
   std::vector<Request> out;
   for (auto &c : this->conns_)
     if (c.stage == Stage::PAIR_ANSWER)
-      out.push_back({c.peer_id, c.peer_name, c.code, this->paired() && this->paired_.peer_id != c.peer_id});
+      out.push_back({c.peer_id, c.peer_name, c.code, c.req, this->paired()});
   return out;
 }
 
-std::string PeerLink::answer(uint64_t id, bool allow) {
+std::string PeerLink::answer(uint64_t id, uint32_t req, bool allow) {
   Conn *c = nullptr;
   for (auto &o : this->conns_)
-    if (o.peer_id == id && o.stage == Stage::PAIR_ANSWER)
+    if (o.peer_id == id && o.req == req && req != 0 && o.stage == Stage::PAIR_ANSWER)
       c = &o;
   if (c == nullptr)
     return "that request has gone: ask again from the other unit";
@@ -676,6 +743,7 @@ std::string PeerLink::answer(uint64_t id, bool allow) {
     c->ch.stop();
     c->pair_key.fill(0);
     c->stage = Stage::OPEN;
+    c->req = 0;
     ESP_LOGI(TAG, "Pairing with %s refused", c->peer_name.c_str());
     this->update_status_();
     return "";
@@ -683,6 +751,7 @@ std::string PeerLink::answer(uint64_t id, bool allow) {
   // Allowed: the channel already runs on the pairing key.
   this->send_sealed_(*c, "k");
   c->stage = Stage::READY;
+  c->req = 0;
   c->last_auth = millis();
   this->save_paired_(id, c->pair_key, c->peer_name);
   this->pair_result_ = "Paired with " + c->peer_name;
@@ -701,7 +770,8 @@ void PeerLink::authed_(Conn &c) {
   for (auto &o : this->conns_) {
     if (&o == &c || o.peer_id != c.peer_id || o.stage == Stage::CLOSED)
       continue;
-    if (o.stage == Stage::OPEN || o.stage == Stage::HELLO) {
+    if (o.stage == Stage::OPEN || o.stage == Stage::HELLO || o.stage == Stage::PAIR_REVEAL ||
+        o.stage == Stage::PAIR_ANSWER) {
       this->close_(o, "duplicate");  // a claim in its name that never showed the key
       continue;
     }
@@ -777,7 +847,7 @@ std::vector<Found> PeerLink::found() const {
   std::vector<Found> out;
   for (auto &c : this->conns_)
     if (c.stage == Stage::OPEN || c.stage == Stage::PAIR_SENT || c.stage == Stage::PAIR_KEYED ||
-        c.stage == Stage::PAIR_ANSWER)
+        c.stage == Stage::PAIR_REVEAL || c.stage == Stage::PAIR_ANSWER)
       out.push_back({c.peer_id, c.peer_name, c.peer_paired_other});
   return out;
 }
@@ -791,8 +861,9 @@ std::string PeerLink::pair(uint64_t id) {
     return "that unit isn't on the network right now";
   random_bytes(c->eph_priv, 32);
   x25519_base(c->eph_pub, c->eph_priv);
-  std::vector<uint8_t> b{'A'};
-  b.insert(b.end(), c->eph_pub, c->eph_pub + 32);
+  std::vector<uint8_t> b{'A'};  // the commitment first; the key itself goes once the other unit has sent its own
+  const Key commit = pairing_commit(c->eph_pub);
+  b.insert(b.end(), commit.begin(), commit.end());
   this->send_raw_(*c, b);
   c->stage = Stage::PAIR_SENT;
   c->since = millis();
@@ -841,11 +912,15 @@ void PeerLink::decide_(uint32_t now) {
                                                                       : " didn't allow the pairing in time");
       this->close_(c, "pairing not answered");
       this->set_status_(this->pair_result_);
+    } else if (c.stage == Stage::PAIR_REVEAL && now - c.since > 20000) {
+      std::memset(c.eph_priv, 0, 32);
+      this->close_(c, "pairing request not finished");
     } else if (c.stage == Stage::PAIR_ANSWER && now - c.since > ALLOW_MS) {
       this->send_sealed_(c, "nnot allowed in time");
       c.ch.stop();
       c.pair_key.fill(0);
       c.stage = Stage::OPEN;
+      c.req = 0;
       ESP_LOGI(TAG, "Pairing request from %s expired", c.peer_name.c_str());
     }
   }

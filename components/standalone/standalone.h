@@ -187,7 +187,7 @@ class Standalone : public Component {
   // peer link answers from a copy it keeps and takes requests in its own loop.
   struct PeerHooks {
     std::function<std::string()> status;  // a JSON object
-    std::function<std::string(const std::string &action, const std::string &id, const std::string &pin)> request;
+    std::function<std::string(const std::string &action, const std::string &id, const std::string &req)> request;  // req: a pairing request's number
   };
   void set_peer_hooks(PeerHooks h) { this->peer_hooks_ = std::move(h); }
   using SyncKey = std::pair<char, uint32_t>;

@@ -350,10 +350,10 @@ const ACT = {
     if (await peerPost({ action: 'pair', id: el.dataset.id })) toast('Asked ' + el.dataset.n + ': allow it there');
   },
   async pairallow(el) {
-    if (await peerPost({ action: 'allow', id: el.dataset.id })) toast('Paired with ' + el.dataset.n);
+    if (await peerPost({ action: 'allow', id: el.dataset.id, req: el.dataset.req })) toast('Paired with ' + el.dataset.n);
   },
   async pairrefuse(el) {
-    if (await peerPost({ action: 'refuse', id: el.dataset.id })) toast('Refused');
+    if (await peerPost({ action: 'refuse', id: el.dataset.id, req: el.dataset.req })) toast('Refused');
   },
   async forgetpair() {
     if (!(forgetArm && Date.now() - forgetArm < 10000)) { forgetArm = Date.now(); renderPeer(); setTimeout(renderPeer, 10100); return; }
@@ -2196,9 +2196,9 @@ function renderPeer() {
   const chip = P.paired ? (P.online ? '<span class="chip ok">connected</span>' : '<span class="chip bad">not reachable</span>') : '<span class="chip">not paired</span>';
   let body = `<p class="note" style="margin-top:0">${esc(P.status || '')}</p>`;
   for (const r of P.requests || []) body += `<div class="row"><span><b>${esc(r.name)}</b> asks to pair · code <b style="font-family:ui-monospace,monospace;letter-spacing:.08em">${esc(r.code)}</b>
-      <br><span class="muted small">Allow only if ${esc(r.name)} shows the same code.${r.replaces ? ' This replaces the pairing with ' + esc(P.paired_name) + '.' : ''}</span></span>
-      <span class="entry"><button class="btn pri" data-a="pairallow" data-id="${esc(r.id)}" data-n="${esc(r.name)}">Allow</button><button class="btn" data-a="pairrefuse" data-id="${esc(r.id)}">Refuse</button></span></div>`;
-  if (P.asking) body += `<div class="row"><span>Code <b style="font-family:ui-monospace,monospace;letter-spacing:.08em">${esc(P.asking.code)}</b><br><span class="muted small">Check ${esc(P.asking.name)} shows the same code, then tap Allow there (on its screen or its page).</span></span></div>`;
+      <br><span class="muted small">Allow only if ${esc(r.name)} shows the same code.${r.replaces ? ' Allowing it replaces this unit\'s pairing with ' + esc(P.paired_name) + '.' : ''}</span></span>
+      <span class="entry"><button class="btn pri" data-a="pairallow" data-id="${esc(r.id)}" data-req="${esc(String(r.req))}" data-n="${esc(r.name)}">Allow</button><button class="btn" data-a="pairrefuse" data-id="${esc(r.id)}" data-req="${esc(String(r.req))}">Refuse</button></span></div>`;
+  if (P.asking) body += `<div class="row"><span>Code <b style="font-family:ui-monospace,monospace;letter-spacing:.08em">${esc(P.asking.code)}</b><br><span class="muted small">Check ${esc(P.asking.name)} shows the same code, then tap Allow on its page.</span></span></div>`;
   if (!P.paired) {
     const found = P.found || [];
     const asked = new Set((P.requests || []).map(r => r.id));

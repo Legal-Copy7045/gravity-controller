@@ -1420,7 +1420,7 @@ std::string Standalone::api(const std::string &method, const std::string &path, 
   if (path == "peer") {  // pair with a unit found on the network, or forget the pairing (components/peer)
     if (!this->peer_hooks_.request) { status = 404; return err_json("not found"); }
     auto str = [&](const char *k) { return in[k].is<const char *>() ? std::string(in[k].as<const char *>()) : std::string(); };
-    std::string why = this->peer_hooks_.request(str("action"), str("id"), str("pin"));
+    std::string why = this->peer_hooks_.request(str("action"), str("id"), str("req"));
     if (!why.empty()) { status = 400; return err_json(why); }
     return this->peer_hooks_.status();
   }

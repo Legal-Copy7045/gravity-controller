@@ -33,6 +33,9 @@ UNITS = {
 failures = []
 
 
+GARAGE_PEER_PORT, BOX_PEER_PORT = 16981, 16982
+
+
 def check(cond, msg):
     print(("  ok   " if cond else "  FAIL ") + msg)
     if not cond:
@@ -99,6 +102,38 @@ def grill_log():
         return f.read()
 
 
+async def read_frame(reader):
+    n = await reader.readexactly(2)
+    return await reader.readexactly(n[0] | n[1] << 8)
+
+
+async def impostor_request(claim_port, target_port):
+    """A device on the network that copies a unit's id and name (from that unit's own hello) and sends a pairing
+    request in its name to another unit. Returns what came back (b'' if the connection was closed)."""
+    r, w = await asyncio.open_connection("127.0.0.1", claim_port)
+    hello = await asyncio.wait_for(read_frame(r), 5)
+    w.close()
+    their_id, their_name = hello[2:10], hello[35:]
+    r, w = await asyncio.open_connection("127.0.0.1", target_port)
+    await asyncio.wait_for(read_frame(r), 5)  # the target's hello
+    body = b"H\x01" + their_id + os.urandom(16) + bytes(8) + b"\x00" + their_name
+    w.write(len(body).to_bytes(2, "little") + body)
+    a = b"A" + os.urandom(32)
+    w.write(len(a).to_bytes(2, "little") + a)
+    await w.drain()
+    got = b""
+    try:
+        while True:
+            f = await asyncio.wait_for(read_frame(r), 3)
+            if f[:1] != b"p":
+                got = f
+                break
+    except (asyncio.IncompleteReadError, ConnectionError, asyncio.TimeoutError):
+        pass
+    w.close()
+    return got
+
+
 async def main():
     for u in UNITS.values():
         if not os.path.exists(u["program"]):
@@ -135,6 +170,21 @@ async def main():
         await garage.action("answer_first", allow=False)
         check(await wait_log(box, r"Couldn't pair with Garage controller: refused", 10), "the box hears it was refused")
         check("Paired with" not in garage.text() + box.text(), "a refused request pairs nothing")
+
+        print("A second request in the box's name while the real one waits: both refused")
+        await asyncio.sleep(3.5)  # one request every few seconds
+        box.since_now()
+        garage.since_now()
+        await box.action("pair_first")
+        check(await wait_log(garage, r"Pairing request from Screen box · code \d{6}", 10), "the real request waits")
+        await impostor_request(BOX_PEER_PORT, GARAGE_PEER_PORT)
+        check(await wait_log(garage, r"Two pairing requests said they were Screen box: both refused", 10),
+              "the garage unit refuses both requests in one name")
+        check(await wait_log(box, r"Couldn't pair with Garage controller: two requests came", 10),
+              "the box hears why")
+        check("Paired with" not in garage.text() + box.text(), "neither is paired")
+        box.since_now()
+        check(await wait_log(box, r"Found Garage controller on the network", 30), "the box finds the garage unit again")
 
         print("Pairing (Pair on the box, Allow on the garage unit, same code on both)")
         await asyncio.sleep(3.5)  # one request every few seconds
