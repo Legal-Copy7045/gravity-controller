@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.11.2] - 2026-12-17
+
+### Fixed
+- **A controller with a grill photo stored could fail to come back after a restart (1.11.1).** It loaded the photo
+  into the small internal memory that Wi-Fi and Bluetooth need, before turning on the rule that puts large buffers in
+  its 8 MB PSRAM. That rule now comes first, and the photo is loaded only into PSRAM.
+- Home Assistant: the integration's timed send of the photo's address (a minute after start-up, then every 10
+  minutes) ran on a worker thread, which Home Assistant refuses; it now runs in Home Assistant's event loop.
+
 ## [1.11.1] - 2026-12-17
 
 ### Fixed

@@ -23,6 +23,7 @@
 #include "esphome/components/text/text.h"
 #endif
 #ifdef USE_ESP32
+#include <esp_heap_caps.h>
 #include <nvs.h>
 #endif
 
@@ -46,7 +47,9 @@ void Standalone::setup_photo_() {
   if (nvs_get_blob(h, "meta", &m, &n) == ESP_OK && n == sizeof(m) && m.version == 1) {
     size_t sz = 0;
     std::string b;
-    if (m.size > 0 && m.size <= PHOTO_MAX && nvs_get_blob(h, "img", nullptr, &sz) == ESP_OK && sz == m.size) {
+    // Only into PSRAM (never the internal RAM Wi-Fi and Bluetooth need): no PSRAM free, no photo.
+    if (m.size > 0 && m.size <= PHOTO_MAX && nvs_get_blob(h, "img", nullptr, &sz) == ESP_OK && sz == m.size &&
+        heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) > sz + 4096) {
       b.resize(sz);
       if (nvs_get_blob(h, "img", &b[0], &sz) != ESP_OK || fnv(b) != m.id || image_type(b) == nullptr) b.clear();
     }

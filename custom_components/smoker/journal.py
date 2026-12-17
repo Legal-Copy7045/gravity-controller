@@ -900,7 +900,9 @@ def _start_photo_push(hass: HomeAssistant, j) -> None:
 
     if getattr(j, "photo_unsubs", None):
         return
-    send = lambda *_a: hass.async_create_task(async_send_grill_photo(hass))  # noqa: E731
+    async def send(*_args) -> None:  # a coroutine: Home Assistant runs it in its event loop (never a worker thread)
+        await async_send_grill_photo(hass)
+
     j.photo_unsubs = [async_call_later(hass, 60, send), async_track_time_interval(hass, send, PHOTO_PUSH_EVERY)]
 
 
