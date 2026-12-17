@@ -1,5 +1,6 @@
 # Stable check IDs for the integration stage (regression/run.py). Append-only: never renumber or reuse
-# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
+# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
+# one replaced by a check with its own ID: prefix its key with 'retired › '.
 # highest issued: INT-044
 INT-001: "tests.integration.test_automations::test_cook_summary_without_stall_or_pit"
 INT-002: "tests.integration.test_automations::test_plan_refresh_ignores_reconnects"

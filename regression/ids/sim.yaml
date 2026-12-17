@@ -1,7 +1,7 @@
 # Stable check IDs for the sim stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: SIM-164
+# highest issued: SIM-169
 SIM-001: "e2e › bridge connects to grill"
 SIM-002: "e2e › pit temperature published"
 SIM-003: "e2e › food 1 temperature published"
@@ -161,3 +161,8 @@ SIM-161: "pair › the box hears it was refused"
 SIM-162: "pair › a refused request pairs nothing"
 SIM-163: "pair › the request comes again"
 SIM-164: "pair › both units show the same code"
+SIM-165: "pair › the real request waits"
+SIM-166: "pair › the garage unit refuses both requests in one name"
+SIM-167: "pair › the box hears why"
+SIM-168: "pair › neither is paired"
+SIM-169: "pair › the box finds the garage unit again"
