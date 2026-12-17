@@ -1023,6 +1023,8 @@ void CookAssistant::check_alerts_() {
 
 void CookAssistant::notify(const std::string &title, const std::string &message, int priority, const std::string &tag) {
   ESP_LOGI(TAG, "Notify [%d] %s: %s", priority, title.c_str(), message.c_str());
+  if (this->passive())
+    return;  // the unit in charge sends it
   if (this->alerts_switch_ != nullptr && !this->alerts_switch_->state && priority < 2)
     return;  // alerts muted (critical ones still go out)
   for (auto *t : this->notify_triggers_)
@@ -1045,6 +1047,8 @@ void CookAssistant::set_pit_(float c) {
   // Round inside the grill's range (in °C a rounded value could land just outside it).
   float lo = std::ceil(this->from_c_(this->pit_min_c_) - 0.05f), hi = std::floor(this->from_c_(this->pit_max_c_) + 0.05f);
   float v = std::max(lo, std::min(hi, std::round(this->from_c_(c))));
+  if (this->passive())
+    return;  // the unit in charge sets it
   for (auto *t : this->set_pit_triggers_)
     t->trigger(v);
   for (auto *p : this->probes_)
@@ -1058,8 +1062,9 @@ void CookAssistant::apply_outputs_(const cook::RunnerOutputs &o) {
     this->turbo_commanded_ = o.turbo == 1;
     if (o.turbo == 1)
       this->turbo_on_at_ = this->now_min_();
-    for (auto *t : this->turbo_triggers_)
-      t->trigger(o.turbo == 1);
+    if (!this->passive())
+      for (auto *t : this->turbo_triggers_)
+        t->trigger(o.turbo == 1);
   }
   for (const auto &m : o.notifications)
     this->notify(this->runner_.program().name.empty() ? "Cook program" : this->runner_.program().name, m, 1, "program");
@@ -1312,8 +1317,10 @@ bool CookAssistant::load_program(const std::string &text, bool persist) {
   }
   ESP_LOGI(TAG, "Loaded program '%s' with %u steps", prog.name.c_str(), (unsigned) prog.steps.size());
   this->publish_program_();
-  if (persist)
+  if (persist) {
     this->save_program_state_();
+    this->mirror_out_("load " + text);
+  }
   return true;
 }
 
@@ -1333,6 +1340,7 @@ void CookAssistant::select_preset(size_t index) {
 }
 
 void CookAssistant::start_program() {
+  this->mirror_out_("start");
   this->prog_restored_ = this->keep_restored_ = false;  // the user's choice: power-cut recovery doesn't bring the old state back
   if (!this->runner_.loaded()) {
     this->notify("No program", "Load a program or pick a preset first.", 0, "program");
@@ -1343,6 +1351,7 @@ void CookAssistant::start_program() {
   this->save_program_state_();
 }
 void CookAssistant::pause_program() {
+  this->mirror_out_("pause");
   // The user's choice now: power-cut recovery doesn't bring the old state back. A restored keep-warm stays marked as
   // restored (Pause, Resume and Skip don't replace it): if the cook isn't resumed, recovery still ends it.
   this->prog_restored_ = false;
@@ -1351,6 +1360,7 @@ void CookAssistant::pause_program() {
   this->save_program_state_();
 }
 void CookAssistant::resume_program() {
+  this->mirror_out_("resume");
   this->prog_restored_ = false;  // (keep_restored_ stays: see pause_program)
   auto o = this->runner_.resume(this->now_min_());
   this->apply_outputs_(o);
@@ -1360,6 +1370,7 @@ void CookAssistant::resume_program() {
   this->save_program_state_();
 }
 void CookAssistant::skip_step() {
+  this->mirror_out_("skip");
   this->prog_restored_ = false;  // (keep_restored_ stays: see pause_program)
   auto o = this->runner_.skip(this->now_min_());
   this->apply_outputs_(o);
@@ -1380,18 +1391,21 @@ void CookAssistant::restore_turbo_(bool running) {
     return;
   }
   this->turbo_on_at_ = this->now_min_();
-  for (auto *t : this->turbo_triggers_)
-    t->trigger(true);
+  if (!this->passive())
+    for (auto *t : this->turbo_triggers_)
+      t->trigger(true);
 }
 void CookAssistant::turbo_off_() {
   if (!this->turbo_commanded_)
     return;
   this->turbo_commanded_ = false;
-  for (auto *t : this->turbo_triggers_)
-    t->trigger(false);
+  if (!this->passive())
+    for (auto *t : this->turbo_triggers_)
+      t->trigger(false);
 }
 
 void CookAssistant::stop_program() {
+  this->mirror_out_("stop");
   this->prog_restored_ = this->keep_restored_ = false;
   this->turbo_off_any_();
   this->runner_.stop();
@@ -1478,6 +1492,7 @@ void CookAssistant::save_history_() {
 }
 
 void CookAssistant::clear_history() {
+  this->mirror_out_("clear_history");
   this->history_.clear();
   this->save_history_();
   if (this->history_count_ != nullptr)
@@ -1551,6 +1566,7 @@ void CookAssistant::save_fuel_() {
 }
 
 void CookAssistant::fuel_level(float percent) {
+  this->mirror_out_("fuel_level " + std::to_string(percent));
   if (!std::isfinite(percent)) return;  // (NaN would read as a full hopper)
   this->fuel_.level(this->now_min_() / 60.0, percent / 100.0f);
   this->fuel_low_notified_ = this->fuel_short_notified_ = false;
@@ -1561,18 +1577,21 @@ void CookAssistant::fuel_level(float percent) {
   this->tick_fuel_(false);
 }
 void CookAssistant::fuel_refilled(float percent) {
+  this->mirror_out_("fuel_refilled " + std::to_string(percent));
   if (!std::isfinite(percent)) return;
   this->fuel_.refill_to(this->now_min_() / 60.0, percent / 100.0f);
   this->fuel_low_notified_ = this->fuel_short_notified_ = false;
   this->tick_fuel_(false);
 }
 void CookAssistant::fuel_added(float percent) {
+  this->mirror_out_("fuel_added " + std::to_string(percent));
   if (!std::isfinite(percent)) return;
   this->fuel_.add(this->now_min_() / 60.0, percent / 100.0f);
   this->fuel_low_notified_ = this->fuel_short_notified_ = false;
   this->tick_fuel_(false);
 }
 void CookAssistant::fuel_end(float percent) {
+  this->mirror_out_("fuel_end " + std::to_string(percent));
   if (!std::isfinite(percent)) return;
   this->fuel_.end(this->now_min_() / 60.0, percent / 100.0f);
   if (this->fuel_.take_k_updated()) {
@@ -1717,6 +1736,8 @@ float CookAssistant::slot_in_source_(const FoodProbe *p, const ProbeSource &src)
 }
 
 void CookAssistant::push_target_(FoodProbe *p, const ProbeSource &src, float v) {
+  if (this->passive())
+    return;  // the unit in charge sends it
   if (src.sync == nullptr || std::isnan(v))
     return;
   p->pushed_target = v;
@@ -1832,6 +1853,109 @@ std::string CookAssistant::history_json() {
     s += "}";
   }
   return s + "]";
+}
+
+}  // namespace cook_assistant
+}  // namespace esphome
+
+namespace esphome {
+namespace cook_assistant {
+
+// ------------------------------------------------------------ two units on one grill
+
+void CookAssistant::apply_mirrored(const std::string &cmd) {
+  this->mirroring_in_ = true;
+  const size_t sp = cmd.find(' ');
+  const std::string verb = cmd.substr(0, sp), arg = sp == std::string::npos ? "" : cmd.substr(sp + 1);
+  const float num = arg.empty() ? NAN : float(std::atof(arg.c_str()));
+  if (verb == "start") this->start_program();
+  else if (verb == "pause") this->pause_program();
+  else if (verb == "resume") this->resume_program();
+  else if (verb == "skip") this->skip_step();
+  else if (verb == "stop") this->stop_program();
+  else if (verb == "clear_history") this->clear_history();
+  else if (verb == "load") this->load_program(arg);
+  else if (verb == "fuel_level" && std::isfinite(num)) this->fuel_level(num);
+  else if (verb == "fuel_refilled" && std::isfinite(num)) this->fuel_refilled(num);
+  else if (verb == "fuel_added" && std::isfinite(num)) this->fuel_added(num);
+  else if (verb == "fuel_end" && std::isfinite(num)) this->fuel_end(num);
+  else ESP_LOGW(TAG, "Unknown command from the paired unit: %s", verb.c_str());
+  this->mirroring_in_ = false;
+}
+
+std::string CookAssistant::program_snapshot() {
+  const auto st = this->runner_.state();
+  const int running = st == cook::ProgramRunner::State::RUNNING  ? 1
+                      : st == cook::ProgramRunner::State::PAUSED ? 2
+                      : st == cook::ProgramRunner::State::IDLE   ? 0
+                                                                 : 4;  // finished
+  const double now = this->now_min_();
+  char b[96];
+  std::snprintf(b, sizeof(b), "%d %u %.2f %d %.2f|", running, unsigned(this->runner_.step()),
+                this->runner_.step_elapsed_min(now), this->cook_active_ ? 1 : 0,
+                this->cook_active_ ? now - this->cook_start_min_ : 0.0);
+  return std::string(b) + (this->runner_.loaded() ? this->program_source_ : std::string());
+}
+
+void CookAssistant::adopt_program_snapshot(const std::string &snap) {
+  const size_t bar = snap.find('|');
+  if (bar == std::string::npos)
+    return;
+  int running = 0, cook = 0;
+  unsigned step = 0;
+  double step_min = 0, cook_min = 0;
+  if (std::sscanf(snap.substr(0, bar).c_str(), "%d %u %lf %d %lf", &running, &step, &step_min, &cook, &cook_min) != 5)
+    return;
+  const std::string program = snap.substr(bar + 1);
+  const double now = this->now_min_();
+  this->mirroring_in_ = true;
+  // The cook: the same start (it shows how long it's been going).
+  if (cook && !this->cook_active_) {
+    this->cook_active_ = true;
+    this->cook_start_min_ = now - std::max(0.0, cook_min);
+    this->reset_cook_stats_();
+    this->cool_since_min_ = -1;
+    if (this->cook_active_bs_ != nullptr)
+      this->cook_active_bs_->publish_state(true);
+    ESP_LOGI(TAG, "Cook session taken from the paired unit");
+  } else if (cook && std::fabs((now - this->cook_start_min_) - cook_min) > 2.0) {
+    this->cook_start_min_ = now - std::max(0.0, cook_min);
+  }
+  // The program: the same text, at the same place.
+  if (!program.empty() && program != this->program_source_) {
+    if (this->runner_.state() == cook::ProgramRunner::State::RUNNING ||
+        this->runner_.state() == cook::ProgramRunner::State::PAUSED)
+      this->runner_.stop();
+    this->load_program(program);
+  }
+  if (this->runner_.loaded()) {
+    const auto st = this->runner_.state();
+    const int mine = st == cook::ProgramRunner::State::RUNNING  ? 1
+                     : st == cook::ProgramRunner::State::PAUSED ? 2
+                     : st == cook::ProgramRunner::State::IDLE   ? 0
+                                                                : 4;
+    const bool off = mine != running || this->runner_.step() != step ||
+                     std::fabs(this->runner_.step_elapsed_min(now) - step_min) > 1.0;
+    if (off) {
+      if (running == 1 || running == 2 || running == 4)
+        this->runner_.restore(step, step_min, now, running == 1, running == 4);
+      else
+        this->runner_.stop();
+      this->save_program_state_();
+      ESP_LOGI(TAG, "Program position taken from the paired unit (step %u)", step + 1);
+    }
+  }
+  this->mirroring_in_ = false;
+}
+
+std::vector<EntityBase *> CookAssistant::not_synced() const {
+  // Kept in step by the mirrored "load" (the text entity holds at most 255 characters).
+  std::vector<EntityBase *> v;
+  if (this->program_text_ != nullptr)
+    v.push_back(this->program_text_);
+  if (this->preset_select_ != nullptr)
+    v.push_back(this->preset_select_);
+  return v;
 }
 
 }  // namespace cook_assistant

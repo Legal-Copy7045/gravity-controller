@@ -73,11 +73,11 @@ class Unit:
     def since_now(self):
         self.mark = self.size()
 
-    async def action(self, name, **args):
+    async def action(self, action_name, **args):
         c = APIClient("127.0.0.1", self.cfg["api"], None)
         await c.connect(login=True)
         _, services = await c.list_entities_services()
-        s = next(x for x in services if x.name == name)
+        s = next(x for x in services if x.name == action_name)
         r = c.execute_service(s, args)
         if asyncio.iscoroutine(r):
             await r
@@ -132,19 +132,46 @@ async def main():
         check("set target id 0x00 = 255 F" in grill_log(), "the grill got the box's pit target")
         check(await wait_log(box, r"Grill accepted pit target 255", 10), "the box sees the grill take it")
 
+        print("The cook is the same on both")
+        garage.since_now()
+        await box.action("set_food_name", name="Brisket")
+        check(await wait_log(garage, r"SYNCTEST food name \[Brisket\]", 5), "a food named on the box shows on the garage unit")
+        box.since_now()
+        await garage.action("set_food_name", name="Pork butt")
+        check(await wait_log(box, r"SYNCTEST food name \[Pork butt\]", 5), "and the other way")
+        garage.since_now()
+        box.since_now()
+        await box.action("load_program", program="name: Pair test; pit 250 until after 10h")
+        await box.action("start_program")
+        check(await wait_log(box, r"SYNCTEST program state \[Running\]", 5), "the box runs the program")
+        check(await wait_log(garage, r"SYNCTEST program state \[Running\]", 5), "so does the garage unit")
+        await asyncio.sleep(3)
+        check("set target id 0x00 = 250 F" in grill_log(), "the unit holding the grill set the program's pit")
+        check("NOTIFY" not in box.text(), "the unit following sends no notifications")
+
         print("The garage unit goes away: the box takes the grill")
         box.since_now()
         garage.stop()
         check(await wait_log(box, r"This unit may connect to the grill", 15), "the box may connect")
         check(await wait_log(box, r"Active link: wifi", 20), "the box holds the grill itself")
+        check("SYNCTEST program state" not in box.text(), "the program carries on on the box")
+        box.since_now()
+        await box.action("set_food_name", name="Ribs")
 
         print("The garage unit comes back: it follows, then gets the grill back")
         box.since_now()
         garage.start()
         check(await wait_log(garage, r"Connected to Screen box", 20), "the paired units reconnect (no new pairing)")
+        check(await wait_log(garage, r"SYNCTEST food name \[Ribs\]", 10), "a change made while apart reaches it")
+        check(await wait_log(garage, r"SYNCTEST program state \[Running\]", 20), "it is running the same program")
         check(await wait_log(garage, r"Active link: paired unit", 20), "the garage unit reads through the box at first")
         check(await wait_log(box, r"Handing the grill to Garage controller", 90), "the box hands the grill back")
         check(await wait_log(garage, r"Active link: wifi", 30), "the garage unit holds the grill again")
+
+        print("Stopping on either stops both")
+        box.since_now()
+        await garage.action("stop_program")
+        check(await wait_log(box, r"SYNCTEST program state \[Idle\]", 5), "the box stops too")
 
         print("Forgetting the pairing")
         box.since_now()

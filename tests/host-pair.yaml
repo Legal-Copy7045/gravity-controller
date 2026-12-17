@@ -30,6 +30,24 @@ api:
       variables: {target: float}
       then:
         - lambda: id(grill).request_target(esphome::gravity980::PROBE_PIT, target);
+    - action: load_program
+      variables: {program: string}
+      then:
+        - lambda: id(smoker).load_program(program);
+    - action: start_program
+      then:
+        - lambda: id(smoker).start_program();
+    - action: stop_program
+      then:
+        - lambda: id(smoker).stop_program();
+    - action: set_food_name
+      variables: {name: string}
+      then:
+        - text.set: {id: food1_name, value: !lambda return name;}
+    - action: set_food_target
+      variables: {target: float}
+      then:
+        - number.set: {id: food1_target, value: !lambda return target;}
 external_components:
   - source: {type: local, path: ../components}
 gravity980:
@@ -41,13 +59,54 @@ sensor:
   - platform: gravity980
     pit_temperature: {id: pit_temp, name: Pit temperature}
     pit_target: {id: pit_target_reported, name: Pit target reported}
+    food1_temperature: {id: food1_temp, name: Food 1 probe}
 text_sensor:
   - platform: gravity980
     link: {name: Grill link}
     link_status: {name: Grill link status}
+time:
+  - platform: host
+    id: host_time
+cook_assistant:
+  id: smoker
+  temperature_unit: F
+  pit_temperature: pit_temp
+  pit_setpoint: pit_target_reported
+  time_id: host_time
+  on_set_pit:
+    - lambda: id(smoker).pit_write_result(id(grill).request_target(esphome::gravity980::PROBE_PIT, x));
+  on_notify:
+    - logger.log:
+        format: "NOTIFY %s: %s"
+        args: [title.c_str(), message.c_str()]
+  probes:
+    - key: food1
+      name: Food 1
+      temperature: food1_temp
+      target_number: {id: food1_target, name: Food 1 target}
+      food_name:
+        id: food1_name
+        name: Food 1 name
+        on_value:
+          - logger.log: {format: "SYNCTEST food name [%s]", args: [x.c_str()], level: INFO}
+  program_state:
+    name: Program state
+    on_value:
+      - logger.log: {format: "SYNCTEST program state [%s]", args: [x.c_str()], level: INFO}
+number:
+  - platform: template
+    id: sync_probe_number
+    name: Sync probe number
+    optimistic: true
+    min_value: 0
+    max_value: 1000
+    step: 1
+    on_value:
+      - logger.log: {format: "SYNCTEST number %.0f", args: [x], level: INFO}
 peer:
   id: pair_link
   grill: grill
+  cook_assistant: smoker
   name: ${unit_name}
   prefer_grill_link: ${prefer}
   port: ${peer_port}

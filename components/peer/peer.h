@@ -28,6 +28,10 @@ class Gravity980Component;
 namespace standalone {
 class Standalone;
 }
+namespace cook_assistant {
+class CookAssistant;
+}
+class EntityBase;
 namespace peer {
 
 struct Paired {
@@ -49,6 +53,9 @@ class PeerLink : public Component {
   // --- configuration ---
   void set_grill(gravity980::Gravity980Component *g) { this->grill_ = g; }
   void set_standalone(standalone::Standalone *s) { this->standalone_ = s; }
+  void set_cook_assistant(cook_assistant::CookAssistant *c) { this->cook_ = c; }
+  /// An entity that belongs to this unit alone (its own hardware or Wi-Fi settings): never copied.
+  void add_sync_exclude(EntityBase *e) { this->sync_exclude_.push_back(e); }
   void set_unit_name(const std::string &n) { this->name_ = n; }
   void set_prefer_grill_link(bool p) { this->prefer_ = p; }
   void set_port(uint16_t p) { this->port_ = p; }
@@ -74,6 +81,8 @@ class PeerLink : public Component {
   bool peer_online() const;
   /// The paired unit holds the grill and this one reads through it.
   bool following() const;
+  /// The other unit is in charge of the cook right now: this one sends nothing to the grill or to phones.
+  bool passive() const;
   /// One line for the pages and the screen ("Paired with Garage controller · it holds the grill").
   const std::string &status() const { return this->status_; }
   /// Units on the network that could be paired.
@@ -186,6 +195,30 @@ class PeerLink : public Component {
   void *worker_wake_{nullptr};
 #endif
   void run_pin_job_(const PinJob &j);
+
+  // ---- keeping the cook in step (peer_sync.cpp) ----
+  struct SyncEnt {
+    EntityBase *e;
+    char kind;  // 'n' number, 's' select, 'w' switch, 't' text
+    uint32_t hash;
+    uint32_t changed{0};  // epoch of the last change made on this unit or taken from the other (0 = never)
+  };
+  void sync_setup_();
+  void sync_loop_(uint32_t now);
+  void sync_connected_();
+  void sync_changed_(SyncEnt &se);
+  std::string sync_value_(const SyncEnt &se) const;
+  void sync_apply_(SyncEnt &se, const std::string &v);
+  void sync_message_(const std::string &m, bool snapshot);
+  bool i_lead_ties_() const;
+  void sync_save_epochs_();
+  cook_assistant::CookAssistant *cook_{nullptr};
+  std::vector<EntityBase *> sync_exclude_;
+  std::vector<SyncEnt> sync_ents_;
+  bool applying_remote_{false};
+  bool epochs_dirty_{false};
+  uint32_t epochs_saved_at_{0}, snapshot_at_{0};
+  ESPPreferenceObject epochs_pref_;
   bool pin_set_();
 };
 

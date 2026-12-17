@@ -90,6 +90,7 @@ void PeerLink::setup() {
   if (xTaskCreate(PeerLink::worker_, "peer", 6144, this, 1, &t) == pdPASS)
     this->worker_wake_ = t;
 #endif
+  this->sync_setup_();
   this->update_status_();
 }
 
@@ -369,6 +370,7 @@ void PeerLink::loop() {
     this->decided_at_ = now;
     this->decide_(now);
   }
+  this->sync_loop_(now);
 }
 
 void PeerLink::service_(Conn &c) {
@@ -736,6 +738,24 @@ bool PeerLink::peer_online() const {
   return false;
 }
 
+bool PeerLink::i_lead_ties_() const {
+  for (auto &c : this->conns_)
+    if (c.stage == Stage::READY)
+      return this->prefer_ != c.peer_prefers ? this->prefer_ : this->id_ < c.peer_id;
+  return true;
+}
+
+bool PeerLink::passive() const {
+  if (!this->peer_online())
+    return false;
+  if (this->grill_ != nullptr && this->grill_->has_own_link())
+    return false;
+  for (auto &c : this->conns_)
+    if (c.stage == Stage::READY && c.peer_has_link)
+      return true;
+  return !this->i_lead_ties_();  // neither holds the grill: the relay (or the lower id) is in charge
+}
+
 bool PeerLink::following() const {
   return this->grill_ != nullptr && this->grill_->active_transport() == gravity980::Gravity980Component::Transport::PEER;
 }
@@ -806,6 +826,7 @@ void PeerLink::decide_(uint32_t now) {
   const bool online = this->peer_online();
   if (online && !this->was_online_) {
     this->peer_up_since_ = now;
+    this->sync_connected_();
     for (auto &cb : this->connected_cbs_)
       cb();
   }
