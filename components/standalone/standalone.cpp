@@ -375,6 +375,14 @@ static void fill_random(uint8_t *b, size_t n) {
 }
 
 void Standalone::setup() {
+#ifdef USE_ESP32
+  // First of all: allocations of 16 KB and more (the grill photo loaded just below, a label photo, an AI request or
+  // answer, the chart's history) go to the 8 MB PSRAM, not the internal RAM that Wi-Fi and Bluetooth need: ESP-IDF's
+  // own default for PSRAM-backed malloc. (ESPHome's psram component only makes PSRAM available to explicit requests.)
+  // It must come before anything here loads: a grill photo loaded into internal RAM at start-up left Wi-Fi and
+  // Bluetooth without room (1.11.1).
+  heap_caps_malloc_extmem_enable(16384);
+#endif
   this->guard_setup_();
   this->pref_ = global_preferences->make_preference<Settings>(fnv1_hash("standalone_settings_v1"), true);
   this->pin_pref_ = global_preferences->make_preference<pinauth::Stored>(fnv1_hash("standalone_pin_v1"), true);
@@ -453,10 +461,6 @@ void Standalone::setup() {
     ESP_LOGW(TAG, "No web server: the device page's PIN and settings are unavailable");
   }
 #ifdef USE_ESP32
-  // Allocations of 16 KB and more (a label photo, an AI request or answer, the chart's history) go to the 8 MB PSRAM,
-  // not the ~100 KB of internal RAM that Wi-Fi and Bluetooth need: ESP-IDF's own default for PSRAM-backed malloc.
-  // (ESPHome's psram component only makes PSRAM available to explicit requests.)
-  heap_caps_malloc_extmem_enable(16384);
   // The PIN's hashing sleeps a tick every 1,000 rounds, so it never starves the other tasks on its core.
   pinauth::pbkdf2_yield = []() { vTaskDelay(1); };
   // Never let ESP-IDF's HTTP client log URLs or headers: they carry keys (Telegram's token is in its URL).

@@ -870,3 +870,23 @@ async def test_grill_photo_address_sent_to_the_controller(hass: HomeAssistant, h
     assert (await client.delete("/api/smoker/grill_photo")).status == 200
     await hass.async_block_till_done()
     assert [(c.data["entity_id"], c.data["value"]) for c in calls] == [("text.smoker_grill_photo_url", "")]
+
+    # And on its own a minute after start-up (then every 10 minutes), from Home Assistant's event loop.
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    hass.states.async_set("text.smoker_grill_photo_url", "")
+    form = aiohttp.FormData()
+    form.add_field("photo", buf.getvalue(), filename="g.jpg", content_type="image/jpeg")
+    r = await client.post("/api/smoker/grill_photo", data=form)
+    await hass.async_block_till_done()
+    want = (await r.json())["local_url"]
+    hass.states.async_set("text.smoker_grill_photo_url", "")  # as if the unit had restarted without it
+    calls.clear()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=11))
+    await hass.async_block_till_done()
+    assert [(c.data["entity_id"], c.data["value"]) for c in calls][-1:] == [("text.smoker_grill_photo_url", want)]
+    assert (await client.delete("/api/smoker/grill_photo")).status == 200  # (the test config folder is shared)
+    await hass.async_block_till_done()
