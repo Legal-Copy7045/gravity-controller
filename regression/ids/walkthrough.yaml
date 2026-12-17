@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
-# highest issued: WT-148
+# highest issued: WT-152
 WT-001: "device desktop basic › menu label matches heading: Food"
 WT-002: "device desktop basic › menu label matches heading: Temperatures"
 WT-003: "device desktop basic › menu label matches heading: Setup"
@@ -137,3 +137,7 @@ WT-137: "ha phone advanced setup › no dead links"
 WT-138: "ha phone advanced setup › no console errors"
 WT-147: "device desktop advanced › menu label matches heading: AI"
 WT-148: "device phone advanced › menu label matches heading: AI"
+WT-149: "device desktop advanced › menu label matches heading: Plan"
+WT-150: "device phone advanced › menu label matches heading: Plan"
+WT-151: "ha desktop advanced › menu label matches heading: Plan"
+WT-152: "ha phone advanced › menu label matches heading: Plan"

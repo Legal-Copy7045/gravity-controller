@@ -426,19 +426,35 @@ def test_photos_only_in_phone_formats():
         strip_metadata(make("PNG", (6000, 4001)), "png")
 
 
-async def test_controller_events_checked_and_signed(hass: HomeAssistant, tmp_path, smoker_device_id, other_device_id):
+async def test_controller_events_checked_and_signed(hass: HomeAssistant, tmp_path, smoker_device_id, other_device_id,
+                                                    fake_esphome):
     """esphome.smoker_* events are passed on (as smoker_controller_*) only from the smoker controller, fired inside
     Home Assistant; once the controller has sent the event secret, only events carrying it."""
     from homeassistant.core import Context, EventOrigin
 
     from custom_components.smoker import controller_events as ce
 
-    pushed = []
+    # The controller's secret goes straight over its ESPHome connection (not through Home Assistant's actions, which
+    # the history database records), and only to devices running the controller's firmware.
+    ctl = fake_esphome("legal-copy7045.gravity980-bridge", {"set_event_secret": ["secret", "old"]})
+    plug = fake_esphome("acme.plug", {"set_event_secret": ["secret", "old"]}, host="192.0.2.21")
+    hass.services.async_register("esphome", "gravity980_set_event_secret", lambda call: None)  # never called
+    calls = []
+    hass.bus.async_listen("call_service", lambda e: calls.append(e.data.get("domain")))
 
-    async def set_secret(call: ServiceCall):
-        pushed.append(call.data["secret"])
+    class _Pushed:  # the secrets handed to the controller
+        def __len__(self):
+            return len(ctl.sent)
 
-    hass.services.async_register("esphome", "gravity980_set_event_secret", set_secret)
+        def __iter__(self):
+            return iter(d["secret"] for _, d in ctl.sent)
+
+        def __getitem__(self, i):
+            return list(self)[i]
+
+        def __eq__(self, other):
+            return list(self) == list(other)
+    pushed = _Pushed()
     await _setup(hass, tmp_path)
     await hass.async_block_till_done()
     c = hass.data[ce.DATA]
@@ -488,30 +504,27 @@ async def test_controller_events_checked_and_signed(hass: HomeAssistant, tmp_pat
                                                          "secret": c.secret})
     await hass.async_block_till_done()
     assert len(j.data["entries"]) == n + 1
-    # The secret is pushed again whenever the controller (re)connects and registers its actions.
+    # The secret is pushed again whenever the controller registers its actions...
     n_pushed = len(pushed)
-    hass.services.async_remove("esphome", "gravity980_set_event_secret")
-    hass.services.async_register("esphome", "gravity980_set_event_secret", set_secret)
+    hass.bus.async_fire("service_registered", {"domain": "esphome", "service": "smoker_set_event_secret"})
     await hass.async_block_till_done()
     assert len(pushed) == n_pushed + 1 and set(pushed) == {c.secret}
+    # ...and when it comes back online (ESPHome registers unchanged actions only once).
+    from homeassistant.helpers import entity_registry as er
+    er.async_get(hass).async_get_or_create("sensor", "esphome", "pit-ctl", suggested_object_id="smoker_pit",
+                                           device_id=smoker_device_id)
+    hass.states.async_set("sensor.smoker_pit", "unavailable")
+    hass.states.async_set("sensor.smoker_pit", "225")
+    await hass.async_block_till_done()
+    assert len(pushed) == n_pushed + 2
     # 1.4.1 firmware: the current secret goes along as "old" (the controller replaces a secret only with it);
     # older firmware's action has no "old" and gets the secret alone.
-    import voluptuous as vol
-    full = []
-
-    async def set_secret_old_fw(call: ServiceCall):
-        full.append(dict(call.data))
-
-    hass.services.async_remove("esphome", "gravity980_set_event_secret")
-    hass.services.async_register("esphome", "gravity980_set_event_secret", set_secret_old_fw,
-                                 schema=vol.Schema({vol.Required("secret"): str}))
-    await hass.async_block_till_done()
-    assert full == [{"secret": c.secret}]
-    hass.services.async_remove("esphome", "gravity980_set_event_secret")
-    hass.services.async_register("esphome", "gravity980_set_event_secret", set_secret_old_fw,
-                                 schema=vol.Schema({vol.Required("secret"): str, vol.Required("old"): str}))
-    await hass.async_block_till_done()
-    assert full[-1] == {"secret": c.secret, "old": c.secret}
+    assert ctl.sent[-1] == ("set_event_secret", {"secret": c.secret, "old": c.secret})
+    ctl.services[0].args = [type("A", (), {"name": "secret"})()]
+    await c.async_push_secret()
+    assert ctl.sent[-1] == ("set_event_secret", {"secret": c.secret})
+    # Never to another ESPHome device with an action of the same name, and never through the action registry.
+    assert plug.sent == [] and "esphome" not in calls
 
 
 async def test_install_package_checks(hass: HomeAssistant, tmp_path):
@@ -616,7 +629,8 @@ async def test_photos_from_before_1_6_1_move_out_of_storage(hass: HomeAssistant,
 
 
 
-async def test_display_commands_checked_and_limited(hass: HomeAssistant, tmp_path, smoker_device_id, other_device_id):
+async def test_display_commands_checked_and_limited(hass: HomeAssistant, tmp_path, smoker_device_id, other_device_id,
+                                                    fake_esphome):
     """esphome.smoker_display events act only with the display secret, fired inside Home Assistant, and only on the
     smoker controller's pit target, program/power buttons and food Wrapped/Pulled switches."""
     from homeassistant.core import Context, EventOrigin
@@ -630,12 +644,15 @@ async def test_display_commands_checked_and_limited(hass: HomeAssistant, tmp_pat
                              ("lock", "front_door", other_device_id)):
         ents.async_get_or_create(domain, "esphome", f"{key}-{dev}", suggested_object_id=f"x_{key}", device_id=dev)
     hass.states.async_set("number.x_pit_target", "225", {"min": 180, "max": 500})
-    secrets_given = []
+    disp = fake_esphome("legal-copy7045.smoker-display", {"set_display_secret": ["secret"]})
+    other = fake_esphome("acme.gadget", {"set_display_secret": ["secret"]}, host="192.0.2.22")
+    svc_calls = []
+    hass.bus.async_listen("call_service", lambda e: svc_calls.append(e.data.get("domain")))
 
-    async def set_secret(call: ServiceCall):
-        secrets_given.append(call.data["secret"])
-
-    hass.services.async_register("esphome", "patio_display_set_display_secret", set_secret)
+    class _Given:
+        def __eq__(self, other_list):
+            return [d["secret"] for _, d in disp.sent] == list(other_list)
+    secrets_given = _Given()
     calls = []
     for domain, service in (("number", "set_value"), ("button", "press"), ("switch", "toggle"), ("lock", "unlock")):
         hass.services.async_register(domain, service, lambda call: calls.append((call.domain, call.service,
@@ -668,11 +685,28 @@ async def test_display_commands_checked_and_limited(hass: HomeAssistant, tmp_pat
     await fire({"command": "unlock", "entity_id": "lock.x_front_door", **ok})
     assert calls == [("button", "press", {"entity_id": "button.x_turn_the_grill_on"}),
                      ("switch", "toggle", {"entity_id": "switch.x_food_2_wrapped"})]
-    # A display that reconnects (registers its action again) gets the secret again.
-    hass.services.async_remove("esphome", "patio_display_set_display_secret")
-    hass.services.async_register("esphome", "patio_display_set_display_secret", set_secret)
-    await hass.async_block_till_done()
+    # The secret went to the display only (not another device with the same action), never through the action registry.
+    assert other.sent == [] and "esphome" not in svc_calls
+    # A display that sent a command without the secret (it lost it: reflashed, reset) gets it again, at most every 30 s.
     assert secrets_given == [d.secret, d.secret]
+    await fire({"command": "set_target", "value": 260})
+    assert secrets_given == [d.secret, d.secret]
+    d._pushed_at = -1e9
+    # A display that registers its action again, or comes back online, gets it again.
+    hass.bus.async_fire("service_registered", {"domain": "esphome", "service": "patio_display_set_display_secret"})
+    await hass.async_block_till_done()
+    assert secrets_given == [d.secret] * 3
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    e2 = MockConfigEntry(domain="esphome", data={"host": "192.0.2.23"})
+    e2.add_to_hass(hass)
+    ddev = dr.async_get(hass).async_get_or_create(config_entry_id=e2.entry_id, identifiers={("esphome", "disp")},
+                                                  manufacturer="legal-copy7045", model="smoker-display")
+    ents.async_get_or_create("sensor", "esphome", "disp-wifi", suggested_object_id="disp_wifi", device_id=ddev.id)
+    hass.states.async_set("sensor.disp_wifi", "unavailable")
+    hass.states.async_set("sensor.disp_wifi", "-60")
+    await hass.async_block_till_done()
+    assert secrets_given == [d.secret] * 4
 
 
 def test_display_command_parsing():
@@ -685,3 +719,14 @@ def test_display_command_parsing():
     assert command({"command": "toggle", "food": "0", "what": "pulled"}) is None
     assert command({"command": "toggle", "food": "1", "what": "on"}) is None
     assert command({"command": "call", "domain": "lock"}) is None
+
+
+def test_direct_action_data():
+    """The secret's fields are matched to the device's action exactly (1.4.1+ firmware has "old", older doesn't)."""
+    from custom_components.smoker.esphome_direct import model_of, pick_data
+
+    opts = [{"secret": "s", "old": "s"}, {"secret": "s"}]
+    assert pick_data(["secret", "old"], opts) == {"secret": "s", "old": "s"}
+    assert pick_data(["secret"], opts) == {"secret": "s"}
+    assert pick_data(["secret", "pin"], opts) is None
+    assert model_of("legal-copy7045.smoker-display") == "smoker-display"

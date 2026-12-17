@@ -15,8 +15,10 @@ So each event is checked here:
 
 The secret: a random value this integration makes once (kept in .storage/smoker_event_secret, never in a state that
 other devices or users can read; the raw esphome.smoker_* events that carry it are visible to admins on the event bus,
-and the package keeps them out of the recorder) and hands to the controller with its `set_event_secret` action whenever that action
-is there (firmware that has it keeps the secret in flash and adds "secret" to every smoker event). Until the
+and the package keeps them out of the recorder) and hands to the controller's `set_event_secret` action straight over
+its ESPHome connection (esphome_direct: not through Home Assistant's actions, which the history database records; only
+to devices running the controller's firmware) at start, when the action is registered, when the controller comes back
+online and when an event arrives without it (at most once a minute), whenever that action is there (firmware that has it keeps the secret in flash and adds "secret" to every smoker event). Until the
 controller has sent one event with the right secret, events without one are still taken (older firmware keeps working);
 from the first good one on, an event without the secret, or with a wrong one, is dropped.
 
@@ -34,10 +36,11 @@ import secrets
 import time
 from typing import Any
 
-import voluptuous as vol
 from homeassistant.const import EVENT_SERVICE_REGISTERED
 from homeassistant.core import Event, EventOrigin, HomeAssistant, callback
 from homeassistant.helpers.storage import Store
+
+from .esphome_direct import CONTROLLER_PROJECT, async_run_action, async_track_reconnect
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,7 +52,7 @@ RELAY = {
     "esphome.smoker_context": "smoker_controller_context",
     "esphome.smoker_cook_complete": "smoker_controller_cook_complete",
 }
-SET_SECRET = ("esphome", "gravity980_set_event_secret")  # the controller's action (firmware with event secrets)
+SET_SECRET_ACTION = "set_event_secret"  # the controller's action (firmware with event secrets)
 
 
 def fired_inside(event: Event) -> bool:
@@ -125,24 +128,15 @@ class ControllerEvents:
 
     async def async_push_secret(self) -> None:
         """Hand the secret to the controller (when its firmware has the action)."""
-        if not self.hass.services.has_service(*SET_SECRET):
-            return
         # From firmware 1.4.1 the controller replaces a secret only when the call carries the current one ("old"):
         # this integration's own (the same) on every reconnection. Older firmware has no "old" field.
-        for data in ({"secret": self.secret, "old": self.secret}, {"secret": self.secret}):
-            try:
-                await self.hass.services.async_call(*SET_SECRET, data, blocking=True)
-                return
-            except vol.Invalid:
-                continue  # older firmware: no "old"
-            except Exception as err:  # noqa: BLE001 - the controller may be offline; sent again when it reconnects
-                _LOGGER.debug("Couldn't give the controller its event secret: %s", err)
-                return
+        await async_run_action(self.hass, CONTROLLER_PROJECT, SET_SECRET_ACTION,
+                               [{"secret": self.secret, "old": self.secret}, {"secret": self.secret}])
 
     @callback
     def _service_registered(self, event: Event) -> None:
         # ESPHome registers the controller's actions each time it connects: send the secret then.
-        if (event.data.get("domain"), event.data.get("service")) == SET_SECRET:
+        if event.data.get("domain") == "esphome" and (event.data.get("service") or "").endswith("_" + SET_SECRET_ACTION):
             self.hass.async_create_task(self.async_push_secret())
 
 
@@ -155,6 +149,8 @@ async def async_setup_controller_events(hass: HomeAssistant) -> ControllerEvents
     async_unload_controller_events(hass)
     ce.unsubs = [hass.bus.async_listen(name, ce.handle) for name in RELAY]
     ce.unsubs.append(hass.bus.async_listen(EVENT_SERVICE_REGISTERED, ce._service_registered))
+    ce.unsubs.append(async_track_reconnect(hass, CONTROLLER_PROJECT,
+                                           lambda: hass.async_create_task(ce.async_push_secret())))
     hass.async_create_task(ce.async_push_secret())
     return ce
 

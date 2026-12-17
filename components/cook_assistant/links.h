@@ -34,11 +34,22 @@ inline std::string normalise_dots_(const std::string &text) {
   return t;
 }
 
-// Common top-level domains: a capitalised one after a run-on full stop still counts ("Smoke.Shop").
+// Real top-level domains that still count when capitalised after a run-on full stop ("Smoke.Shop", "Smoked.Recipes").
+// Common sentence starters that are also domains (rest, watch, one, how, today...) are left out on purpose. Keep in
+// step with the list in homeassistant/packages/smoker.yaml.
 inline bool common_tld_(const std::string &lower) {
   static const char *const K[] = {"com", "net", "org", "io", "co", "uk", "us", "ca", "au", "de", "fr", "nl", "eu",
                                   "info", "biz", "app", "dev", "shop", "store", "site", "online", "xyz", "tv", "ly",
-                                  "gl", "ai", "gg", "tk", "ru", "cn", "mx", "link", "click", "top", "club", "page", "live"};
+                                  "gl", "ai", "gg", "tk", "ru", "cn", "mx", "link", "click", "top", "club", "page",
+                                  "live", "recipes", "guru", "kitchen", "food", "cooking", "restaurant", "pizza",
+                                  "menu", "coffee", "wine", "beer", "farm", "market", "deals", "tips", "blog",
+                                  "news", "media", "email", "chat", "social", "tech", "digital", "world", "life",
+                                  "network", "website", "space", "fun", "win", "vip", "bid", "review", "reviews",
+                                  "coupons", "sale", "shopping", "cheap", "discount", "gift", "buzz", "cool",
+                                  "rocks", "ninja", "expert", "zone", "center", "direct", "express", "cash", "loan",
+                                  "money", "bet", "casino", "game", "games", "video", "stream", "cloud", "host",
+                                  "download", "icu", "cyou", "cfd", "sbs", "bond", "quest", "monster", "mobi",
+                                  "name", "wtf", "lol", "fyi", "delivery", "catering", "bar", "cafe", "pro", "men"};
   for (const char *k : K)
     if (lower == k) return true;
   return false;

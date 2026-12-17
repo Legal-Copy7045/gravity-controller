@@ -157,7 +157,7 @@ def basic_mode(fr):
     if set(vis) - {"food", "chart"} or "food" not in vis or "chart" not in vis:
         fails.append(f"basic mode: sections shown {vis}")
     links = fr.evaluate("""() => [...document.querySelectorAll('#secbar a')].filter(a => a.offsetParent !== null).map(a => a.textContent.trim())""")
-    if set(links) != {"Food", "Temperatures", "Setup"}:
+    if set(links) != {"Food", "Temperatures"}:
         fails.append(f"basic mode: section bar {links}")
     if fr.evaluate("[...document.querySelectorAll('.adv')].some(e => e.offsetParent !== null)"):
         fails.append("basic mode: advanced parts of the food cards still shown")
@@ -166,19 +166,23 @@ def basic_mode(fr):
     if fr.evaluate("localStorage.getItem('smoker-mode')") != "basic":
         fails.append("basic mode: choice not remembered")
     # Basic's Setup: only Connection and Resume after a power cut; the rest appears in Advanced.
-    fr.click('#secbar a[href="#s-setup"]'); time.sleep(0.4)
+    fr.click('#setupbtn'); time.sleep(0.4)
     bs = fr.evaluate("""() => { const v = e => e.offsetParent !== null, st = document.getElementById('s-setup');
       return { groups: [...st.querySelectorAll('details.sgrp')].filter(v).map(d => d.dataset.g),
                basic: v(document.getElementById('setbasic')) ? document.getElementById('setbasic').innerText : '',
                toggles: [...st.querySelectorAll('button.tg')].filter(v).map(b => b.getAttribute('aria-label')).filter(l => !/Bluetooth|Bridge|Alerts/.test(l)) }; }""")
     if bs["groups"] != ["conn"] or "Resume after a power cut" not in bs["basic"] or bs["toggles"] != ["Resume after a power cut"]:
         fails.append(f"basic mode: Setup shows only Connection and power-cut resume: {bs}")
+    if fr.evaluate("document.getElementById('modesw').offsetParent !== null"):
+        fails.append("basic mode: the Basic/Advanced switch is shown on the Setup page")
+    fr.click("[data-sect=setup] .sect-back"); time.sleep(0.4)
     fr.click('#modesw button[data-mode="advanced"]'); time.sleep(0.3)
+    fr.click('#setupbtn'); time.sleep(0.4)
     if fr.evaluate("[...document.querySelectorAll('#s-setup details.sgrp')].filter(d => d.offsetParent !== null).length") != 6:
         fails.append("advanced mode: Setup's groups not all shown")
     fr.click("[data-sect=setup] .sect-back"); time.sleep(0.4)
     if fr.evaluate("document.querySelector('[data-sect=cook]').offsetParent === null"):
-        fails.append("advanced mode: Cook still hidden")
+        fails.append("advanced mode: Plan still hidden")
     return fails
 
 
@@ -229,7 +233,7 @@ def run_page(browser, width, height, shots):
     check(True, "page shows the new target")
     # The header has what the old Pit & program section had; that section and Plan are gone, Cook has their parts.
     check(pg.locator("[data-sect=pit], [data-sect=plan], #pitval, #secbar a[href='#s-plan']").count() == 0, "no Pit & program or Plan section")
-    check(pg.evaluate("[...document.querySelectorAll('#secbar a')].map(a => a.textContent.trim()).includes('Cook')"), "Cook in the section bar")
+    check(pg.evaluate("[...document.querySelectorAll('#secbar a')].map(a => a.textContent.trim()).includes('Plan')"), "Plan in the section bar")
     check(pg.locator("#ckfoods [data-fa=add]").count() == 1, "What's cooking: an Add food button")
     if width >= 1000:
         foods_flow(pg)
@@ -466,10 +470,10 @@ def pin_flow(browser):
     pg.route(BASE + "/0.js", lambda r: r.fulfill(status=200, content_type="text/javascript", body=src + "\nwindow.__gxTest = { ents, render };\n"))
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
-    def setup(open_=True):  # Setup is a page of its own, opened from the section bar's Setup button
+    def setup(open_=True):  # Setup is a page of its own, opened by the gear button beside Basic/Advanced
         if pg.evaluate("document.documentElement.classList.contains('setup-view')") != open_:
             if open_:
-                pg.click('#secbar a[href="#s-setup"]')
+                pg.click('#setupbtn')
             else:
                 pg.click("[data-sect=setup] .sect-back")
             pg.wait_for_timeout(300)
@@ -544,17 +548,19 @@ def pin_flow(browser):
     pg.click("#lock [data-a=logout]")
     pg.wait_for_function("document.querySelector('#lock').innerText.includes('locked')", timeout=5000)
     # Basic's Setup hides the PIN card, but a locked page can still be unlocked there.
+    setup(False)  # (the Basic/Advanced switch sits beside the Setup button, not on the Setup page)
     pg.click('#modesw button[data-mode="basic"]')
     pg.wait_for_timeout(300)
+    setup()
     check(pg.locator("#lock").is_hidden() and pg.locator("#setbasic [data-a=unlock]").is_visible(),
           "Basic's Setup: a locked page offers Unlock")
     pg.click("#setbasic [data-a=unlock]")
     pg.wait_for_timeout(300)
     check(pg.locator("#pinsheet").is_visible(), "Basic's Setup: Unlock asks for the PIN")
     pg.click("#pinsheet [data-a=pinsheetclose]")
+    setup(False)
     pg.click('#modesw button[data-mode="advanced"]')
     pg.wait_for_timeout(300)
-    setup(False)
     before = value("number", "Pit target")
     pg.locator("#hero [data-a=pit][data-d='1']").click()
     pg.wait_for_timeout(1500)

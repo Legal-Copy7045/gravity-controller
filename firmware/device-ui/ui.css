@@ -242,7 +242,9 @@ html{background:#f2f4f6}
 .gx .start-item code{font:500 12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--sunk);padding:1px 6px;border-radius:6px;word-break:break-all}
 /* Setup on a page of its own (shared sections block) */
 .gx .view-off{display:none!important}
-.gx.setup-view .hero,.gx.setup-view #s-start,.gx.setup-view #secbar{display:none!important}
+.gx.setup-view .hero,.gx.setup-view #s-start,.gx.setup-view #secbar,.gx.setup-view #viewrow{display:none!important}
+.gx .viewrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.gx .setupbtn{display:inline-flex;align-items:center;gap:6px}
 .gx .sect-back{display:none;align-self:flex-start}
 .gx.setup-view .sect-back{display:inline-flex}
 .gx.setup-view [data-sect="setup"] h2.sec .fold{display:none}
@@ -385,3 +387,7 @@ html{background:#f2f4f6}
   .gx .choose{display:grid;grid-template-columns:1fr 1fr}
   .gx .choose button{font-size:13.5px;padding:8px}
 }
+.gx details.je>summary.jsum{list-style:none;cursor:pointer;position:relative;padding-right:26px}
+.gx details.je>summary.jsum::-webkit-details-marker{display:none}
+.gx details.je>summary.jsum::after{content:'';position:absolute;right:6px;top:8px;width:8px;height:8px;border:solid var(--ink-2,currentColor);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+.gx details.je[open]>summary.jsum::after{transform:rotate(-135deg);top:12px}

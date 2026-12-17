@@ -82,7 +82,10 @@ The mock-ups the screens were built from are in the project's design notes (not 
   in Home Assistant, so a display whose firmware someone replaced over its USB port could unlock a door). The buttons
   send `esphome.smoker_display` events with the display secret; the Smoker integration (`display_events.py`) carries
   out only these, on the smoker controller's own entities: the pit target (within its range), Pause/Resume program,
-  Turn the grill off/on, and a food's Wrapped/Pulled switches. Another ESPHome device can fire the event but doesn't
-  have the secret (only devices with a `set_display_secret` action are given it).
+  Turn the grill off/on, and a food's Wrapped/Pulled switches. The integration hands the secret only to devices
+  running the smoker display's firmware, straight over their ESPHome connection (so it never goes through Home
+  Assistant's actions, which the history database records), and again whenever the display comes back online or
+  sends a command without it (a display that was reflashed or reset). Another ESPHome device can fire the event but
+  isn't given the secret.
 - Anyone who can touch the screen can change the pit target, pause the program and turn the grill off or on (with the
   two taps). Put it where you'd put the grill's own control panel.

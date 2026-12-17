@@ -115,7 +115,7 @@ Pick one or more services:
 
 ## On the device page (no Home Assistant needed)
 
-- **Basic and Advanced:** the switch sits just above the section bar. **Basic** is what the Char-Griller app does:
+- **Basic and Advanced:** the switch sits just above the section bar, next to the **Setup** button (the gear). **Basic** is what the Char-Griller app does:
   pit and food temperatures and targets, the timer, Turbo, turning the grill on or off, the fan/lid/turbo state, the
   chart and Setup. **Advanced** adds everything else: Plan, AI, the journal, Charcoal, programs and estimates. A
   browser that hasn't used the page before starts in **Basic**, so switch to **Advanced** to see Plan, AI, Journal and
@@ -138,7 +138,7 @@ Pick one or more services:
 - **Plan:** set **Serve by** and the rest time. The controller works out *Light the grill by* from its own estimate
   (set the cut and weight on a Food card) and sends a notification when it's time. Resting and the "ready to slice"
   alert were already on the controller.
-- **Cook journal:**
+- **Journal:** (tap a cook to open its stars, notes and buttons)
   - every finished cook is kept in the controller's flash (the last 24);
   - you can add stars, **How was it?** tags (texture, doneness, bark, smoke, fat) and a note, or remove an entry.
 - **Open Pitmaster:**
@@ -146,7 +146,7 @@ Pick one or more services:
   - the journal asks *Share this cook?* once a cook is rated or 12 hours old, and shows exactly what's sent;
   - **Share automatically** skips the question, **Remove my shared cooks** deletes what you've shared, and
     **Download my cooks (anonymised)** lets you look first;
-  - the Cook section (*When*) shows the shared averages for the cuts you're cooking;
+  - the Plan section (*When*) shows the shared averages for the cuts you're cooking;
   - if you also share from Home Assistant's Smoker page, turn one of them off, or each cook would be shared twice.
 
 ## The AI pitmaster on the controller
@@ -157,12 +157,12 @@ cook. The model can be changed; the defaults are `gemini-flash-lite-latest`, `cl
 the controller asks for Anthropic's server-side fallback, so a question the main model declines can be answered by a
 fallback model in the same call.
 
-Once it's set up, an **AI pitmaster** section appears on the page:
+Once it's set up, an **AI** section appears on the page:
 - **Second opinion:** how the cook is going, the next thing to do, its own finish estimate and a few timed tips.
   **Ask now**, or turn on **every 30 min during a cook**.
 - **Plan with AI:** describe the cook ("9 lb pork shoulder, eating at 6 pm Saturday"). It suggests when to light up and
   the steps, and writes a cook program, which opens as stages under *Build it yourself* to check or tweak: **Load as program**, then Start.
-- **Cook › Foods:** **Photo of the label** or **Choose a photo**. The page shrinks it, the AI reads the food, cut and
+- **Plan › Foods:** **Photo of the label** or **Choose a photo**. The page shrinks it, the AI reads the food, cut and
   weight, and **Add** puts it on a free food slot (type the weight if the label has none).
 
 **It only works on a cook.** Nothing is asked unless a cook is underway (the pit is up, or a program is running) or

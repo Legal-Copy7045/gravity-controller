@@ -34,4 +34,4 @@
 - feature: "Smoker display's buttons (signed events, fixed commands on the controller's own entities)"
   since: 1.8.0
   docs: docs/display.md
-  match: ["^integration:test_smoker:test_display_"]
+  match: ["^integration:test_smoker:test_(display_|direct_action)"]

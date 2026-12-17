@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.8.1] - 2026-12-17
+
+The owner's choices from the 1.8.0 walkthrough, and its clear fixes.
+
+### Changed
+- Both dashboards: **Setup** is a gear button next to the Basic/Advanced switch instead of a chip in the section bar,
+  and the switch is no longer shown on the Setup page.
+- The "Cook" section is now **Plan** (section bar and heading); headings match their chips ("AI", "Journal").
+- Journal entries fold: tap a cook to see its stars, notes and buttons (the newest unrated cook starts open).
+- "Start timer" and "Start program" say what they start; a food's folded extras are "Food details".
+- The charcoal level reads "set the level" (and opens Charcoal) instead of "no level".
+
+### Fixed
+- The link check (controller and Home Assistant) now counts capitalised domains with newer endings, such as
+  `Smoked.Recipes` or `Brisket.Guru`, as links, while "203F.Rest it" stays text.
+- The controller's "Setup › Maintenance" and "Setup › AI" hints are links that open those cards.
+- Home Assistant's Setup page links to the controller's own page when Home Assistant knows its address.
+
+### Fixed (from the full check of this release)
+- The smoker display gets its secret again whenever it comes back online or sends a command without it (a display
+  that was reflashed or reset used to ignore every button until Home Assistant restarted), and a refused command is
+  logged as a warning.
+- The display's and the controller's secrets are handed over straight over the device's ESPHome connection, only to
+  devices running this project's firmware: no longer through Home Assistant's actions, which kept them in the history
+  database (and backups), and no longer to any ESPHome device that declares an action with the same name.
+- The display firmware's header and the manual test now say to leave "perform Home Assistant actions" off.
+- Both dashboards: "Edit the steps by hand" (was "Advanced: edit the steps", which read like the page's Advanced
+  mode); the Home Assistant Charcoal heading matches its chip; the controller's Plan offers "Set up the AI" when the
+  AI isn't set up.
+
 ## [1.8.0] - 2026-12-16
 
 ### Added

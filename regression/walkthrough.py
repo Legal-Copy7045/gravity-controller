@@ -120,8 +120,8 @@ def crawl_view(pg, fr, page, width, mode, shots, errors):
             s["screenshot"] = ""
     view = {"page": page, "width": width, "mode": mode, "screenshot": f"shots/{tag}.png", **d}
     results = checks_for(page, width, mode, d, list(errors))
-    # The Setup page (the section bar's Setup opens it on its own).
-    setup = fr.locator("#secbar a").filter(has_text="Setup")
+    # The Setup page (the gear button beside Basic/Advanced opens it on its own).
+    setup = fr.locator("#setupbtn")
     if setup.count():
         errors.clear()
         setup.first.click()

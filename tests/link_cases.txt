@@ -22,12 +22,16 @@
 1	evil。com
 1	evil．com/x
 1	bit.ly
+1	See Smoked.Recipes for tips
+1	Try Brisket.Guru today
+1	see Evil.Com
 1	Visit 203.0.113.5 now
 1	see 198.51.100.7.
 1	see evil.com获取
 1	visit evil.shopé now
 0	Wrap in foil.Be ready
 0	Pull at 203F.Then rest it
+0	Cook to 203F.Rest it an hour
 0	rest 2.5h at 225.0F
 0	version 1.2.3.4.5 of the rub
 0	e.g. a brisket

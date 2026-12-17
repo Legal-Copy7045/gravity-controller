@@ -2,6 +2,7 @@
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-17 00:33 | `7110da5` | 1.8.1 | full (full check) | 632 | 0 | 30 | 14 | none | 1 medium, 5 low, 1 info | [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) · [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) |
 | 2026-12-16 23:36 | `228f230` | 1.8.0 | full (full check) | 621 | 0 | 28 | 14 | none | 2 medium, 4 low, 4 info | [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) · [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) |
 | 2026-11-30 13:08 | `10ff478` | 1.7.0 | full (full check) | 604 | 3 | 7 | 12 | LIVE-001, LIVE-002, LIVE-008 | 2 medium, 3 low, 3 info | [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) · [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) |
 | 2026-11-30 12:16 | `d7a0b49` | 1.6.3 | full (full check) | 563 | 3 | 3 | 12 | LIVE-001, LIVE-002, LIVE-008 | 2 medium, 5 low, 4 info | [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) · [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) |
