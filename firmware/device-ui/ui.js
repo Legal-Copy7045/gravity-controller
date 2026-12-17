@@ -352,7 +352,7 @@ const ACT = {
     if (await peerPost({ action: 'pair', id: el.dataset.id })) toast('Asked ' + el.dataset.n + ': allow it there');
   },
   async pairallow(el) {
-    if (await peerPost({ action: 'allow', id: el.dataset.id, req: el.dataset.req })) toast('Paired with ' + el.dataset.n);
+    if (await peerPost({ action: 'allow', id: el.dataset.id, req: el.dataset.req })) toast('Allowing ' + el.dataset.n + '…');
   },
   async pairrefuse(el) {
     if (await peerPost({ action: 'refuse', id: el.dataset.id, req: el.dataset.req })) toast('Refused');

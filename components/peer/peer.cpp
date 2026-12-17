@@ -550,6 +550,11 @@ void PeerLink::handle_(Conn &c, const std::vector<uint8_t> &b) {
     for (auto &o : this->conns_) {
       if (&o == &c || (o.stage != Stage::PAIR_REVEAL && o.stage != Stage::PAIR_ANSWER))
         continue;
+      if (o.stage == Stage::PAIR_REVEAL) {  // a request that never showed its key doesn't hold the place
+        std::memset(o.eph_priv, 0, 32);
+        this->close_(o, "pairing request not finished");
+        continue;
+      }
       if (o.peer_id == c.peer_id) {
         if (o.stage == Stage::PAIR_ANSWER)
           this->send_sealed_(o, "ntwo requests came in this unit's name: ask again");
@@ -912,7 +917,7 @@ void PeerLink::decide_(uint32_t now) {
                                                                       : " didn't allow the pairing in time");
       this->close_(c, "pairing not answered");
       this->set_status_(this->pair_result_);
-    } else if (c.stage == Stage::PAIR_REVEAL && now - c.since > 20000) {
+    } else if (c.stage == Stage::PAIR_REVEAL && now - c.since > 5000) {  // the key follows 'B' at once
       std::memset(c.eph_priv, 0, 32);
       this->close_(c, "pairing request not finished");
     } else if (c.stage == Stage::PAIR_ANSWER && now - c.since > ALLOW_MS) {
