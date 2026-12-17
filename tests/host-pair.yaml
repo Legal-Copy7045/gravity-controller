@@ -21,8 +21,16 @@ api:
         - lambda: |-
             auto f = id(pair_link).found();
             if (f.empty()) { ESP_LOGW("pairtest", "nothing found"); return; }
-            std::string why = id(pair_link).pair(f[0].id, "");
+            std::string why = id(pair_link).pair(f[0].id);
             ESP_LOGI("pairtest", "pair -> [%s]", why.c_str());
+    - action: answer_first
+      variables: {allow: bool}
+      then:
+        - lambda: |-
+            auto r = id(pair_link).requests();
+            if (r.empty()) { ESP_LOGW("pairtest", "no request"); return; }
+            std::string why = id(pair_link).answer(r[0].id, allow);
+            ESP_LOGI("pairtest", "answer -> [%s]", why.c_str());
     - action: forget
       then:
         - lambda: id(pair_link).forget();

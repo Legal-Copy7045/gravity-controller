@@ -347,18 +347,18 @@ const ACT = {
     render();
   },
   async pairto(el) {
-    peerPin = { id: el.dataset.id, name: el.dataset.n };
-    if (await peerPost({ action: 'pair', id: el.dataset.id })) toast('Pairing with ' + el.dataset.n + '…');
+    if (await peerPost({ action: 'pair', id: el.dataset.id })) toast('Asked ' + el.dataset.n + ': allow it there');
   },
-  async pairpin() {
-    const f = $('peerpin'), v = f ? f.value : '';
-    if (!peerPin || !v) return toast('Type its PIN first');
-    if (await peerPost({ action: 'pair', id: peerPin.id, pin: v })) { f.value = ''; toast('Pairing with ' + peerPin.name + '…'); }
+  async pairallow(el) {
+    if (await peerPost({ action: 'allow', id: el.dataset.id })) toast('Paired with ' + el.dataset.n);
+  },
+  async pairrefuse(el) {
+    if (await peerPost({ action: 'refuse', id: el.dataset.id })) toast('Refused');
   },
   async forgetpair() {
     if (!(forgetArm && Date.now() - forgetArm < 10000)) { forgetArm = Date.now(); renderPeer(); setTimeout(renderPeer, 10100); return; }
     forgetArm = 0;
-    if (await peerPost({ action: 'forget' })) { peerPin = null; toast('Pairing forgotten'); }
+    if (await peerPost({ action: 'forget' })) toast('Pairing forgotten');
   },
   async testnotify() { try { LOCAL = await local('test-notify', {}); toast('Test sent: check your phone'); renderLocal(); setTimeout(loadLocal, 8000); } catch (e) { toast(e.message); } },
   async geo() {
@@ -2148,7 +2148,7 @@ function renderSetup(u) {
   const perFood = [1, 2, 3, 4, 5, 6].some(i => E('select', 'Food ' + i + ' probe'));
   put('sources', `<h3>Thermometers</h3>
     <p class="note" style="margin-top:0">${perFood ? 'Which probe each food reads: "Edit" on its Food card (Plan › Foods)<span class="sbasic">, under Advanced</span>.' : 'This controller has fixed probes.'}</p>
-    ${perFood ? '<div class="btns adv"><button type="button" class="btn" data-a="tofood">Go to Food</button></div>' : ''}
+    ${perFood ? '<div class="btns adv"><button type="button" class="btn" data-a="tofood">Go to Foods</button></div>' : ''}
     ${h5 ? row('H5198 thermometer', on(h5) ? 'receiving' + (rssi != null ? ' · ' + fmt(rssi) + ' dBm' : '') : 'not heard') + `<p class="note">${EXP('Direct H5198 readings follow Home Assistant\'s Govee decoder but haven\'t been checked against its display on a real cook yet.')} "Home Assistant" sources need Home Assistant running; the rest work without it.</p>` : ''}`);
   const ver = T('Firmware version'), rel = T('Release'), sig = S('Wi-Fi signal'), up = S('Uptime');
   const dur = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
@@ -2174,9 +2174,10 @@ function renderSetup(u) {
 }
 
 // A second unit (docs/two-units.md): a one-box (the controller with a screen) or a second controller on the same
-// network. They find each other; one tap pairs them (with the other one's PIN, when it has one). Firmware with
+// network. They find each other; Pair on one shows a six-digit code on both, and Allow on the other (same code)
+// pairs them. Firmware with
 // /local/peer only: the card stays hidden on older firmware and on Home Assistant's copy of the page.
-let PEER = null, peerAt = 0, peerPin = null, forgetArm = 0;
+let PEER = null, peerAt = 0, forgetArm = 0;
 async function loadPeer(force) {
   if (!force && Date.now() - peerAt < 3000) return;
   peerAt = Date.now();
@@ -2194,13 +2195,16 @@ function renderPeer() {
   const P = PEER, locked = LOCAL && LOCAL.pin && !LOCAL.authed;
   const chip = P.paired ? (P.online ? '<span class="chip ok">connected</span>' : '<span class="chip bad">not reachable</span>') : '<span class="chip">not paired</span>';
   let body = `<p class="note" style="margin-top:0">${esc(P.status || '')}</p>`;
+  for (const r of P.requests || []) body += `<div class="row"><span><b>${esc(r.name)}</b> asks to pair · code <b style="font-family:ui-monospace,monospace;letter-spacing:.08em">${esc(r.code)}</b>
+      <br><span class="muted small">Allow only if ${esc(r.name)} shows the same code.${r.replaces ? ' This replaces the pairing with ' + esc(P.paired_name) + '.' : ''}</span></span>
+      <span class="entry"><button class="btn pri" data-a="pairallow" data-id="${esc(r.id)}" data-n="${esc(r.name)}">Allow</button><button class="btn" data-a="pairrefuse" data-id="${esc(r.id)}">Refuse</button></span></div>`;
+  if (P.asking) body += `<div class="row"><span>Code <b style="font-family:ui-monospace,monospace;letter-spacing:.08em">${esc(P.asking.code)}</b><br><span class="muted small">Check ${esc(P.asking.name)} shows the same code, then tap Allow there (on its screen or its page).</span></span></div>`;
   if (!P.paired) {
     const found = P.found || [];
-    body += found.length ? found.map(f => `<div class="row"><span>${esc(f.name)}${f.paired_elsewhere ? '<br><span class="muted small">Paired with another unit: forget that pairing on its page first.</span>' : ''}</span>
-        <button class="btn pri" data-a="pairto" data-id="${esc(f.id)}" data-n="${esc(f.name)}"${f.paired_elsewhere ? ' disabled' : ''}>Pair</button></div>`).join('')
+    const asked = new Set((P.requests || []).map(r => r.id));
+    body += found.length ? found.filter(f => !asked.has(f.id)).map(f => `<div class="row"><span>${esc(f.name)}${f.paired_elsewhere ? '<br><span class="muted small">Paired with another unit: allowing this replaces that pairing there.</span>' : ''}</span>
+        <button class="btn pri" data-a="pairto" data-id="${esc(f.id)}" data-n="${esc(f.name)}"${P.asking ? ' disabled' : ''}>Pair</button></div>`).join('')
       : '<p class="note">No other unit found on this network yet. Turn the other one on (the garage controller, or a one-box); it shows here within a minute.</p>';
-    if (peerPin && /PIN/.test(P.result || "")) body += `<div class="row"><span>${esc(peerPin.name)}'s PIN<br><span class="muted small">The PIN of its own page.</span></span>
-        <span class="entry"><input id="peerpin" type="password" autocomplete="off" style="width:120px" aria-label="The other unit's PIN"><button class="btn pri" data-a="pairpin">Pair</button></span></div>`;
     if (P.result) body += `<p class="note">${esc(P.result)}</p>`;
     body += '<p class="note">This unit takes the other one\'s cook and settings when it pairs. After that they stay the same: either one carries on by itself when the other is away.</p>';
   } else {

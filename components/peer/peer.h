@@ -1,6 +1,6 @@
 #pragma once
 // Two smoker units on one grill (docs/two-units.md): each is a whole controller on its own; when both are on the
-// home network they find each other (mDNS, "_smokerpeer._tcp"), and once paired (one tap) they share the cook and
+// home network they find each other (mDNS, "_smokerpeer._tcp"), and once paired (Pair on one, Allow on the other) they share the cook and
 // pass the grill's one Bluetooth connection between them. The crypto, framing and the "who holds the grill" rule are
 // in peer_core.h.
 
@@ -39,6 +39,14 @@ struct Paired {
   uint64_t peer_id{0};  // 0 = not paired
   uint8_t key[32]{};
   char peer_name[32]{};
+};
+
+/// A pairing request waiting for a person on this unit to allow it (the same code shows on both units).
+struct Request {
+  uint64_t id;
+  std::string name;
+  uint32_t code;      // six digits
+  bool replaces;      // allowing it replaces the pairing this unit has now
 };
 
 /// A unit seen on the network that isn't paired with this one (offered for pairing).
@@ -89,9 +97,13 @@ class PeerLink : public Component {
   std::vector<Found> found() const;
 
   // --- actions (the pages and the screen) ---
-  /// Pair with a unit from found(). pin: the other unit's device-page PIN, if it has one ("" if not).
-  /// Returns "" when started (the outcome shows in status()), else why not.
-  std::string pair(uint64_t id, const std::string &pin);
+  /// Ask a unit from found() to pair. The other unit shows a six-digit code and waits for a tap on Allow there; this
+  /// one shows the same code (status()). Returns "" when asked (the outcome shows in status()), else why not.
+  std::string pair(uint64_t id);
+  /// Pairing requests waiting for Allow on this unit.
+  std::vector<Request> requests() const;
+  /// Allow (or refuse) a waiting request. Returns "" when done, else why not.
+  std::string answer(uint64_t id, bool allow);
   /// Forget the pairing (both units forget it when they can reach each other).
   void forget();
   /// The last pairing's outcome ("" while none): for the screen's prompt.
@@ -105,13 +117,15 @@ class PeerLink : public Component {
   void on_peer_connected(std::function<void()> cb) { this->connected_cbs_.push_back(std::move(cb)); }
 
  protected:
-  enum class Stage : uint8_t { CONNECTING, HELLO, OPEN, PAIR_SENT, PAIR_KEYED, PAIR_ANSWER, READY, CLOSED };
+  // AUTH: the hello carried the pairing's hint; READY only once a frame sealed with the pairing key has checked out.
+  enum class Stage : uint8_t { CONNECTING, HELLO, OPEN, PAIR_SENT, PAIR_KEYED, PAIR_ANSWER, AUTH, READY, CLOSED };
   struct Conn {
     int fd{-1};
     bool dialed{false};
     std::string addr;  // "ip:port" for dialed connections
     Stage stage{Stage::CONNECTING};
     uint32_t since{0}, last_rx{0}, last_tx{0};
+    uint32_t last_auth{0};  // the last frame that checked out under the channel's key (READY: what keeps it online)
     FrameReader rx;
     std::vector<uint8_t> tx;
     Nonce my_nonce{}, peer_nonce{};
@@ -121,8 +135,8 @@ class PeerLink : public Component {
     uint8_t peer_hint[8]{};
     Channel ch;
     uint8_t eph_priv[32]{}, eph_pub[32]{};
-    Key pair_key{};   // while pairing: the key both derived (kept once the pairing is confirmed)
-    std::string pin;  // initiator: the other unit's PIN, wiped once sent
+    Key pair_key{};   // while pairing: the key both derived (kept once the pairing is allowed)
+    uint32_t code{0}; // while pairing: the six-digit code both units show
   };
 
   void listen_();
@@ -141,9 +155,9 @@ class PeerLink : public Component {
   void set_status_(const std::string &s);
   void update_status_();
   void save_paired_(uint64_t id, const Key &k, const std::string &name);
-  void pin_checked_(uint64_t peer, bool ok, const std::string &why);
+  void authed_(Conn &c);
+  void make_room_();
   Conn *ready_();
-  Conn *by_peer_(uint64_t id);
 
   gravity980::Gravity980Component *grill_{nullptr};
   standalone::Standalone *standalone_{nullptr};
@@ -176,25 +190,12 @@ class PeerLink : public Component {
   text_sensor::TextSensor *status_ts_{nullptr};
 #endif
 
-  // Work off the main loop (mDNS lookups, checking a pairing PIN): results picked up by loop().
+  // Work off the main loop (mDNS lookups): results picked up by loop().
   std::mutex work_lock_;
   std::vector<Host> discovered_;
-  struct PinJob {
-    uint64_t peer;
-    std::string pin;
-  };
-  std::vector<PinJob> pin_jobs_;
-  struct PinDone {
-    uint64_t peer;
-    bool ok;
-    std::string why;
-  };
-  std::vector<PinDone> pin_done_;
 #ifdef USE_ESP32
   static void worker_(void *arg);
-  void *worker_wake_{nullptr};
 #endif
-  void run_pin_job_(const PinJob &j);
 
   // ---- keeping the cook in step (peer_sync.cpp) ----
   struct SyncEnt {
@@ -221,7 +222,7 @@ class PeerLink : public Component {
   std::mutex web_lock_;
   std::string web_status_{"{}"};
   bool web_req_set_{false};
-  std::string web_action_, web_id_, web_pin_;
+  std::string web_action_, web_id_;
   uint32_t web_at_{0};
   // The device page's own records (standalone): settings, PIN, plan, AI pitmaster, the journal and its replays.
   struct SyncRec {
@@ -249,7 +250,6 @@ class PeerLink : public Component {
   bool epochs_dirty_{false};
   uint32_t epochs_saved_at_{0}, snapshot_at_{0};
   ESPPreferenceObject epochs_pref_;
-  bool pin_set_();
 };
 
 }  // namespace peer

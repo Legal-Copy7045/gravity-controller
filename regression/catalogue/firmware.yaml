@@ -72,7 +72,7 @@
   since: 1.9.0
   docs: docs/display.md
   match: ["^core:core tests: display: alarm", "^manual:smoker display (alarm|dimming)", "^integration:test_smoker:test_display_fuel"]
-- feature: "Two units on one grill: discovery, one-tap pairing, sealed link, grill hand-over, the same cook, settings and journal on both"
+- feature: "Two units on one grill: discovery, pairing with a code and Allow, sealed link, grill hand-over, the same cook, settings and journal on both"
   since: 1.10.0
   docs: docs/two-units.md
   match: ["^core:core tests: peer", "^sim:pair:", "^firmware:firmware config: paired units", "^manual:two paired units"]

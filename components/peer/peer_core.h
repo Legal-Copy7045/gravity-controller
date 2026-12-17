@@ -2,9 +2,9 @@
 // The link between two smoker units (a garage relay and a screen box, or any two): the parts that need no hardware,
 // so the host tests cover them (tests/test_core.cpp).
 //
-//  - Pairing (one tap on either unit): an X25519 key exchange over the home network. The unit that was asked
-//    accepts when it isn't paired yet, or when the request carries its device-page PIN (sealed under the exchanged
-//    key, never in the clear). Both keep a 32-byte pairing key; nothing else is stored.
+//  - Pairing (Pair on one unit, Allow on the other): an X25519 key exchange over the home network. Both show a
+//    six-digit code from the exchanged key (pairing_code), and the unit asked waits for a person to tap Allow on it.
+//    Both keep a 32-byte pairing key; nothing else is stored.
 //  - Every later connection: each side sends a fresh 16-byte nonce; per-direction keys come from the pairing key and
 //    both nonces, and every frame is ChaCha20-encrypted and HMAC-SHA256-tagged with a counter that must rise, so a
 //    recorded frame can't be replayed, in this connection or another. A unit without the key can't read or send.

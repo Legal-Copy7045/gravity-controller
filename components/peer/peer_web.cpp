@@ -1,5 +1,6 @@
 // The device page's Setup > Second unit card: what this unit is, what it's paired with, what it found on the
-// network, and the one-tap Pair (with the other unit's PIN, when it has one) and Forget.
+// network, Pair (the other unit then shows a code and asks for Allow there), the Allow / Refuse for a request from
+// another unit (with the code both show), and Forget.
 
 #include "peer.h"
 
@@ -47,7 +48,39 @@ std::string PeerLink::web_json_() const {
   json_str(o, this->status_);
   o += ",\"result\":";
   json_str(o, this->pair_result_);
-  o += ",\"found\":[";
+  o += ",\"asking\":";
+  bool asked = false;
+  for (auto &c : this->conns_)
+    if (c.stage == Stage::PAIR_KEYED && !asked) {
+      asked = true;
+      o += "{\"name\":";
+      json_str(o, c.peer_name);
+      char code[8];
+      std::snprintf(code, sizeof(code), "%06u", unsigned(c.code));
+      o += ",\"code\":";
+      json_str(o, code);
+      o += '}';
+    }
+  if (!asked)
+    o += "null";
+  o += ",\"requests\":[";
+  bool first_r = true;
+  for (auto &r : this->requests()) {
+    if (!first_r) o += ',';
+    first_r = false;
+    o += "{\"id\":";
+    json_str(o, hex_id(r.id));
+    o += ",\"name\":";
+    json_str(o, r.name);
+    char code[8];
+    std::snprintf(code, sizeof(code), "%06u", unsigned(r.code));
+    o += ",\"code\":";
+    json_str(o, code);
+    o += ",\"replaces\":";
+    o += r.replaces ? "true" : "false";
+    o += '}';
+  }
+  o += "],\"found\":[";
   bool first = true;
   for (auto &f : this->found()) {
     if (!first) o += ',';
@@ -72,16 +105,14 @@ void PeerLink::web_setup_() {
     std::lock_guard<std::mutex> g(this->web_lock_);
     return this->web_status_;
   };
-  h.request = [this](const std::string &action, const std::string &id, const std::string &pin) -> std::string {
-    if (action != "pair" && action != "forget") return "unknown action";
-    if (action == "pair" && (id.size() != 16 || id.find_first_not_of("0123456789abcdef") != std::string::npos))
-      return "pick a unit to pair with";
-    if (pin.size() > 32) return "PIN too long";
+  h.request = [this](const std::string &action, const std::string &id, const std::string &) -> std::string {
+    if (action != "pair" && action != "allow" && action != "refuse" && action != "forget") return "unknown action";
+    if (action != "forget" && (id.size() != 16 || id.find_first_not_of("0123456789abcdef") != std::string::npos))
+      return "pick a unit";
     std::lock_guard<std::mutex> g(this->web_lock_);
     if (this->web_req_set_) return "busy: try again in a moment";
     this->web_action_ = action;
     this->web_id_ = id;
-    this->web_pin_ = pin;
     this->web_req_set_ = true;
     return "";
   };
@@ -92,25 +123,26 @@ void PeerLink::web_setup_() {
 void PeerLink::web_loop_(uint32_t now) {
 #ifdef USE_PEER_STANDALONE
   if (this->standalone_ == nullptr) return;
-  std::string action, id, pin;
+  std::string action, id;
   {
     std::lock_guard<std::mutex> g(this->web_lock_);
     if (this->web_req_set_) {
       action.swap(this->web_action_);
       id.swap(this->web_id_);
-      pin.swap(this->web_pin_);
-      std::fill(this->web_pin_.begin(), this->web_pin_.end(), '\0');
       this->web_req_set_ = false;
     }
   }
   bool changed = !action.empty();
+  const uint64_t who = id.empty() ? 0 : std::strtoull(id.c_str(), nullptr, 16);
+  std::string why;
   if (action == "pair") {
-    std::string why = this->pair(std::strtoull(id.c_str(), nullptr, 16), pin);
-    if (!why.empty()) this->pair_result_ = why;
+    why = this->pair(who);
+  } else if (action == "allow" || action == "refuse") {
+    why = this->answer(who, action == "allow");
   } else if (action == "forget") {
     this->forget();
   }
-  std::fill(pin.begin(), pin.end(), '\0');
+  if (!why.empty()) this->pair_result_ = why;
   if (changed || this->web_at_ == 0 || now - this->web_at_ >= 1000) {
     this->web_at_ = now ? now : 1;
     std::string j = this->web_json_();

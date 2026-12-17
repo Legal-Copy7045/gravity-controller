@@ -178,6 +178,8 @@ void Standalone::sync_loop_() {
   this->guard_->adopt(this->sync_pin_);
   this->pin_cached_ = this->guard_->pin_set();
   gl.unlock();
+  // A PIN set on the paired unit closes this unit's setup window too, as setting it here would.
+  if (this->pin_cached_) this->close_prov_ = true;
   this->save_pending_ = true;
   ESP_LOGI(TAG, "PIN taken from the paired unit (%s)", this->pin_cached_ ? "set" : "none");
 }

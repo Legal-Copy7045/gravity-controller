@@ -99,7 +99,8 @@ class Ids:
     def save(self):
         IDS.mkdir(exist_ok=True)
         lines = [f"# Stable check IDs for the {self.stage} stage (regression/run.py). Append-only: never renumber or reuse",
-                 "# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.",
+                 "# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;",
+                 "# one replaced by a check with its own ID: prefix its key with 'retired › '.",
                  f"# highest issued: {self.prefix}-{self.high:03d}"]
         for k, v in sorted(self.map.items(), key=lambda kv: int(kv[1].split("-")[1])):
             lines.append(f"{v}: {json.dumps(k, ensure_ascii=False)}")
@@ -223,7 +224,8 @@ class Stage:
     def missing_as_skip(self, prefix=""):
         """Checks issued before but not produced this run (renamed/removed, or the run stopped early)."""
         for key, rid in self.ids.map.items():
-            if key not in self.ids.seen and key.startswith(prefix):
+            # ("retired › …": a check replaced by another ID; its ID stays issued but isn't reported.)
+            if key not in self.ids.seen and key.startswith(prefix) and not key.startswith("retired › "):
                 self.results.append({"id": rid, "key": key, "feature": feature_for(self.cat, self.name, rid, key), "check": key,
                                      "status": "skip", "detail": "not produced by this run (removed, renamed or not reached)",
                                      "evidence": ""})

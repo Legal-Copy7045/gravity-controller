@@ -22,8 +22,10 @@ house). Each is a whole controller on its own; together they keep the same cook.
 ## Pairing (once)
 
 Both units on the same Wi-Fi. On either unit's page: **Setup › Second unit**. It lists the units it can see; tap
-**Pair** next to the other one. If the other unit has a PIN, enter it when asked. The unit you pair *from* takes the
-other unit's cook and settings, so start from the new unit.
+**Pair** next to the other one. Both units then show the same six-digit code (on the page, and on the box's screen in
+its status line). Open the other unit's page, check it shows the same code and tap **Allow** there (or **Refuse**);
+the request waits 90 seconds. Allow is a change on that page, so it needs that page's PIN if it has one. The unit you
+pair *from* takes the other unit's cook and settings, so start from the new unit.
 
 **Forget** (two taps) unpairs both.
 
@@ -40,9 +42,11 @@ garage controller only.
 - The units find each other with mDNS (`_smokerpeer._tcp`, TCP port 6981). Pairing exchanges keys (X25519); from
   then on every message is encrypted and authenticated (ChaCha20 + HMAC-SHA256) with that pair's key. A unit
   answers only the unit it's paired with.
-- Pairing with a unit that has a PIN needs that PIN, checked as the page checks it (the same limit on wrong tries).
-  A unit with no PIN can be paired by anyone on the network (like its page), but a pairing can't be taken over: it
-  has to be forgotten first.
+- Nothing is shared until a person taps **Allow** on the unit that was asked, after checking both units show the
+  same code: a device on the network can ask, but can't pair by itself, and a device sitting in between would make
+  the codes differ. Allowing a new unit replaces the old pairing (the page says so).
+- A connection counts only once it has shown the pairing key (its first sealed message checks out); a device that
+  only claims to be the paired unit can't close the real link, keep it "online" or take a connection slot from it.
 - The link carries readings, commands and settings: data only, never firmware or code. Updates stay signed and come
   from the release, as before.
 - The notification tokens and the AI key are copied to the paired unit, so whichever unit holds the grill can send

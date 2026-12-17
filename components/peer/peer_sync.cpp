@@ -394,8 +394,12 @@ void PeerLink::rec_loop_(bool online) {
     const bool here = this->standalone_->sync_record(k.first, k.second, b);
     if (!here && k.first != 'J' && k.first != 'C') continue;  // (the PIN being hashed: marked again)
     const uint32_t h = here ? content_hash(b) : 0;
-    SyncRec *r = this->rec_(k.first, k.second, here);
-    if (r == nullptr || r->hash == h) continue;  // unchanged, or just taken from the other unit
+    // A cook deleted here that this unit never recorded (filed before it was paired): a deletion record all the same,
+    // so the other unit drops its copy too.
+    const bool journal = k.first == 'J' || k.first == 'C';
+    const bool fresh = !here && journal && this->rec_(k.first, k.second, false) == nullptr;
+    SyncRec *r = this->rec_(k.first, k.second, here || fresh);
+    if (r == nullptr || (r->hash == h && !fresh)) continue;  // unchanged, or just taken from the other unit
     r->hash = h;
     r->changed = epoch_now();
     this->epochs_dirty_ = true;

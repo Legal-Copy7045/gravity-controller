@@ -1,5 +1,6 @@
 # Stable check IDs for the device stage (regression/run.py). Append-only: never renumber or reuse
-# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped.
+# an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
+# one replaced by a check with its own ID: prefix its key with 'retired › '.
 # highest issued: DEV-219
 DEV-001: "food 1 has a reading"
 DEV-002: "1440px › hero shows the pit temperature"

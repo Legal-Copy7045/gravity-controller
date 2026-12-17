@@ -6,8 +6,8 @@ Two units on one grill, and the smoker box: the controller and the touch screen 
 
 ### Added
 - **Two units on one grill.** Leave the garage controller near the grill and carry a second unit around the house:
-  they find each other on the home Wi-Fi and pair with one tap (Setup › Second unit on either unit's page, with the
-  other unit's PIN if it has one). They keep the same cook (program and step, pit target, food names, targets,
+  they find each other on the home Wi-Fi and pair from Setup › Second unit: tap Pair on one, check the other shows
+  the same six-digit code and tap Allow there. They keep the same cook (program and step, pit target, food names, targets,
   wrapped and pulled, the plan), the same settings, PIN, curves and journal; a change made while one was away reaches
   it when they meet again. The grill's one Bluetooth connection is held by one unit (the garage controller when it
   can), which passes readings to the other and carries out its commands; if it goes away, the other takes the grill
@@ -24,6 +24,9 @@ Two units on one grill, and the smoker box: the controller and the touch screen 
   automations follow the garage controller, as before.
 - The smoker display's firmware is split into its screens and its Home Assistant inputs (the box shares the screens);
   nothing changes on the display.
+- A firmware update that rolls itself back is reported by the unit it happened on, even while the other unit holds
+  the grill; a PIN set on one unit closes the other's setup window too; Setup's button to Plan › Foods reads
+  "Go to Foods" on both dashboards.
 
 ## [1.9.1] - 2026-12-17
 

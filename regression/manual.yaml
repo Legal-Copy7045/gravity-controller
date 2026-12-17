@@ -65,7 +65,7 @@
   steps: "During a cook leave the display for a minute: the glance screen comes up dimmed, readable from a few metres; a tap brings back the cooking screen at full brightness. Grill off and no cook: after 5 minutes the screen goes dark; a tap on a button's spot only wakes it. Set the night slider low and check after 10 PM. Start the kitchen timer and a rest: both count down on the cooking, glance and grill-off screens."
   last: "not done yet"
 - key: two paired units on the real grill
-  check: "Two units: the garage controller and the smoker box pair with one tap, show the same cook, and the box takes the grill over when the garage controller is unplugged (and hands it back)"
+  check: "Two units: the garage controller and the smoker box pair (Pair on one, the same code on both, Allow on the other), show the same cook, and the box takes the grill over when the garage controller is unplugged (and hands it back)"
   steps: "Both on the home Wi-Fi, grill unlit. Box page: Setup > Second unit > Pair (enter the garage unit's PIN if asked). Load and start a test program on the box: both pages and both screens show it, the grill gets the pit target once. Name a food on one: the other shows it. Unplug the garage controller: within about a minute the box (in Bluetooth range) holds the grill and the program carries on. Plug it back: after a minute it holds the grill again. Phone alerts arrive once, from the unit holding the grill. Forget: both show unpaired."
   last: "not done yet"
 - key: smoker box screen and controls

@@ -1,4 +1,4 @@
-"""Two smoker units on one grill: they find each other on the network, pair with one tap and share the cook.
+"""Two smoker units on one grill: they find each other on the network, pair (Pair on one, Allow on the other, same code on both) and share the cook.
 See docs/two-units.md."""
 
 import esphome.codegen as cg

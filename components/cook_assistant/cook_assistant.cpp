@@ -1024,8 +1024,9 @@ void CookAssistant::check_alerts_() {
 
 void CookAssistant::notify(const std::string &title, const std::string &message, int priority, const std::string &tag) {
   ESP_LOGI(TAG, "Notify [%d] %s: %s", priority, title.c_str(), message.c_str());
-  if (this->passive())
-    return;  // the unit in charge sends it
+  // The unit in charge sends cook alerts; news about this unit itself (its own firmware update) only it can send.
+  if (this->passive() && tag != "update")
+    return;
   if (this->alerts_switch_ != nullptr && !this->alerts_switch_->state && priority < 2)
     return;  // alerts muted (critical ones still go out)
   for (auto *t : this->notify_triggers_)
