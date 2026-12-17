@@ -383,7 +383,7 @@ void PeerLink::service_(Conn &c) {
     FD_ZERO(&w);
     FD_SET(c.fd, &w);
     struct timeval tv {0, 0};
-    const int rc = select(c.fd + 1, nullptr, &w, nullptr, &tv);
+    const int rc = ::select(c.fd + 1, nullptr, &w, nullptr, &tv);
     if (rc < 0 || (rc == 0 && now - c.since > 5000)) {
       this->close_(c, "couldn't connect");
       return;

@@ -108,3 +108,17 @@ text_sensor:
     ip_address:
       id: ip
       entity_category: diagnostic
+
+# The second unit (a relay in the garage, or another box): found on the network, paired with one tap.
+mdns:
+  services:
+    - service: _smokerpeer
+      protocol: _tcp
+      port: 6981
+peer:
+  id: pair_link
+  grill: grill
+  standalone: local
+  cook_assistant: smoker
+  status:
+    name: Paired unit
