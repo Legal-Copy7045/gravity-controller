@@ -6,7 +6,8 @@ name: CI
 #    each slow group only when the pull request changes its files (`changes`, .github/changes.yaml): firmware ->
 #    firmware-build, firmware and firmware-tests; dashboards -> home-assistant and integration;
 #  - push to main: the private-terms check; when VERSION has no v<VERSION> tag yet, the release path: everything is
-#    built and tested once more from the merged commit, then release v<VERSION> (tag included) is created with the
+#    built from the merged commit and tested again unless the pull request it came from passed ci-result on exactly
+#    these files (changes.tested), then release v<VERSION> (tag included) is created with the
 #    signed firmware, the integration and the package attached, provenance attested, and that build's web installer +
 #    OTA manifest published to GitHub Pages. A push that doesn't release leaves Pages (what devices see) as it is;
 #  - weekly (Sunday 01:17 UTC) and by hand: everything, the whole history's secret scan, signed with a throwaway key,
@@ -42,8 +43,14 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # (reads the merged pull request and its ci-result, to know whether these exact files were tested already)
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
     outputs:
       release: ${{ steps.what.outputs.release }}
+      tested: ${{ steps.what.outputs.tested }}
       full: ${{ steps.what.outputs.full }}
       firmware: ${{ steps.what.outputs.firmware }}
       dashboards: ${{ steps.what.outputs.dashboards }}
@@ -59,6 +66,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           RELEASE_INPUT: ${{ inputs.release }}
+          GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/changes.py
 
   # Quick checks: every pull request and every weekly run; on a push to main only when it releases.
@@ -106,7 +114,7 @@ jobs:
 
   unit-tests:
     needs: changes
-    if: github.event_name != 'push' || needs.changes.outputs.release == 'true'
+    if: (github.event_name != 'push' || needs.changes.outputs.release == 'true') && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -336,7 +344,7 @@ jobs:
   # scenario groups B and C (tests/e2e_scenarios.py, SCENARIO_GROUP).
   firmware-tests:
     needs: [changes, versions]
-    if: needs.changes.outputs.firmware == 'true'
+    if: needs.changes.outputs.firmware == 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -389,7 +397,7 @@ jobs:
 
   home-assistant:
     needs: [changes, versions]
-    if: needs.changes.outputs.dashboards == 'true'
+    if: needs.changes.outputs.dashboards == 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -423,7 +431,7 @@ jobs:
 
   integration:
     needs: [changes, versions]
-    if: needs.changes.outputs.dashboards == 'true'
+    if: needs.changes.outputs.dashboards == 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -448,7 +456,8 @@ jobs:
   # job created v<VERSION> in this run (or on a re-run of the commit that release was made from), so the manifest
   # never names a tag that doesn't exist and a push that doesn't release changes nothing devices see.
   deploy:
-    if: needs.release.outputs.publish == 'true'
+    # (always(): the test jobs are skipped when the pull request already passed on these exact files)
+    if: always() && needs.release.result == 'success' && needs.release.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     needs: [privacy, privacy-denylist, firmware, firmware-tests, unit-tests, home-assistant, integration, release]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -475,7 +484,9 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   release:
-    if: needs.changes.outputs.release == 'true'
+    # (always(): the test jobs are skipped when the pull request already passed on these exact files; the signed
+    # firmware must exist and nothing that ran may have failed)
+    if: always() && needs.changes.outputs.release == 'true' && needs.firmware.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     needs: [changes, versions, privacy, privacy-denylist, firmware, firmware-tests, unit-tests, home-assistant, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 15
