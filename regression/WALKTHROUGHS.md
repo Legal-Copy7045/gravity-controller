@@ -2,6 +2,7 @@
 
 | Date (UTC) | Commit | Version | Roles | Pages | UX checks failing | Findings | Report |
 |---|---|---|---|---|---|---|---|
+| 2026-12-17 13:20 | `a6b62f2` | 1.10.0 | 1 | 40 | 0 | 20 | [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) · [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) |
 | 2026-12-17 01:45 | `6db09e9` | 1.9.0 | 1 | 40 | 0 | 20 | [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) · [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) |
 | 2026-12-17 00:33 | `7110da5` | 1.8.1 | 1 | 40 | 0 | 22 | [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) · [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) |
 | 2026-12-16 23:36 | `228f230` | 1.8.0 | 1 | 40 | 0 | 18 | [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) · [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) |
