@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.11.0] - 2026-12-17
+
+The grill photo without Home Assistant.
+
+### Added
+- **The controller keeps its own grill photo.** Setup › Grill photo on the controller's page: upload one there, or
+  the photo uploaded on Home Assistant's Smoker dashboard is copied to the controller over the home network (a small
+  copy, at most 960 px). The grill drawing becomes your photo with the readings pinned on it even while Home
+  Assistant is down or the page is opened away from it, and it survives a restart. A paired unit gets the same photo.
+  With a PIN set, the photo shows only on an unlocked page. Remove (two taps) brings back the drawing.
+
+### Changed
+- Home Assistant gives the controller the photo's home-network address (and a small copy of it), so the controller
+  can fetch it; the photo's internet address no longer leaves the controller's page showing the drawing.
+- A factory reset also erases the grill photo.
+
 ## [1.10.0] - 2026-12-17
 
 Two units on one grill, and the smoker box: the controller and the touch screen in one.

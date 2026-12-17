@@ -15,6 +15,7 @@
 #include "../components/cook_assistant/program.h"
 #include "../components/standalone/local_url.h"
 #include "../components/standalone/ai_photo.h"
+#include "../components/standalone/photo_core.h"
 #include "../components/cook_assistant/links.h"
 #include "../components/standalone/telegram_token.h"
 #include "../components/gravity980/protocol.h"
@@ -1246,8 +1247,70 @@ static void test_telegram_token() {
     CHECK(!tgtoken::telegram_token_ok(t));
 }
 
+// The grill photo the controller keeps (components/standalone/photo_core.h): what counts as a photo, where Home
+// Assistant's may be fetched from, and its trip to a paired unit in pieces.
+static void test_grill_photo() {
+  using namespace photo_core;
+  CHECK(std::string(image_type(std::string("\xff\xd8\xff\xe0 jpeg", 9))) == "image/jpeg");
+  CHECK(std::string(image_type(std::string("\x89PNG\r\n\x1a\n....", 12))) == "image/png");
+  CHECK(std::string(image_type(std::string("RIFF\x10\0\0\0WEBPVP8 xxxx", 20))) == "image/webp");
+  CHECK(image_type("<svg onload=alert(1)>") == nullptr && image_type("<html>") == nullptr && image_type("") == nullptr);
+  CHECK(image_type(std::string("\xff\xd8", 2)) == nullptr);
+  // Only Home Assistant's photo path, only on the home network, nothing that could send the request elsewhere.
+  const std::string P = "/api/smoker/grill_photo/image/0123456789abcdef0123456789abcdef?v=1";
+  CHECK(ha_url_ok("http://192.168.1.20:8123" + P));
+  CHECK(ha_url_ok("https://homeassistant.local:8123" + P));
+  CHECK(ha_url_ok("http://homeassistant:8123" + P));
+  CHECK(!ha_url_ok("https://ha.example.com" + P));                    // outside the home network
+  CHECK(!ha_url_ok("http://192.168.1.20:8123/local/smoker/grill.png"));  // not the photo's path
+  CHECK(!ha_url_ok("http://192.168.1.20:8123/api/states"));
+  CHECK(!ha_url_ok("http://user:pw@192.168.1.20:8123" + P));           // credentials
+  CHECK(!ha_url_ok("http://evil.com@192.168.1.20" + P));
+  CHECK(!ha_url_ok("ftp://192.168.1.20" + P) && !ha_url_ok("file:///api/smoker/grill_photo/image/x"));
+  CHECK(!ha_url_ok("http://192.168.1.20:8123" + P + " x") && !ha_url_ok("http://192.168.1.20:8123" + P + "#a"));
+  CHECK(!ha_url_ok("http://192.168.1.20:8123" + P + std::string(300, 'a')));
+  CHECK(!ha_url_ok("http://192.168.1.20\\@evil.com" + P));
+  // In pieces and back, in any order; checked whole; a piece that lies about itself is refused.
+  std::string photo = "\xff\xd8\xff";
+  for (int i = 0; photo.size() < 30000; i++) photo += char((i * 131) & 0xff);
+  const uint32_t id = fnv(photo), n = pieces_for(uint32_t(photo.size()));
+  CHECK(n == 3);
+  std::vector<std::string> ps(n);
+  for (uint32_t k = 0; k < n; k++) CHECK(piece(photo, id, true, k, ps[k]) && ps[k].size() <= HEADER + PIECE);
+  std::string extra;
+  CHECK(!piece(photo, id, true, n, extra));
+  Assembler a;
+  CHECK(a.add(2, ps[2], 0) == 0 && a.add(0, ps[0], 0) == 0 && a.add(1, ps[1], 0) == 1);
+  CHECK(a.from_ha == 1 && !a.removed && a.take() == photo);
+  CHECK(a.add(0, ps[0], id) == 0 && a.have == 0);  // already here: nothing to do
+  CHECK(a.add(1, ps[0], 0) == -1);                 // piece 0 offered as piece 1
+  std::string bad = ps[1];
+  bad[20] ^= 1;  // a bit changed on the way
+  Assembler b;
+  CHECK(b.add(0, ps[0], 0) == 0 && b.add(1, bad, 0) == 0 && b.add(2, ps[2], 0) == -1);
+  std::string lie = ps[0];
+  lie[8] = char(0xff); lie[9] = char(0xff); lie[10] = char(0x0f);  // claims about 1 MB
+  CHECK(Assembler().add(0, lie, 0) == -1);
+  CHECK(Assembler().add(0, ps[0].substr(0, ps[0].size() - 1), 0) == -1);  // short
+  CHECK(Assembler().add(0, "", 0) == -1 && Assembler().add(0, std::string(12, '\0'), 0) == -1);
+  // Not a photo, even with the right check: refused.
+  std::string html = "<html><script>x</script></html>";
+  std::string hp;
+  CHECK(piece(html, fnv(html), false, 0, hp) && Assembler().add(0, hp, 0) == -1);
+  // No photo: piece 0 alone says so.
+  std::string none;
+  CHECK(piece("", 0, false, 0, none) && none.size() == HEADER && !piece("", 0, false, 1, none));
+  piece("", 0, false, 0, none);
+  Assembler c;
+  CHECK(c.add(0, none, id) == 1 && c.removed);
+  // The largest photo fits in the paired link's sealed frame (16 KB) with room to spare.
+  CHECK(HEADER + PIECE + 64 < 16384 && pieces_for(MAX) <= 31);
+  printf("grill photo ok\n");
+}
+
 int main() {
   test_local_url();
+  test_grill_photo();
   test_links();
   test_telegram_token();
   test_ai_photo();

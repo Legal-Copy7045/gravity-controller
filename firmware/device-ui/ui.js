@@ -47,8 +47,9 @@ function start() {
     <input id="aicam" type="file" accept="image/*" capture="environment" hidden><input id="aifile" type="file" accept="image/*" hidden></section>
   <section class="sect" id="s-journal" data-sect="journal"><h2 class="sec">${ic('book')}Journal</h2><div class="card" id="journal"></div></section>
   <section class="sect" id="s-setup" data-sect="setup"><h2 class="sec">${ic('setup')}Setup</h2>
-    <p class="note setup-other">Set in Home Assistant instead: notifications for Home Assistant users (the Smoker package), and charcoal stock and bags, upkeep and the grill photo (its Smoker dashboard).<span id="hapage"></span></p>
+    <p class="note setup-other">Set in Home Assistant instead: notifications for Home Assistant users (the Smoker package), and charcoal stock and bags and upkeep (its Smoker dashboard).<span id="hapage"></span></p>
     <details class="sgrp" data-g="conn" open><summary><h3>Connection</h3></summary><div class="grid g-pair"><div class="card" id="conn"></div><div class="card" id="sources"></div></div><div class="card" id="pair" hidden></div></details>
+    <details class="sgrp adv" data-g="photo"><summary><h3>Grill photo</h3></summary><div class="card" id="gphotoset"></div><input id="gphotofile" type="file" accept="image/*" hidden></details>
     <div class="card sbasic" id="setbasic"></div>
     <details class="sgrp adv" data-g="notify"><summary><h3>Notifications and weather</h3></summary><div class="grid g-pair"><div class="card" id="notif"></div><div class="card" id="place"></div></div></details>
     <details class="sgrp adv" data-g="data"><summary><h3>Cook data</h3></summary><div class="card" id="share"></div></details>
@@ -66,6 +67,7 @@ function start() {
   loadCommunity(); setInterval(loadCommunity, 3600e3);
   loadAI(); setInterval(() => { if (!AI || !Object.values(AI.busy || {}).some(Boolean)) loadAI(); }, 60000);
   ['aicam', 'aifile'].forEach(id => { const f = $(id); f.addEventListener('change', () => { aiPhoto(f.files[0]); f.value = ''; }); });
+  { const f = $('gphotofile'); f.addEventListener('change', () => { grillPhotoUpload(f.files[0]); f.value = ''; }); }
   setInterval(() => { render(); }, 5000);  // the connection dot and "ago" texts
 }
 
@@ -178,6 +180,41 @@ async function loadLocal() {
   try { LOCAL = await local('status'); } catch (e) { LOCAL = LOCAL || null; }
   if (LOCAL && LOCAL.pin && !LOCAL.authed && TOK.get()) TOK.set('');
   renderLocal();
+  loadOwnPhoto();
+}
+// Your grill photo, kept on the controller itself (GET /local/photo, with this page's session once a PIN is set):
+// shown with or without Home Assistant. Loaded again only when its id changes.
+const OWN = { id: '', url: '' };
+async function loadOwnPhoto() {
+  const id = (LOCAL && LOCAL.own_photo) || '';
+  if (id === OWN.id) return;
+  if (!id) { if (OWN.url) URL.revokeObjectURL(OWN.url); OWN.id = ''; OWN.url = ''; render(); return; }
+  try {
+    const r = await fetch('/local/photo', { headers: { 'X-Smoker-Token': TOK.get() } });
+    if (!r.ok) return;
+    const b = await r.blob();
+    if (!/^image\/(jpeg|png|webp)$/.test(b.type)) return;
+    if (OWN.url) URL.revokeObjectURL(OWN.url);
+    OWN.id = id; OWN.url = URL.createObjectURL(b);
+    render();
+  } catch (e) { /* next time */ }
+}
+// Setup › Grill photo: shrunk here first (at most 960 px, under 120 KB: the controller's flash keeps it).
+async function grillPhotoUpload(file) {
+  if (!file) return;
+  toast('Preparing the photo…');
+  let b64 = '';
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 960 / Math.max(bmp.width, bmp.height));
+    const c = doc.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    let q = 0.85, url = c.toDataURL('image/jpeg', q);
+    while (url.length > 160000 && q > 0.4) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+    if (url.length > 160000) { c.width = Math.round(c.width * 0.7); c.height = Math.round(c.height * 0.7); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); url = c.toDataURL('image/jpeg', 0.7); }
+    b64 = url.slice(url.indexOf(',') + 1);
+  } catch (e) { toast('Couldn\'t read that photo'); return; }
+  try { await local('photo', { image: b64 }); toast('Photo saved on the controller'); loadLocal(); }
+  catch (e) { if (/PIN/.test(e.message)) needPin(); else toast(e.message); }
 }
 // The browser's time zone as offsets and daylight-saving rules (what the controller needs; it can't look zones up).
 function tzRules() {
@@ -311,6 +348,13 @@ const ACT = {
   aipick(el) { const f = $(el.dataset.k === 'cam' ? 'aicam' : 'aifile'); if (f) f.click(); },
   opencard(el) { openCard(el.dataset.c); },
   unlock() { needPin(); },
+  gphoto() { $('gphotofile').click(); },
+  gphotodel(el) {
+    if (!armed.gphoto) { armed.gphoto = setTimeout(() => { delete armed.gphoto; renderSetup(); }, 4000); renderSetup(); return; }
+    clearTimeout(armed.gphoto); delete armed.gphoto;
+    local('photo', { remove: true }).then(() => { toast('Photo removed'); loadLocal(); })
+      .catch(e => { if (/PIN/.test(e.message)) needPin(); else toast(e.message); });
+  },
   async pinsheetgo() {
     const f = $('pinsheet-in'), m = $('pinsheet-msg');
     m.textContent = 'Checking…';
@@ -621,8 +665,10 @@ function renderGrill(u0, pit, tgt) {
   const ly = lvl == null ? 230 : Math.min(372, Math.max(118, 400 - fh / 2 + 10));
   // Your grill photo (text "Grill photo URL", filled in by the Smoker dashboard) with the readings pinned on it.
   // (Masked on the event stream since 1.5.0: an unlocked page has it from /local/status.)
-  const photo = (LOCAL && LOCAL.photo) || (str(E('text', 'Grill photo URL')).replace(/^\*+$/, ''));
-  if (photo && /^https?:\/\//i.test(photo) && photoOk(photo) && !photoBad[photo]) {
+  // Its own copy first (kept on the controller: works without Home Assistant), else Home Assistant's at its address.
+  const ha = (LOCAL && LOCAL.photo) || (str(E('text', 'Grill photo URL')).replace(/^\*+$/, ''));
+  const photo = OWN.url || (ha && /^https?:\/\//i.test(ha) && photoOk(ha) && !photoBad[ha] ? ha : '');
+  if (photo) {
     const pin = (x, y, go, html, cls) => `<a class="pin ${cls || ''}" style="left:${x}%;top:${y}%" data-go="${go}" tabindex="0" role="link">${html}</a>`;
     put('grillpic', `<div class="gphoto"><img src="${esc(photo)}" alt="The grill" onerror="window.__gxPhotoBad(this.getAttribute('src'))">
       ${pin(50, 17, foods.length ? 's-food' : 'hero', `<span class="m">${fmt(pit)}${deg}${esc(u)}</span>${tgt != null ? `<small>→ ${fmt(tgt)}${deg}</small>` : ''}`, 'big')}
@@ -2188,6 +2234,7 @@ function renderSetup(u) {
     ${E('button', 'Restart') ? `<div class="row"><span>Restart the controller<br><span class="muted small">Settings and learned cooks are kept; back in about 20 s.</span></span>
       <button class="btn${armed['Restart'] ? ' arm' : ''}" data-a="press" data-n="Restart" data-confirm="1">${armed['Restart'] ? 'Tap again to restart' : 'Restart'}</button></div>` : ''}`);
   const rs = resetRow(); put('reset', rs ? '<h3>Erase this controller</h3>' + rs : '');
+  renderPhotoSetup();
   loadPeer();
   // Basic's Setup: Connection and this (the rest is under Advanced). A locked page can still be unlocked here.
   const rp = tog('Resume after a power cut', 'Resume after a power cut', 'After a cut during a cook (up to an hour): turns the grill back on if it was on, sends the targets again and resumes the program, then tells you.');
@@ -2195,6 +2242,16 @@ function renderSetup(u) {
   put('setbasic', rp || lk ? `${rp ? '<h3>Power cut</h3>' + rp : ''}${lk ? `<h3><span>This page's PIN</span><span class="chip bad">locked</span></h3>
     <div class="row"><span>Enter the PIN to change anything from this browser.</span><button class="btn pri" data-a="unlock">Unlock</button></div>` : ''}` : '');
   put('foot', `<span>${esc(cfg.title || 'Smoker')}${T('Release') ? ' ' + esc(T('Release')) : ''} · served by the controller, works without Home Assistant</span><span>${Object.keys(ents).length} entities</span>`);
+}
+
+function renderPhotoSetup() {
+  const L = LOCAL, locked = L && L.pin && !L.authed;
+  const from = L && L.own_photo ? (L.own_photo_ha ? 'Copied from the Smoker dashboard in Home Assistant.' : 'Uploaded on this page.') : '';
+  put('gphotoset', `${OWN.url ? `<img src="${esc(OWN.url)}" alt="Your grill" class="gphoto-prev">` : `<p class="note" style="margin-top:0">${locked ? 'Unlock this page to see the photo here.' : 'No photo yet: the page shows a drawing of the grill.'}</p>`}
+    <p class="note">${from ? from + ' ' : ''}Kept on this controller, so it shows here with or without Home Assistant${PEER && PEER.paired ? ', and on the paired unit' : ''}. A straight front-on photo works best: the readings are pinned where the parts are on a Gravity 980. An upload on the Smoker dashboard in Home Assistant replaces it.</p>
+    ${L && L.own_photo_unsaved ? '<p class="note bad">Not enough room left in the controller\'s memory to keep it after a restart.</p>' : ''}
+    ${locked ? '<p class="note">Unlock this page to change the photo. <button class="btn" data-a="unlock">Unlock</button></p>'
+      : `<div class="btns"><button type="button" class="btn pri" data-a="gphoto">${OWN.url ? 'Replace photo' : 'Upload a photo'}</button>${OWN.url ? `<button type="button" class="btn${armed.gphoto ? ' arm' : ''}" data-a="gphotodel">${armed.gphoto ? 'Tap again to remove' : 'Remove'}</button>` : ''}</div>`}`);
 }
 
 // A second unit (docs/two-units.md): a one-box (the controller with a screen) or a second controller on the same

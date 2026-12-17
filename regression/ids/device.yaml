@@ -1,7 +1,7 @@
 # Stable check IDs for the device stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: DEV-220
+# highest issued: DEV-231
 DEV-001: "food 1 has a reading"
 DEV-002: "1440px › hero shows the pit temperature"
 DEV-003: "1440px › grill drawing rendered"
@@ -221,3 +221,14 @@ DEV-217: "PIN › a rest change keeps Serve by"
 DEV-218: "PIN › journal: no Save notes button"
 DEV-219: "PIN › journal: notes saved as you type"
 DEV-220: "390px › on a phone the step editor starts folded"
+DEV-221: "PIN › Setup › Grill photo: none yet, the drawing"
+DEV-222: "PIN › a grill photo is uploaded to the controller"
+DEV-223: "PIN › the grill shows the controller's own photo, shrunk to at most 960 px"
+DEV-224: "PIN › the readings are pinned on it"
+DEV-225: "PIN › Setup shows it and where it came from"
+DEV-226: "PIN › it's served as an image only"
+DEV-227: "PIN › locked: the photo needs the PIN"
+DEV-228: "PIN › locked: Setup › Grill photo offers Unlock"
+DEV-229: "PIN › unlocked: the grill photo shows again"
+DEV-230: "PIN › Remove asks for a second tap"
+DEV-231: "PIN › removed: the drawing is back"

@@ -33,6 +33,7 @@
 #endif
 
 #include "pin_auth.h"
+#include "photo_core.h"
 
 namespace esphome {
 namespace cook_assistant {
@@ -121,6 +122,19 @@ struct JCurve {
   int16_t pit[CURVE_LEN]{};   // tenths of a degree, INT16_MIN = no reading
   int16_t food[CURVE_LEN]{};
   CookEvent ev[CURVE_EVENTS]{};
+};
+
+// Your grill photo, kept on the controller itself (standalone_photo.cpp): its own flash namespace, not a preference
+// record (up to PHOTO_MAX bytes of JPEG, PNG or WebP). Shown on the device page with or without Home Assistant.
+static constexpr size_t PHOTO_MAX = photo_core::MAX;
+static constexpr size_t PHOTO_CHUNK = photo_core::PIECE;  // a piece of it on the paired link
+struct PhotoMeta {
+  uint32_t version{1};
+  uint32_t id{0};        // FNV-1a of the bytes (0 = no photo): the same photo is the same id on both units
+  uint32_t size{0};
+  uint32_t url_hash{0};  // the "Grill photo URL" this unit last fetched from (0 = none)
+  uint8_t from_ha{0};    // 1: Home Assistant's photo (goes when Home Assistant's goes); 0: uploaded on a unit's page
+  uint8_t pad_[3]{};
 };
 
 // The AI on the controller (a separate record, for the same reason as Settings2).
@@ -250,6 +264,8 @@ class Standalone : public Component {
                        const std::string &client, int &status);
   bool write_allowed(const std::string &token);
   bool pin_set();
+  /// The grill photo's bytes and type ("" if there's none) for GET /local/photo (httpd task; takes photo_lock_).
+  std::string photo_bytes(const char *&type);
 
  protected:
   void save_();
@@ -282,6 +298,25 @@ class Standalone : public Component {
   void put_on_reminders_(uint32_t now_epoch);  // serve together: "put it on now", food by food
   uint32_t put_on_for_{0};                     // the serve-by time put_on_sent_ is for
   uint8_t put_on_sent_{0};                     // bit per food slot
+  // the grill photo (standalone_photo.cpp)
+  void setup_photo_();
+  void loop_photo_(uint32_t now);
+  void photo_store_();                          // to flash, on the API task (a write of up to 128 KB)
+  bool photo_install_(std::string bytes, bool from_ha, uint32_t url_hash, bool tell_peer, std::string &why);
+  void photo_clear_(bool tell_peer);
+  void photo_fetched_(int code, std::string body);
+  void photo_mark_(uint32_t chunks);            // tell the paired unit (under lock_)
+  std::string api_photo_(const std::string &body, int &status);
+  bool photo_sync_record_(uint32_t key, std::string &out);
+  void photo_sync_apply_(uint32_t key, const std::string &b);
+  std::mutex photo_lock_;     // photo_ and pmeta_ (read by the web server's task)
+  std::string photo_;         // the bytes (PSRAM)
+  PhotoMeta pmeta_{};
+  std::atomic<bool> photo_save_{false};
+  bool photo_stored_{true};   // false: too little room in flash (kept until a restart)
+  bool photo_fetching_{false};
+  uint32_t photo_fetch_for_{0}, photo_check_at_{0}, photo_retry_at_{0};
+  photo_core::Assembler photo_asm_;  // a photo arriving from the paired unit, piece by piece
   // cook replays (standalone_replay.cpp)
   void setup_replay_();
   void watch_events_(uint32_t now);

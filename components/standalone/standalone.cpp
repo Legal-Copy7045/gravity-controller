@@ -110,10 +110,12 @@ class Handler : public AsyncWebHandler {
       // JSON settings are small; a label photo (base64, shrunk by the page) is the one large body. Reading labels is
       // using the AI, not changing anything, so it needs no PIN (handleRequest still wants the page's own origin).
       char ubuf[AsyncWebServerRequest::URL_BUF_SIZE];
-      this->cap_ = std::strcmp(req->url_to(ubuf).c_str(), "/local/ai/label") == 0 && !bad_host_(req) && !foreign_origin_(req) &&
-                           write_ok_(req)
-                       ? 400000u
-                       : 4096u;  // (the big allowance only for the page itself)
+      // The grill photo (base64 of at most 128 KB) is the other: changing it needs the PIN (api()).
+      const char *u = req->url_to(ubuf).c_str();
+      const bool page = !bad_host_(req) && !foreign_origin_(req) && write_ok_(req);
+      this->cap_ = page && std::strcmp(u, "/local/ai/label") == 0 ? 400000u
+                   : page && std::strcmp(u, "/local/photo") == 0  ? 180000u
+                                                                   : 4096u;  // (the big allowances only for the page itself)
       if (total > 0 && total <= this->cap_) this->body_.reserve(total);  // one allocation, not doubling up to 512 KB
     }
     if (this->too_big_ || this->body_.size() + len > this->cap_) {
@@ -159,6 +161,26 @@ class Handler : public AsyncWebHandler {
     }
     if (too_big) {
       req->send(413, "application/json", "{\"error\":\"Too big (keep a photo under 300 KB)\"}");
+      return;
+    }
+    // Your grill photo, kept on the controller: the image itself (never a page: nosniff). Like its address in
+    // /local/status, only for an unlocked page once a PIN is set (the page fetches it with its session).
+    if (req->method() == HTTP_GET && std::strcmp(url.c_str(), "/local/photo") == 0) {
+      if (this->p_->pin_set() && !this->p_->write_allowed(token_(req))) {
+        req->send(401, "application/json", "{\"error\":\"Enter the PIN\",\"pin\":true}");
+        return;
+      }
+      const char *type = nullptr;
+      std::string img = this->p_->photo_bytes(type);
+      if (img.empty() || type == nullptr) {
+        req->send(404, "application/json", "{\"error\":\"No grill photo\"}");
+        return;
+      }
+      auto *res = req->beginResponse(200, type, img);
+      res->addHeader("Cache-Control", "no-store");
+      res->addHeader("X-Content-Type-Options", "nosniff");
+      res->addHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      req->send(res);
       return;
     }
     const char *m = req->method() == HTTP_GET ? "GET" : req->method() == HTTP_POST ? "POST" : "OTHER";
@@ -302,6 +324,8 @@ struct ApiCall {
 };
 // Queued (without waiting) for Home Assistant's PIN: nobody waits for an answer, so api_done_ isn't given.
 static ApiCall HA_PIN_JOB{};
+// Queued the same way: the grill photo to flash (standalone_photo.cpp).
+static ApiCall PHOTO_JOB{};
 void Standalone::api_task_(void *arg) {
   auto *s = static_cast<Standalone *>(arg);
   for (;;) {
@@ -309,6 +333,10 @@ void Standalone::api_task_(void *arg) {
     if (xQueueReceive(static_cast<QueueHandle_t>(s->api_q_), &c, portMAX_DELAY) != pdTRUE || c == nullptr) continue;
     if (c == &HA_PIN_JOB) {
       s->set_pin_work_();
+      continue;
+    }
+    if (c == &PHOTO_JOB) {
+      s->photo_store_();
       continue;
     }
     c->out = s->api(c->method, *c->path, *c->body, *c->token, *c->client, c->status);
@@ -417,6 +445,7 @@ void Standalone::setup() {
 #endif
   this->apply_tz_();
   this->setup_cook_();
+  this->setup_photo_();  // your grill photo, kept here (standalone_photo.cpp)
   auto *base = web_server_base::global_web_server_base;
   if (base != nullptr) {
     base->add_handler(new Handler(this));  // NOLINT
@@ -489,12 +518,28 @@ void Standalone::loop() {
     this->set_pin_work_();
 #endif
   }
+  // The grill photo to flash: on the API task too (a write of up to 128 KB takes a moment; this loop runs the grill).
+  this->loop_photo_(now);
+  if (this->photo_save_.load()) {
+#ifdef USE_ESP32
+    if (this->api_q_ != nullptr) {
+      ApiCall *job = &PHOTO_JOB;
+      if (xQueueSend(static_cast<QueueHandle_t>(this->api_q_), &job, 0) == pdTRUE) this->photo_save_ = false;
+    } else {
+      this->photo_save_ = false;
+      this->photo_store_();
+    }
+#else
+    this->photo_save_ = false;
+    this->photo_store_();
+#endif
+  }
   // The factory reset, a second after it was confirmed (so the page's answer and Home Assistant's state get out first).
   if (this->reset_pending_.exchange(false)) {
     this->reset_at_ = now ? now : 1;
   }
   if (this->reset_at_ != 0 && now - this->reset_at_ >= 1000) {
-    ESP_LOGW(TAG, "Factory reset: erasing Wi-Fi, the API key, the PIN, keys, settings, the journal and learned cooks, "
+    ESP_LOGW(TAG, "Factory reset: erasing Wi-Fi, the API key, the PIN, keys, settings, the journal, learned cooks and the grill photo, "
                   "then restarting");
     global_preferences->reset();  // erases every stored setting (ESPHome's own factory reset does the same)
     App.safe_reboot();
@@ -1033,6 +1078,17 @@ void Standalone::worker_task_ai_(void *arg) { static_cast<Standalone *>(arg)->wo
 void Standalone::worker_() { this->worker_lane_(0); }
 
 #ifdef USE_ESP32
+// The grill photo's copy from Home Assistant: bytes, at most PHOTO_MAX (more: dropped whole).
+struct PhotoSink { std::string body; bool over{false}; };
+static esp_err_t collect_photo_(esp_http_client_event_t *e) {
+  if (e->event_id == HTTP_EVENT_ON_DATA && e->user_data != nullptr) {
+    auto *s = static_cast<PhotoSink *>(e->user_data);
+    if (s->over) return ESP_OK;
+    if (s->body.size() + e->data_len > PHOTO_MAX) { s->over = true; s->body.clear(); return ESP_OK; }
+    s->body.append(static_cast<const char *>(e->data), e->data_len);
+  }
+  return ESP_OK;
+}
 static esp_err_t collect_(esp_http_client_event_t *e) {
   if (e->event_id == HTTP_EVENT_ON_DATA && e->user_data != nullptr) {
     auto *s = static_cast<std::string *>(e->user_data);
@@ -1065,6 +1121,8 @@ void Standalone::worker_lane_(int lane) {
     if (this->refuse_local_only_(j))
       continue;
     std::string resp;
+    PhotoSink photo;
+    const bool is_photo = j.what == "photo";
     esp_http_client_config_t cfg{};
     cfg.url = j.url.c_str();
     cfg.method = j.method == "POST" ? HTTP_METHOD_POST : j.method == "DELETE" ? HTTP_METHOD_DELETE : HTTP_METHOD_GET;
@@ -1073,13 +1131,13 @@ void Standalone::worker_lane_(int lane) {
     // Never follow a redirect: it could point into the home network, and headers (an AI key) would go along. A 3xx
     // counts as a failure.
     cfg.disable_auto_redirect = true;
-    cfg.event_handler = collect_;
-    cfg.user_data = &resp;
+    cfg.event_handler = is_photo ? collect_photo_ : collect_;
+    cfg.user_data = is_photo ? static_cast<void *>(&photo) : static_cast<void *>(&resp);
     cfg.buffer_size_tx = 1024;
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
     if (c == nullptr) {  // out of memory: still report it, or the page waits forever ("asking", "sending")
       ESP_LOGW(TAG, "%s: couldn't start a request (memory)", j.what.c_str());
-      if (j.what.rfind("ai:", 0) == 0 || j.what.rfind("share:", 0) == 0 || j.what.rfind("unshare:", 0) == 0) {
+      if (j.what.rfind("ai:", 0) == 0 || j.what.rfind("share:", 0) == 0 || j.what.rfind("unshare:", 0) == 0 || is_photo) {
         std::lock_guard<std::mutex> g(this->results_lock_);
         this->done_.push_back({j.what, 0, std::string()});
       }
@@ -1111,6 +1169,10 @@ void Standalone::worker_lane_(int lane) {
       (err == ESP_OK && code > 0 ? this->net_ok_at_ : this->net_fail_at_) = t ? t : 1;
     }
     std::lock_guard<std::mutex> g(this->results_lock_);
+    if (is_photo) {
+      this->done_.push_back({j.what, photo.over ? 413 : code, std::move(photo.body)});
+      continue;
+    }
     if (j.what.rfind("share:", 0) == 0 || j.what.rfind("unshare:", 0) == 0 || j.what == "aggregates" ||
         j.what.rfind("ai:", 0) == 0) {
       bool keep = (j.what == "aggregates" && code == 200) || j.what.rfind("ai:", 0) == 0 ||
@@ -1187,6 +1249,16 @@ std::string Standalone::status_json_(bool authed) {
         if (t->get_name() == "Grill photo URL" && t->has_state() && !t->state.empty()) o["photo"] = t->state;
     }
 #endif
+    {  // your grill photo kept here (GET /local/photo): its id, so the page loads it again when it changes
+      std::lock_guard<std::mutex> pg(this->photo_lock_);
+      if (this->pmeta_.id && (authed || !this->req_pin_)) {
+        char id[9];
+        std::snprintf(id, sizeof(id), "%08x", unsigned(this->pmeta_.id));
+        o["own_photo"] = id;
+        o["own_photo_ha"] = this->pmeta_.from_ha != 0;
+      }
+      if (!this->photo_stored_) o["own_photo_unsaved"] = true;
+    }
     {
       float est = NAN;
       uint32_t t = ::time(nullptr) > 1700000000 ? uint32_t(::time(nullptr)) : 0;
@@ -1296,6 +1368,8 @@ std::string Standalone::api(const std::string &method, const std::string &path, 
   // stay write-only either way.
   const bool ai_use = path == "ai/advise" || path == "ai/plan" || path == "ai/label";
   if (!authed && !ai_use) { status = 401; return json::build_json([&](JsonObject o) { o["error"] = "Enter the PIN"; o["pin"] = true; }).c_str(); }
+  if (path == "photo")
+    return this->api_photo_(body, status);  // the grill photo (standalone_photo.cpp): too long for the JSON library
   if (path == "ai/label") {
     // {"image": "<base64>"}: a photo is too long a string for the JSON library (64 KB), so it's read here by hand.
     this->ai_label_image_ = ai_photo::from_request(body);

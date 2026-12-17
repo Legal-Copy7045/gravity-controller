@@ -72,3 +72,7 @@
   check: "Smoker box: the screen shows the cook from its own controller; -/+, Pause/Resume, Wrapped/Pulled, turn off/on (two taps) and topped up act on it directly, with or without Home Assistant"
   steps: "Flash the box from the web installer. With Home Assistant stopped: the screen shows the pit and foods, -/+ changes the pit target on the box's page, Pause/Resume a test program, Wrapped/Pulled toggle Food 1, turn the grill off and on with two taps each, I topped it up sets charcoal to 100 %. The settings screen shows the paired unit's status."
   last: "not done yet"
+- key: grill photo kept on the controller
+  check: "The controller's own page shows the grill photo with Home Assistant stopped: uploaded on the page, or copied from the Smoker dashboard; it survives a restart and reaches a paired unit"
+  steps: "Open the Smoker dashboard in Home Assistant once (it leaves the photo's home-network address on the controller); within a minute Setup > Grill photo on the controller says 'Copied from the Smoker dashboard'. Stop Home Assistant (or open the page away from it): the grill shows the photo. Restart the controller: still there. With a paired unit, its page shows the same photo within a minute. Upload a different photo on the controller's page: it replaces it."
+  last: "not done yet"
