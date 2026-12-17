@@ -11,7 +11,7 @@
 - feature: "The controller keeps its own grill photo (upload, Home Assistant's copy, paired unit)"
   since: 1.11.0
   docs: docs/standalone.md
-  match: ["^device:PIN › .*(grill photo|own photo|readings are pinned on it|where it came from|served as an image|the photo needs the PIN|Remove asks|drawing is back)", "^core:core tests: grill photo", "^manual:grill photo kept"]
+  match: ["^device:PIN › .*(grill photo|own photo|readings are pinned on it|where it came from|served as an image|the photo needs the PIN|Remove asks|drawing is back|stays transparent)", "^core:core tests: grill photo", "^manual:grill photo kept"]
 - feature: "Top card control: pit target, + and -, Turbo, power off with two taps, timer"
   since: 1.3.0
   docs: docs/features.md

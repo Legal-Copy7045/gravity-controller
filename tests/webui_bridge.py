@@ -342,7 +342,9 @@ class Local:
                     return web.json_response({"error": "Enter the PIN", "pin": True}, status=401)
                 if not self.photo:
                     return web.json_response({"error": "No grill photo"}, status=404)
-                return web.Response(body=self.photo, content_type="image/jpeg",
+                kind = ("image/png" if self.photo.startswith(b"\x89PNG") else
+                        "image/webp" if self.photo[:4] == b"RIFF" and self.photo[8:12] == b"WEBP" else "image/jpeg")
+                return web.Response(body=self.photo, content_type=kind,
                                     headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
             if path == "test/resets":  # (the stand-in only: how many factory resets went through)
                 return web.json_response({"resets": self.resets})
@@ -377,7 +379,8 @@ class Local:
                 raw = base64.b64decode(body.get("image", ""), validate=True)
             except (ValueError, TypeError):
                 return err("Not a photo")
-            if not raw or len(raw) > 128 * 1024 or not (raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n"):
+            if not raw or len(raw) > 128 * 1024 or not (raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n"
+                                                            or (raw[:4] == b"RIFF" and raw[8:12] == b"WEBP")):
                 return err("Not a JPEG, PNG or WebP photo")
             self.photo, self.photo_ha = raw, False
             return web.json_response({"ok": True, "photo": "%08x" % (zlib.crc32(raw) or 1)})

@@ -242,7 +242,7 @@ async def test_journal_flow(hass: HomeAssistant, hass_client, hass_client_no_aut
     # The controller's own copy: a JPEG of at most 960 px and 120 KB (?size=small), fetched from Home Assistant's
     # home-network address, which GET gives as local_url (the page leaves it in the controller's "Grill photo URL").
     await hass.config.async_update(internal_url="http://192.168.1.20:8123")
-    assert (await (await client.get("/api/smoker/grill_photo")).json())["local_url"] == "http://192.168.1.20:8123" + url
+    assert (await (await client.get("/api/smoker/grill_photo")).json())["local_url"] == "http://192.168.1.20:8123" + url + "&c=2"
     noise = io.BytesIO()
     Image.frombytes("RGB", (1800, 1200), os.urandom(1800 * 1200 * 3)).save(noise, "PNG")  # a few MB, hard to compress
     r = await client.post("/api/smoker/grill_photo", data=grill_form(noise.getvalue()))
@@ -254,6 +254,21 @@ async def test_journal_flow(hass: HomeAssistant, hass_client, hass_client_no_aut
     si = Image.open(io.BytesIO(sb))
     assert max(si.size) <= 960 and si.format == "JPEG", si.size
     assert (await anon.get(nurl.split("?")[0][:-1] + "0?size=small")).status == 404  # still only at its address
+    # A photo with a transparent background stays transparent (WebP), so the controller's page shows no white box.
+    clear = Image.new("RGBA", (1600, 1000), (0, 0, 0, 0))
+    clear.paste(Image.frombytes("RGB", (800, 500), os.urandom(800 * 500 * 3)), (400, 250))
+    cbuf = io.BytesIO()
+    clear.save(cbuf, "PNG")
+    r = await client.post("/api/smoker/grill_photo", data=grill_form(cbuf.getvalue()))
+    assert r.status == 200, await r.text()
+    assert (await r.json())["local_url"].endswith("&c=2")
+    small = await anon.get((await r.json())["url"] + "&size=small")
+    sb = await small.read()
+    si = Image.open(io.BytesIO(sb))
+    assert small.status == 200 and si.format == "WEBP" and len(sb) <= 120 * 1024 and max(si.size) <= 960, (si.format, len(sb))
+    assert small.headers["Content-Type"] == "image/webp"
+    si = si.convert("RGBA")
+    assert si.getpixel((5, 5))[3] == 0 and si.getpixel((si.width // 2, si.height // 2))[3] == 255
     # A new photo, a new address: the old one stops working.
     r = await client.post("/api/smoker/grill_photo", data=grill_form(_jpeg((10, 20, 30))))
     url2 = (await r.json())["url"]
@@ -807,3 +822,51 @@ async def test_one_box_is_the_same_smoker(hass: HomeAssistant, fake_esphome):
     assert is_smoker_device(SimpleNamespace(model="smoker-onebox"))
     assert is_smoker_device(SimpleNamespace(model="gravity980-bridge"))
     assert not is_smoker_device(SimpleNamespace(model="smoker-display"))
+
+
+async def test_grill_photo_address_sent_to_the_controller(hass: HomeAssistant, hass_client, tmp_path, smoker_device_id,
+                                                          other_device_id):
+    """The integration itself gives the smoker units the photo's home-network address (nobody has to open the
+    dashboard), never another device, and takes back only an address it gave when the photo is removed."""
+    import io
+
+    import aiohttp
+    from homeassistant.helpers import entity_registry as er
+    from PIL import Image
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    from custom_components.smoker.journal import async_send_grill_photo
+
+    await _setup(hass, tmp_path)
+    await hass.config.async_update(internal_url="http://192.168.1.20:8123")
+    ents = er.async_get(hass)
+    ents.async_get_or_create("text", "esphome", "photo-ctl", suggested_object_id="smoker_grill_photo_url",
+                             device_id=smoker_device_id, original_name="Grill photo URL")
+    ents.async_get_or_create("text", "esphome", "photo-plug", suggested_object_id="plug_grill_photo_url",
+                             device_id=other_device_id, original_name="Grill photo URL")
+    hass.states.async_set("text.smoker_grill_photo_url", "https://example.org/hand-typed.jpg")
+    hass.states.async_set("text.plug_grill_photo_url", "")
+    calls = async_mock_service(hass, "text", "set_value")
+    await async_send_grill_photo(hass)
+    assert calls == []  # no uploaded photo: an address typed by hand is left alone
+
+    client = await hass_client()
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), (200, 100, 50)).save(buf, "JPEG")
+    form = aiohttp.FormData()
+    form.add_field("photo", buf.getvalue(), filename="g.jpg", content_type="image/jpeg")
+    r = await client.post("/api/smoker/grill_photo", data=form)
+    assert r.status == 200
+    await hass.async_block_till_done()
+    want = (await r.json())["local_url"]
+    assert want.startswith("http://192.168.1.20:8123/api/smoker/grill_photo/image/")
+    assert [(c.data["entity_id"], c.data["value"]) for c in calls] == [("text.smoker_grill_photo_url", want)]
+
+    hass.states.async_set("text.smoker_grill_photo_url", want)
+    calls.clear()
+    await async_send_grill_photo(hass)
+    assert calls == []  # already there: nothing sent again
+
+    assert (await client.delete("/api/smoker/grill_photo")).status == 200
+    await hass.async_block_till_done()
+    assert [(c.data["entity_id"], c.data["value"]) for c in calls] == [("text.smoker_grill_photo_url", "")]

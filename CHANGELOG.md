@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.11.1] - 2026-12-17
+
+### Fixed
+- **The grill photo keeps its transparent background on the controller.** The controller's copy was a JPEG, so a
+  cut-out photo showed on a white box (it loaded transparent from Home Assistant, then turned white). A photo with a
+  transparent background is now kept as WebP, both the copy from Home Assistant and one uploaded on the controller's
+  page; the controller fetches the new copy by itself.
+- **No need to open the dashboard.** The integration now gives the controller (and a paired box) the photo's
+  home-network address itself: at start-up, after an upload or removal, and every 10 minutes. The upload's answer
+  also carries that address, so the dashboard passes it on even when opened from outside the home network.
+
 ## [1.11.0] - 2026-12-17
 
 The grill photo without Home Assistant.

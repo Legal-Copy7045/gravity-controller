@@ -22,6 +22,7 @@ import secrets
 import shutil
 import time
 import uuid
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -607,9 +608,13 @@ SMALL_MAX_BYTES = 120 * 1024  # the controller keeps its own copy in flash (at m
 SMALL_MAX_SIDE = 960
 
 
-def small_copy(body: bytes) -> bytes:
-    """The grill photo for the controller to keep: a JPEG of at most 960 px and 120 KB (smaller, if need be, until it
-    fits). The source is the uploaded photo, already re-encoded without its metadata (strip_metadata)."""
+SMALL_VERSION = "2"  # in the address the controller is given: a new way of making the copy makes it fetch again
+
+
+def small_copy(body: bytes) -> tuple[bytes, str]:
+    """The grill photo for the controller to keep: at most 960 px and 120 KB (smaller, if need be, until it fits), and
+    its extension. A photo with a transparent background stays transparent (WebP, which keeps it), any other is a
+    JPEG. The source is the uploaded photo, already re-encoded without its metadata (strip_metadata)."""
     import io
 
     from PIL import Image
@@ -617,37 +622,50 @@ def small_copy(body: bytes) -> bytes:
     img = Image.open(io.BytesIO(body), formats=PHOTO_FORMATS)
     if img.width * img.height > MAX_PIXELS:
         raise ValueError("that photo has too many pixels")
-    if img.mode in ("RGBA", "LA", "P"):
+    clear = False
+    if img.mode in ("RGBA", "LA", "P", "PA") or "transparency" in img.info:
         img = img.convert("RGBA")
-        flat = Image.new("RGB", img.size, (255, 255, 255))
-        flat.paste(img, mask=img.split()[-1])
-        img = flat
-    else:
-        img = img.convert("RGB")
+        clear = img.getchannel("A").getextrema()[0] < 255
+    img = img if clear else img.convert("RGB")
+    fmt, ext = ("WEBP", "webp") if clear else ("JPEG", "jpg")
     side = SMALL_MAX_SIDE
     while True:
         k = min(1.0, side / max(img.width, img.height))
         sized = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k)))) if k < 1 else img
         for quality in (85, 75, 65, 55, 45):
             out = io.BytesIO()
-            sized.save(out, "JPEG", quality=quality, optimize=True)
+            if clear:
+                sized.save(out, fmt, quality=quality, method=6)
+            else:
+                sized.save(out, fmt, quality=quality, optimize=True)
             if out.tell() <= SMALL_MAX_BYTES:
-                return out.getvalue()
+                return out.getvalue(), ext
         if side <= 240:
             raise ValueError("couldn't make the photo small enough")
         side = int(side * 0.75)
 
 
 def _small_grill_photo(photo: Path) -> Path:
-    """The small copy beside the photo, made again whenever the photo is newer (blocking)."""
-    small = photo.with_name("grill.small.jpg")
-    try:
-        if small.is_file() and small.stat().st_mtime >= photo.stat().st_mtime:
-            return small
-    except OSError:
-        pass
-    small.write_bytes(small_copy(photo.read_bytes()))
+    """The small copy beside the photo (grill.small-v2.jpg or .webp), made again whenever the photo is newer or the copy
+    was made the old way (blocking)."""
+    name = f"grill.small-v{SMALL_VERSION}."
+    for small in photo.parent.glob(name + "*"):
+        try:
+            if small.stat().st_mtime >= photo.stat().st_mtime:
+                return small
+        except OSError:
+            pass
+    data, ext = small_copy(photo.read_bytes())
+    for old in photo.parent.glob("grill.small*"):
+        old.unlink(missing_ok=True)
+    small = photo.parent / f"{name}{ext}"
+    small.write_bytes(data)
     return small
+
+
+def _local_photo_url(base: str, url: str) -> str:
+    """The uploaded photo at Home Assistant's home-network address, for the controller (which adds size=small)."""
+    return f"{base}{url}&c={SMALL_VERSION}"
 
 
 def _local_base(hass) -> str | None:
@@ -659,6 +677,61 @@ def _local_base(hass) -> str | None:
         return get_url(hass, allow_internal=True, allow_external=False, allow_cloud=False, allow_ip=True).rstrip("/")
     except NoURLAvailableError:
         return None
+
+
+PHOTO_URL_KEY = "grill_photo_url"
+PHOTO_PATH = "/api/smoker/grill_photo/image/"
+PHOTO_PUSH_EVERY = timedelta(minutes=10)
+
+
+def _photo_url_entities(hass) -> list[str]:
+    """Every connected smoker unit's "Grill photo URL" text (the garage controller and the box): never another
+    device's."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    from .watchdog import is_smoker_device
+
+    devs, out = dr.async_get(hass), []
+    for ent in er.async_get(hass).entities.values():
+        if ent.domain != "text" or ent.platform != "esphome" or ent.disabled_by is not None:
+            continue
+        name = re.sub(r"[^a-z0-9]+", "_", (ent.original_name or "").lower()).strip("_")
+        if not (ent.entity_id.endswith("_" + PHOTO_URL_KEY) or name == PHOTO_URL_KEY):
+            continue
+        dev = devs.async_get(ent.device_id) if ent.device_id else None
+        st = hass.states.get(ent.entity_id)
+        if dev is not None and is_smoker_device(dev) and st is not None and st.state not in ("unavailable", "unknown"):
+            out.append(ent.entity_id)
+    return out
+
+
+async def async_send_grill_photo(hass, *_args) -> None:
+    """Tell the smoker units where to fetch the uploaded grill photo (Home Assistant's home-network address: the
+    controller fetches only from there and keeps its own copy), so the controller's page shows it without Home
+    Assistant and without anyone opening the dashboard. A removed photo clears an address this left; anything else in
+    the text (an address typed by hand) is left alone while there's no uploaded photo. Run at start-up, after an
+    upload or removal, and every 10 minutes (a unit that was offline or was replaced gets it then)."""
+    targets = _photo_url_entities(hass)
+    if not targets:
+        return
+
+    def find():
+        up = _uploaded_grill_photo(hass)
+        return _grill_photo_url(hass, up) if up is not None else None
+
+    url = await hass.async_add_executor_job(find)
+    base = _local_base(hass) if url else None
+    if url and not base:
+        return  # Home Assistant doesn't know its home-network address: nothing the controller may fetch
+    value = _local_photo_url(base, url) if url else ""
+    for eid in targets:
+        cur = hass.states.get(eid).state or ""
+        if cur == value or (not value and PHOTO_PATH not in cur):
+            continue
+        try:
+            await hass.services.async_call("text", "set_value", {"entity_id": eid, "value": value}, blocking=True)
+        except Exception as err:  # noqa: BLE001 - a unit that's going away: the next run tries again
+            _LOGGER.debug("Couldn't give %s the grill photo's address: %s", eid, err)
 
 
 class GrillPhotoView(HomeAssistantView):
@@ -691,7 +764,7 @@ class GrillPhotoView(HomeAssistantView):
 
         url = await hass.async_add_executor_job(find)
         base = _local_base(hass) if url and url.startswith("/api/") else None
-        return self.json({"url": url, "local_url": base + url if base else None})
+        return self.json({"url": url, "local_url": _local_photo_url(base, url) if base else None})
 
     async def post(self, request: web.Request) -> web.Response:
         if not request["hass_user"].is_admin:
@@ -734,7 +807,9 @@ class GrillPhotoView(HomeAssistantView):
             url = await hass.async_add_executor_job(save)
         except ValueError as err:
             return self.json_message(str(err), 400)
-        return self.json({"url": url})
+        hass.async_create_task(async_send_grill_photo(hass))
+        base = _local_base(hass)
+        return self.json({"url": url, "local_url": _local_photo_url(base, url) if base else None})
 
     async def delete(self, request: web.Request) -> web.Response:
         if not request["hass_user"].is_admin:
@@ -748,6 +823,7 @@ class GrillPhotoView(HomeAssistantView):
             (photo_folder(hass) / "grill.key").unlink(missing_ok=True)
 
         await hass.async_add_executor_job(remove)
+        hass.async_create_task(async_send_grill_photo(hass))
         return self.json({"url": None})
 
 
@@ -804,6 +880,7 @@ async def async_setup_journal(hass: HomeAssistant) -> Journal:
         if getattr(j, "unsub", None) is None:
             j.unsub = hass.bus.async_listen(COOK_COMPLETE, j.handle_cook_complete)
         j._publish()  # its sensor was removed with the entry
+        _start_photo_push(hass, j)
         return j
     j = Journal(hass)
     await j.async_load()
@@ -814,7 +891,17 @@ async def async_setup_journal(hass: HomeAssistant) -> Journal:
                  GrillPhotoImageView()):
         hass.http.register_view(view)
     j.unsub = hass.bus.async_listen(COOK_COMPLETE, j.handle_cook_complete)
+    _start_photo_push(hass, j)
     return j
+
+
+def _start_photo_push(hass: HomeAssistant, j) -> None:
+    from homeassistant.helpers.event import async_call_later, async_track_time_interval
+
+    if getattr(j, "photo_unsubs", None):
+        return
+    send = lambda *_a: hass.async_create_task(async_send_grill_photo(hass))  # noqa: E731
+    j.photo_unsubs = [async_call_later(hass, 60, send), async_track_time_interval(hass, send, PHOTO_PUSH_EVERY)]
 
 
 def async_unload_journal(hass: HomeAssistant) -> None:
@@ -823,4 +910,7 @@ def async_unload_journal(hass: HomeAssistant) -> None:
         j.unsub()
         j.unsub = None
     if j:
+        for u in getattr(j, "photo_unsubs", None) or []:
+            u()
+        j.photo_unsubs = []
         j.replays.cancel()

@@ -205,12 +205,25 @@ async function grillPhotoUpload(file) {
   toast('Preparing the photo…');
   let b64 = '';
   try {
-    const bmp = await createImageBitmap(file), k = Math.min(1, 960 / Math.max(bmp.width, bmp.height));
-    const c = doc.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    let q = 0.85, url = c.toDataURL('image/jpeg', q);
-    while (url.length > 160000 && q > 0.4) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
-    if (url.length > 160000) { c.width = Math.round(c.width * 0.7); c.height = Math.round(c.height * 0.7); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); url = c.toDataURL('image/jpeg', 0.7); }
+    // At most 960 px and about 120 KB. A photo with a transparent background stays transparent (WebP, or PNG where
+    // the browser can't make WebP): a JPEG would put it on a white box.
+    const bmp = await createImageBitmap(file);
+    const c = doc.createElement('canvas'), g = c.getContext('2d');
+    const draw = side => { const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
+      c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+      g.clearRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height); };
+    draw(960);
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    let clear = false; for (let i = 3; i < px.length; i += 4) if (px[i] < 255) { clear = true; break; }
+    const enc = q => { if (!clear) return c.toDataURL('image/jpeg', q);
+      const w = c.toDataURL('image/webp', q); return w.startsWith('data:image/webp') ? w : c.toDataURL('image/png'); };
+    let side = 960, url = '';
+    for (;;) {
+      for (let q = 0.85; q > 0.4; q -= 0.1) { url = enc(q); if (url.length <= 160000 || url.startsWith('data:image/png')) break; }
+      if (url.length <= 160000 || side < 240) break;
+      side = Math.round(side * 0.75); draw(side);
+    }
+    if (url.length > 160000) throw new Error('too big');
     b64 = url.slice(url.indexOf(',') + 1);
   } catch (e) { toast('Couldn\'t read that photo'); return; }
   try { await local('photo', { image: b64 }); toast('Photo saved on the controller'); loadLocal(); }

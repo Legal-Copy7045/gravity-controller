@@ -430,6 +430,19 @@ def _png(w, h):
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
+def _png_clear(w, h):
+    """A PNG with a transparent border around an opaque middle (a cut-out grill photo)."""
+    import struct, zlib
+    rows = []
+    for y in range(h):
+        inside = h // 4 <= y < 3 * h // 4
+        rows.append(b"\x00" + b"".join(bytes((40, 90, 160, 255)) if inside and w // 4 <= x < 3 * w // 4 else b"\0\0\0\0"
+                                       for x in range(w)))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)  # noqa: E731
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b""))
+
+
 def other_sites():
     """Another website (its script in the owner's browser) can't read or change anything; the page's own requests
     (no Origin on reads, its own on posts, X-Smoker on every change) still work. Mirrors components/standalone."""
@@ -618,6 +631,19 @@ def pin_flow(browser):
     pg.wait_for_function("document.getElementById('toast').innerText.includes('Photo removed')", timeout=6000)
     pg.wait_for_function("!document.querySelector('#grillpic .gphoto') && !!document.querySelector('#grillpic svg')", timeout=8000)
     check(True, "removed: the drawing is back")
+    # A photo with a transparent background stays transparent (WebP, not a JPEG on a white box).
+    pg.set_input_files("#gphotofile", files=[{"name": "grill.png", "mimeType": "image/png", "buffer": _png_clear(1600, 1200)}])
+    pg.wait_for_function("(() => { const i = document.querySelector('#grillpic .gphoto img'); return !!i && i.naturalWidth > 0; })()", timeout=8000)
+    seen = pg.evaluate("""async () => { const i = document.querySelector('#grillpic .gphoto img');
+        const type = (await (await fetch(i.src)).blob()).type;
+        const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+        const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+        return [type, x.getImageData(2, 2, 1, 1).data[3], x.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3]]; }""")
+    check(seen[0] in ("image/webp", "image/png") and seen[1] == 0 and seen[2] == 255,
+          f"a transparent photo stays transparent ({seen})")
+    pg.click("#gphotoset [data-a=gphotodel]")
+    pg.click("#gphotoset [data-a=gphotodel]")
+    pg.wait_for_function("!document.querySelector('#grillpic .gphoto') && !!document.querySelector('#grillpic svg')", timeout=8000)
     setup(False)
     # Stage 2: chart, plan, journal (stars, tags, notes), Open Pitmaster sharing.
     check(pg.locator("#chart svg path").count() >= 2, "the chart draws the history")
