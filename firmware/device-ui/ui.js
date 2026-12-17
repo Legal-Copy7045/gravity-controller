@@ -46,7 +46,7 @@ function start() {
     <input id="aicam" type="file" accept="image/*" capture="environment" hidden><input id="aifile" type="file" accept="image/*" hidden></section>
   <section class="sect" id="s-journal" data-sect="journal"><h2 class="sec">${ic('book')}Journal</h2><div class="card" id="journal"></div></section>
   <section class="sect" id="s-setup" data-sect="setup"><h2 class="sec">${ic('setup')}Setup</h2>
-    <p class="note setup-other">Set in Home Assistant instead: notifications for Home Assistant users (the Smoker package), and charcoal stock and bags, upkeep and the grill photo (its Smoker dashboard).</p>
+    <p class="note setup-other">Set in Home Assistant instead: notifications for Home Assistant users (the Smoker package), and charcoal stock and bags, upkeep and the grill photo (its Smoker dashboard).<span id="hapage"></span></p>
     <details class="sgrp" data-g="conn" open><summary><h3>Connection</h3></summary><div class="grid g-pair"><div class="card" id="conn"></div><div class="card" id="sources"></div></div><div class="card" id="pair" hidden></div></details>
     <div class="card sbasic" id="setbasic"></div>
     <details class="sgrp adv" data-g="notify"><summary><h3>Notifications and weather</h3></summary><div class="grid g-pair"><div class="card" id="notif"></div><div class="card" id="place"></div></div></details>
@@ -1127,7 +1127,7 @@ const PG = (() => {
           // Nothing running: one step to cook (Load only keeps it for later, e.g. planning ahead).
           ? `<div class="btns pe-load"><button type="button" class="btn${ok ? ' pri' : ''}" id="pe-loadstart" data-pe-act="loadstart"${ok ? '' : ' disabled'}>Load and start</button>
               <button type="button" class="btn" id="pe-load" data-pe-act="load"${ok ? '' : ' disabled'}>Load only</button></div>`
-          : `<div class="btns pe-load"><button type="button" class="btn${(S.touched || simple) && ok ? ' pri' : ''}" id="pe-load" data-pe-act="load"${ok ? '' : ' disabled'}>${simple ? 'Load this cook' : 'Load program'}</button>
+          : `<div class="btns pe-load"><button type="button" class="btn${(S.touched || simple) && ok ? ' pri' : ''}" id="pe-load" data-pe-act="load"${ok ? '' : ' disabled'}>${simple ? 'Load plan' : 'Load program'}</button>
           <span class="pe-state">${S.sent != null ? 'Sent to the controller' : simple ? 'Load it, then Start' : S.touched ? 'Edited: load it, then Start' : 'This is the controller\'s program'}</span></div>`}`;
     }
     function bind(el) {
@@ -1478,7 +1478,7 @@ function foodsHTML(env, more) {
       you're cooking: its cut and weight give it a finish time. One food can have several probes (a turkey's breast and thigh).</p>`}
     ${loose.map(s => `<div class="fd fd-l"><span class="small muted">${e(s.label)}${s.src && s.src !== s.label ? ' (' + e(s.src) + ')' : ''} reads ${Math.round(s.t)}${e(tu)}, not on a food yet</span>
       <span class="btns" style="margin:0">${s.has.name ? groups.slice(0, 3).map(g => `<button class="btn" data-fa="join" data-n="${s.n}" data-to="${g.first.n}">Add to ${e(g.title)}</button>`).join('') : ''}
-      <button class="btn" data-fa="take" data-n="${s.n}">${groups.length && s.has.name ? 'New food' : 'Add it'}</button></span></div>`).join('')}
+      <button class="btn" data-fa="take" data-n="${s.n}">${groups.length && s.has.name ? 'New food' : 'Add food'}</button></span></div>`).join('')}
     <div class="btns"><button class="btn" data-fa="add">Add food</button>${more || ''}</div></div>`;
 }
 // What goes on the slots a food uses (cleared: name, spot, cut, weight; the probe and target stay as they are).
@@ -2129,6 +2129,12 @@ function renderShare() {
 }
 
 function renderSetup(u) {
+  // Setup's line about Home Assistant links to its Smoker dashboard, at the address the dashboard itself left here
+  // (the grill photo's, on the home network: never an outside site).
+  { const ph = (LOCAL && LOCAL.photo) || (str(E('text', 'Grill photo URL')).replace(/^\*+$/, ''));
+    let ha = '';
+    if (ph && photoOk(ph)) { try { const x = new URL(ph, location.href); if (x.origin !== location.origin) ha = x.origin + '/smoker-dashboard'; } catch (e) { /* no link */ } }
+    put('hapage', ha ? ` <a href="${esc(ha)}" target="_blank" rel="noopener">Open the Smoker dashboard</a>` : ''); }
   const wifi = T('Grill Wi-Fi'), ip = E('text', 'Grill IP address');
   put('conn', `<h3><span>Grill link</span><span class="chip ${on(E('binary_sensor', 'Grill connected')) ? 'ok' : 'bad'}">${on(E('binary_sensor', 'Grill connected')) ? (bothLinks() ? 'Wi-Fi + Bluetooth' : esc({ wifi: 'Wi-Fi', bluetooth: 'Bluetooth' }[T('Grill link')] || 'connected')) : 'not connected'}</span></h3>
     ${T('Grill link status') ? `<p class="linkstatus">${esc(T('Grill link status'))}</p>` : ''}

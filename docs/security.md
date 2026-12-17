@@ -47,6 +47,10 @@ power station's standards.
 - Home Assistant keeps its **Clear the device page PIN** and **Factory reset** buttons (the reset needs two presses
   within 10 s).
 - Local only is off by default.
+- Pairing two units asks for Allow on the unit that was asked only (the owner's choice, 2026-12-17). The unit you tap
+  **Pair** on trusts that Allow, so pair with the unit you mean: if the other unit's page never shows your request
+  and code, what you paired with isn't it, so tap **Forget** at once. A device that poses as your other unit could
+  otherwise receive the settings the link copies (notification tokens, AI key, PIN), but only when you pair with it.
 
 ## What a security scanner sees in the integration
 

@@ -341,6 +341,7 @@ details.je[open]>summary.jsum::after{transform:rotate(-135deg);top:12px}
 .row.swrow{cursor:pointer}
 .cr-tip{position:absolute;top:6px;z-index:5;display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .cr-tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.cr-tip[hidden]{display:none}
 .food-strip{display:none}
 @media (max-width:560px){.food-strip{display:flex;flex-wrap:wrap;gap:6px 10px;margin:8px 0 0;text-decoration:none;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
   .food-strip span{color:var(--ink);display:inline-flex;align-items:center;gap:5px;min-height:32px}.food-strip span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}}
@@ -352,7 +353,7 @@ details.je[open]>summary.jsum::after{transform:rotate(-135deg);top:12px}
   .entry .btn,.row .btn{min-width:40px}
   input,select{min-height:40px}
 }
-@media (max-width:560px){.taste button{min-height:40px;min-width:40px}}
+@media (max-width:560px){.taste button{min-height:44px;min-width:44px}}
 /* Layout fixes: a section jumped to clears the sticky bar (the bar's height, set by the sections block); the journal's
    stars on one line; "Remove this cook" a quiet link at the end of the entry; one Contribute / Don't choice per cook;
    Setup's cards in folding groups; Basic's pointer to Advanced; the cook builder's menus full width (ui.css: the same). */
@@ -387,7 +388,7 @@ html:not(.basic) .sbasic,.sbasic:empty{display:none}
 @media (max-width:560px){
   .secbar{gap:4px}
   .secbar a{padding:8px 10px;gap:5px}
-  .stars button{font-size:24px;padding:0;min-width:40px}
+  .stars button{font-size:24px;padding:0;min-width:44px;min-height:44px}
   .choose{display:grid;grid-template-columns:1fr 1fr}
   .choose button{font-size:13.5px;padding:8px}
 }
@@ -911,7 +912,7 @@ const PG = (() => {
           // Nothing running: one step to cook (Load only keeps it for later, e.g. planning ahead).
           ? `<div class="btns pe-load"><button type="button" class="btn${ok ? ' pri' : ''}" id="pe-loadstart" data-pe-act="loadstart"${ok ? '' : ' disabled'}>Load and start</button>
               <button type="button" class="btn" id="pe-load" data-pe-act="load"${ok ? '' : ' disabled'}>Load only</button></div>`
-          : `<div class="btns pe-load"><button type="button" class="btn${(S.touched || simple) && ok ? ' pri' : ''}" id="pe-load" data-pe-act="load"${ok ? '' : ' disabled'}>${simple ? 'Load this cook' : 'Load program'}</button>
+          : `<div class="btns pe-load"><button type="button" class="btn${(S.touched || simple) && ok ? ' pri' : ''}" id="pe-load" data-pe-act="load"${ok ? '' : ' disabled'}>${simple ? 'Load plan' : 'Load program'}</button>
           <span class="pe-state">${S.sent != null ? 'Sent to the controller' : simple ? 'Load it, then Start' : S.touched ? 'Edited: load it, then Start' : 'This is the controller\'s program'}</span></div>`}`;
     }
     function bind(el) {
@@ -1610,7 +1611,7 @@ function renderProgram() {
   });
   put('proghead', `<span>${stepNo(2)}Build the cook</span><span class="chip ${running ? 'ok' : paused ? 'warn' : ''}">${esc(st)}</span>`);
   put('progfrom', fromAI ? '<p class="small ck-from">The AI\'s plan, as stages: change them if you like (then Load), and Start. <button class="btn" onclick="act.cookTab(\'ai\')">See the plan</button></p>' : '');
-  put('progpreset', preset ? `<div class="row ck-preset"><span>Start from a preset</span><select aria-label="Program preset" onchange="act.preset(this.value)">${opts.map(o => `<option ${preset.state === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>` : '');
+  put('progpreset', preset ? `<div class="row ck-preset"><span>Start from a preset</span><select aria-label="Start from a preset" onchange="act.preset(this.value)">${opts.map(o => `<option ${preset.state === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>` : '');
   renderPlanAI();
   progEd.render();
   put('progstat', `${status ? `<div class="small">${esc(status)}</div>` : ''}
@@ -2365,7 +2366,7 @@ function foodsHTML(env, more) {
       you're cooking: its cut and weight give it a finish time. One food can have several probes (a turkey's breast and thigh).</p>`}
     ${loose.map(s => `<div class="fd fd-l"><span class="small muted">${e(s.label)}${s.src && s.src !== s.label ? ' (' + e(s.src) + ')' : ''} reads ${Math.round(s.t)}${e(tu)}, not on a food yet</span>
       <span class="btns" style="margin:0">${s.has.name ? groups.slice(0, 3).map(g => `<button class="btn" data-fa="join" data-n="${s.n}" data-to="${g.first.n}">Add to ${e(g.title)}</button>`).join('') : ''}
-      <button class="btn" data-fa="take" data-n="${s.n}">${groups.length && s.has.name ? 'New food' : 'Add it'}</button></span></div>`).join('')}
+      <button class="btn" data-fa="take" data-n="${s.n}">${groups.length && s.has.name ? 'New food' : 'Add food'}</button></span></div>`).join('')}
     <div class="btns"><button class="btn" data-fa="add">Add food</button>${more || ''}</div></div>`;
 }
 // What goes on the slots a food uses (cleared: name, spot, cut, weight; the probe and target stay as they are).

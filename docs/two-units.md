@@ -25,7 +25,9 @@ Both units on the same Wi-Fi. On either unit's page: **Setup › Second unit**. 
 **Pair** next to the other one. Both units then show the same six-digit code (on the page, and on the box's screen in
 its status line). Open the other unit's page, check it shows the same code and tap **Allow** there (or **Refuse**);
 the request waits 90 seconds. Allow is a change on that page, so it needs that page's PIN if it has one. The unit you
-pair *from* takes the other unit's cook and settings, so start from the new unit.
+pair *from* takes the other unit's cook and settings, so start from the new unit. Pair only with a unit you
+recognise: if the other unit's page never showed your request and its code, what you paired with isn't it, so tap
+**Forget** straight away.
 
 **Forget** (two taps) unpairs both.
 

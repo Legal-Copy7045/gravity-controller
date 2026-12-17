@@ -337,6 +337,7 @@ html{background:#f2f4f6}
 
 .gx .cr-tip{position:absolute;top:6px;z-index:5;display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .gx .cr-tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.gx .cr-tip[hidden]{display:none}
 .gx .food-strip{display:none}
 @media (max-width:560px){.gx .food-strip{display:flex;flex-wrap:wrap;gap:6px 10px;margin:8px 0 0;text-decoration:none;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
   .gx .food-strip span{color:var(--ink);display:inline-flex;align-items:center;gap:5px;min-height:32px}.gx .food-strip span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}}
@@ -348,7 +349,7 @@ html{background:#f2f4f6}
   .gx .food-strip{min-height:40px;align-items:center}
   .gx .entry .btn,.row .btn{min-width:40px}
 }
-@media (max-width:560px){.gx .taste button{min-height:40px;min-width:40px}}
+@media (max-width:560px){.gx .taste button{min-height:44px;min-width:44px}}
 
 /* Layout fixes: a section jumped to clears the sticky bar (the bar's height, set by the sections block); the
    journal's stars on one line; "Remove this cook" a quiet link at the end of the entry; one Contribute / Don't choice
@@ -385,7 +386,7 @@ html{background:#f2f4f6}
 @media (max-width:560px){
   .gx .secbar{gap:4px}
   .gx .secbar a{padding:8px 10px;gap:5px;font-size:12.5px}
-  .gx .stars button{font-size:24px;padding:0;min-width:40px}
+  .gx .stars button{font-size:24px;padding:0;min-width:44px;min-height:44px}
   .gx .choose{display:grid;grid-template-columns:1fr 1fr}
   .gx .choose button{font-size:13.5px;padding:8px}
 }
