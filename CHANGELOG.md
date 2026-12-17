@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.10.0] - 2026-12-17
+
+Two units on one grill, and the smoker box: the controller and the touch screen in one.
+
+### Added
+- **Two units on one grill.** Leave the garage controller near the grill and carry a second unit around the house:
+  they find each other on the home Wi-Fi and pair with one tap (Setup › Second unit on either unit's page, with the
+  other unit's PIN if it has one). They keep the same cook (program and step, pit target, food names, targets,
+  wrapped and pulled, the plan), the same settings, PIN, curves and journal; a change made while one was away reaches
+  it when they meet again. The grill's one Bluetooth connection is held by one unit (the garage controller when it
+  can), which passes readings to the other and carries out its commands; if it goes away, the other takes the grill
+  over and carries on the cook, and hands it back when it returns. Only the unit holding the grill sends phone alerts,
+  files the journal and asks the AI. Either unit works alone. See docs/two-units.md.
+- **The smoker box:** the controller and the 3.5" touch screen (Guition JC3248W535) in one, from the web installer.
+  It runs everything the controller does, with or without Home Assistant, and its screen acts on its own controller.
+- Home Assistant: a **Paired unit** status line on the controller.
+
+### Changed
+- Home Assistant still has one smoker: the integration hands its secrets to the box too, carries out the smoker
+  display's buttons on one connected unit (paired units pass them on), accepts alerts from whichever unit holds the
+  grill, and the Smoker dashboard reads the box's entities while the garage controller is offline. The package's
+  automations follow the garage controller, as before.
+- The smoker display's firmware is split into its screens and its Home Assistant inputs (the box shares the screens);
+  nothing changes on the display.
+
 ## [1.9.1] - 2026-12-17
 
 Both dashboards, from the 1.9.0 walkthrough.

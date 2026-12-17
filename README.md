@@ -59,7 +59,8 @@ Estimates that need history (finish times, pull-at, the charcoal gauge) and anyt
 - **2.4 GHz Wi-Fi** within reach of the grill (the controller doesn't use 5 GHz).
 - A **Char-Griller Gravity 980**. Other models are untested: reports welcome.
 - Optional: Home Assistant 2025.11 or newer, a Govee H5198 thermometer, a 3.5" Guition JC3248W535 touch screen for the
-  [smoker display](docs/display.md) (with Home Assistant).
+  [smoker display](docs/display.md) (with Home Assistant), or the same screen as a **smoker box** that is a whole
+  controller itself and pairs with the garage one ([two units on one grill](docs/two-units.md)).
 
 That's all. (Parts lists for a future controller of its own, not needed today: [hardware/](hardware/BOM.md).)
 
@@ -83,6 +84,7 @@ Problems, or grill data to share (another model, odd readings): [open an issue](
 | `components/cook_assistant/` | ESPHome component: predictor, cook history, programs, alerts (pure C++ core + glue) |
 | `firmware/` | Device configuration (`core.yaml`) and the prebuilt firmware entry point |
 | `firmware/display/` | The optional smoker display (Guition JC3248W535 touch screen): [docs/display.md](docs/display.md) |
+| `firmware/one-box/` | The smoker box: the controller and that screen in one, pairs with a second unit: [docs/two-units.md](docs/two-units.md) |
 | `custom_components/smoker/` | Home Assistant integration: the Smoker sidebar dashboard |
 | `homeassistant/packages/smoker.yaml` | Notifications, AI advisor/planner/review, ready-by planner, rest timer |
 | `tools/fake_grill.py` | Simulated stock controller for testing without the grill |

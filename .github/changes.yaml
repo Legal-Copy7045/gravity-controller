@@ -11,7 +11,7 @@ groups:
     - '^tests/[^/]*\.(cpp|h|yaml)$'
     - '^tests/Makefile$'
     - '^tests/configs/'
-    - '^tests/(e2e|e2e_scenarios|webui_e2e|webui_bridge)\.py$'
+    - '^tests/(e2e|e2e_pair|e2e_scenarios|webui_e2e|webui_bridge)\.py$'
     - '^\.github/requirements/(firmware|firmware-tests|build-tools|sign)\.(in|txt)$'
   dashboards:
     - '^custom_components/'
