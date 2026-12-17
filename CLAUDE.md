@@ -25,8 +25,8 @@ names, credentials, his grill photo).
 - Before pushing a release, run the quick suites locally (`make -C tests`, the host build compile, pytest
   `tests/integration`, `tests/ha_check.py`, `tests/ha_templates.py`, `tests/render_page.py`, and a scenario group only
   when a scenario changed: `SCENARIO_GROUP=A|B|C python3 tests/e2e_scenarios.py`). Don't run the whole scenario suite
-  locally as well: the release build runs everything (scenario groups side by side, ~15 min) and publishes only if it
-  all passes. The full local run is for `/regression`.
+  locally as well: CI runs it on the pull request, and the release build re-runs the tests only if the merged files
+  differ from the ones the pull request passed on (otherwise it just builds, signs and publishes). The full local run is for `/regression`.
 
 ## The package travels with the integration (keep them in step)
 
