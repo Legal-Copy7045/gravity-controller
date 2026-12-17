@@ -1,0 +1,52 @@
+# One food slot's readings for the screens, from the controller on the same board (inputs-local.yaml includes this
+# six times, n = 1-6). The same ids as ../display/food.yaml, which reads them from Home Assistant.
+sensor:
+  - platform: template
+    id: food${n}_temp
+    internal: true
+    update_interval: 1s
+    lambda: return id(ca_food${n}_reading).state;
+  - platform: template
+    id: food${n}_target
+    internal: true
+    update_interval: 1s
+    lambda: return id(ca_food${n}_target).state;
+  - platform: template
+    id: food${n}_rate
+    internal: true
+    update_interval: 2s
+    lambda: return id(ca_food${n}_rate).state;
+  - platform: template
+    id: food${n}_pull_at
+    internal: true
+    update_interval: 2s
+    lambda: return id(ca_food${n}_pull_at).state;
+
+text_sensor:
+  - platform: template
+    id: food${n}_name
+    internal: true
+    update_interval: 1s
+    lambda: return id(ca_food${n}_name).state;
+  - platform: template
+    id: food${n}_phase
+    internal: true
+    update_interval: 2s
+    lambda: return id(ca_food${n}_phase).state;
+  - platform: template
+    id: food${n}_finish
+    internal: true
+    update_interval: 2s
+    lambda: return id(ca_food${n}_finish).state;
+  - platform: template
+    id: food${n}_pulled
+    internal: true
+    update_interval: 1s
+    lambda: |-
+      return std::string(id(ca_food${n}_pulled).state ? "on" : "off");
+  - platform: template
+    id: food${n}_wrapped
+    internal: true
+    update_interval: 1s
+    lambda: |-
+      return std::string(id(ca_food${n}_wrapped).state ? "on" : "off");

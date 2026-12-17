@@ -31,7 +31,8 @@ GAP_DARK_S = 1800      # between reloads (page not answering)
 
 
 def is_smoker_device(device) -> bool:
-    return "gravity980" in (device.model or "").lower()
+    model = (device.model or "").lower()
+    return "gravity980" in model or "smoker-onebox" in model  # the garage controller, or the one-box
 
 
 def decide(unavailable_for: float | None, page_ok: bool, since_reload: float | None, dark_tries: int = 0) -> bool:

@@ -1,0 +1,199 @@
+# Smoker display: where its readings come from and where its buttons go, on the display itself: Home Assistant
+# (the Smoker integration). smoker-display.yaml includes this with screens.yaml; the one-box (firmware/one-box) uses
+# its inputs-local.yaml instead, which reads the controller on the same board.
+# Gives screens.yaml: the readings (pit, pit_target, ... and food.yaml's, six times), source_ok and source_info, and
+# the scripts cmd_set_target, cmd_press, cmd_toggle, cmd_fuel_full and cmd_dismiss.
+
+packages:
+  food1: !include {file: food.yaml, vars: {n: 1}}
+  food2: !include {file: food.yaml, vars: {n: 2}}
+  food3: !include {file: food.yaml, vars: {n: 3}}
+  food4: !include {file: food.yaml, vars: {n: 4}}
+  food5: !include {file: food.yaml, vars: {n: 5}}
+  food6: !include {file: food.yaml, vars: {n: 6}}
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+sensor:
+  - platform: homeassistant
+    id: pit
+    entity_id: sensor.${smoker}_pit_temperature
+    internal: true
+  - platform: homeassistant
+    id: pit_target
+    entity_id: number.${smoker}_pit_target
+    internal: true
+  - platform: homeassistant
+    id: cook_elapsed
+    entity_id: sensor.${smoker}_cook_elapsed
+    internal: true
+  - platform: homeassistant
+    id: charcoal
+    entity_id: sensor.${smoker}_charcoal_level
+    internal: true
+  # The controller's kitchen timer (seconds left, sent every 5 s while it runs): counted down here in between.
+  - platform: homeassistant
+    id: d_timer_left
+    entity_id: sensor.${smoker}_timer_remaining
+    internal: true
+    on_value:
+      - lambda: |-
+          id(timer_val) = x;
+          id(timer_at) = millis();
+
+# The fonts: the built-in Montserrat, and big digits for the glance screen (read from across the patio).
+
+text_sensor:
+  - platform: homeassistant
+    id: grill_link   # on / off / unavailable (the controller is away)
+    entity_id: binary_sensor.${smoker}_grill_connected
+    internal: true
+  - platform: homeassistant
+    id: grill_wifi
+    entity_id: binary_sensor.${smoker}_grill_on_wi_fi
+    internal: true
+  - platform: homeassistant
+    id: d_grill_on
+    entity_id: binary_sensor.${smoker}_grill_on
+    internal: true
+  - platform: homeassistant
+    id: cook_active
+    entity_id: binary_sensor.${smoker}_cook_active
+    internal: true
+  - platform: homeassistant
+    id: program_status
+    entity_id: sensor.${smoker}_program_status
+    internal: true
+  - platform: homeassistant
+    id: program_state
+    entity_id: sensor.${smoker}_program_state
+    internal: true
+  - platform: homeassistant
+    id: program_text
+    entity_id: text.${smoker}_program
+    internal: true
+  - platform: homeassistant
+    id: d_power_prompt
+    entity_id: sensor.${smoker}_grill_power
+    internal: true
+  # The package's rest timer (timer.smoker_rest): its end, counted down on the screen; when it ends, the alert screen
+  # says so (and the alarm rings), as the phone does.
+  - platform: homeassistant
+    id: rest_finish
+    entity_id: timer.smoker_rest
+    attribute: finishes_at
+    internal: true
+  - platform: homeassistant
+    id: rest_state
+    entity_id: timer.smoker_rest
+    internal: true
+    on_value:
+      - script.execute: {id: got_rest_state, x: !lambda return x;}
+  # The controller's newest alert ("P HH:MM", title, message). The value it has when the display first hears from
+  # Home Assistant is an old one: only a change after that shows the alert screen.
+  - platform: homeassistant
+    id: d_last_alert
+    entity_id: sensor.${smoker}_last_alert
+    internal: true
+    on_value:
+      - script.execute: {id: got_alert, x: !lambda return x;}
+  # The settings screen's "Home Assistant connected" line.
+  - platform: template
+    id: source_info
+    internal: true
+    update_interval: 5s
+    lambda: |-
+      return std::string("Home Assistant ") +
+             (api::global_api_server != nullptr && api::global_api_server->is_connected(true) ? "connected" : "not connected");
+
+  # The no-connection screen's heading.
+  - platform: template
+    id: source_problem
+    internal: true
+    update_interval: 2s
+    lambda: |-
+      return std::string(api::global_api_server != nullptr && api::global_api_server->is_connected(true)
+                             ? "Home Assistant can't reach the smoker" : "No connection to Home Assistant");
+
+binary_sensor:
+  # The readings are live: Home Assistant is connected, and the controller with it.
+  - platform: template
+    id: source_ok
+    internal: true
+    lambda: |-
+      return api::global_api_server != nullptr && api::global_api_server->is_connected(true) &&
+             id(grill_link).state != "unavailable";
+
+# The display secret: Home Assistant's Smoker integration hands it over (action set_display_secret) each time the
+# display connects, and it goes with every control the display sends, so the integration knows the event came from a
+# display and not from some other ESPHome device (custom_components/smoker/display_events.py).
+api:
+  actions:
+    - action: set_display_secret
+      variables:
+        secret: string
+      then:
+        - lambda: |-
+            if (secret.size() > 64) return;
+            for (char c : secret)
+              if (c < 0x20 || c > 0x7e) return;
+            if (secret != id(display_secret)) id(display_secret) = secret;
+
+globals:
+  - id: display_secret
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 64
+
+script:
+  - id: cmd_set_target
+    parameters:
+      value: int
+    then:
+      - homeassistant.event:
+          event: esphome.smoker_display
+          data:
+            command: set_target
+            value: !lambda return to_string(value);
+            secret: !lambda return id(display_secret);
+  - id: cmd_press
+    parameters:
+      button: string
+    then:
+      - homeassistant.event:
+          event: esphome.smoker_display
+          data:
+            command: press
+            button: !lambda return button;
+            secret: !lambda return id(display_secret);
+  - id: cmd_toggle
+    parameters:
+      food: int
+      what: string
+    then:
+      - homeassistant.event:
+          event: esphome.smoker_display
+          data:
+            command: toggle
+            food: !lambda return to_string(food);
+            what: !lambda return what;
+            secret: !lambda return id(display_secret);
+  - id: cmd_fuel_full
+    then:
+      - homeassistant.event:
+          event: esphome.smoker_display
+          data:
+            command: fuel_full
+            secret: !lambda return id(display_secret);
+  - id: cmd_dismiss
+    parameters:
+      tag: string
+    then:
+      - homeassistant.event:
+          event: esphome.smoker_display
+          data:
+            command: dismiss_alert
+            tag: !lambda return tag;
+            secret: !lambda return id(display_secret);

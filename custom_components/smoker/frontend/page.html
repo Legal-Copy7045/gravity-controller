@@ -497,9 +497,11 @@ const PROBES = [
 const cache = {};
 function E(name, doms) {
   const k = name + '|' + (doms || []).join(',');
-  const hit = cache[k];
-  if (hit && S(hit)) return hit;
-  const eid = byName(DEV + ' ' + name, doms) || byName(name, doms);
+  const hit = cache[k], up = e => { const s = e && S(e); return !!s && s.state !== 'unavailable'; };
+  if (up(hit)) return hit;
+  // The garage controller ("Smoker"), else a paired one-box ("Smoker box") while the controller is away.
+  const opts = [byName(DEV + ' ' + name, doms), byName(DEV + ' box ' + name, doms), byName(name, doms)];
+  const eid = opts.find(up) || opts.find(Boolean) || null;
   if (eid) cache[k] = eid;
   return eid;
 }

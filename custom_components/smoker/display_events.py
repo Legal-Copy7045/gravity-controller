@@ -66,6 +66,7 @@ def smoker_entity(hass: HomeAssistant, domain: str, key: str) -> str | None:
     from .watchdog import is_smoker_device
 
     devs, ents = dr.async_get(hass), er.async_get(hass)
+    fallback = None
     for ent in ents.entities.values():
         if ent.domain != domain or ent.disabled_by is not None or ent.platform != "esphome":
             continue
@@ -73,8 +74,11 @@ def smoker_entity(hass: HomeAssistant, domain: str, key: str) -> str | None:
             continue
         dev = devs.async_get(ent.device_id) if ent.device_id else None
         if dev is not None and is_smoker_device(dev):
-            return ent.entity_id
-    return None
+            st = hass.states.get(ent.entity_id)
+            if st is not None and st.state != "unavailable":
+                return ent.entity_id  # a connected unit (paired units pass the change on to each other)
+            fallback = fallback or ent.entity_id
+    return fallback
 
 
 def command(data: dict[str, Any]) -> tuple[str, str, str, dict[str, Any]] | None:
@@ -146,7 +150,7 @@ class DisplayEvents:
             self.hass.bus.async_fire(service, extra, context=event.context)
             return
         if domain == "esphome":
-            if not await async_run_action(self.hass, CONTROLLER_PROJECT, service, [extra]):
+            if not await async_run_action(self.hass, CONTROLLER_PROJECT, service, [extra], first_only=True):
                 _LOGGER.warning("The smoker display's %s reached no controller (offline?)", service)
             return
         entity_id = smoker_entity(self.hass, domain, key)

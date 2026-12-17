@@ -1278,6 +1278,10 @@ std::string Standalone::api(const std::string &method, const std::string &path, 
     return this->curve_json_(path.substr(8, path.size() - 14), status);  // a cook's replay (standalone_replay.cpp)
   if (method == "GET" && path == "community")
     return this->community_json_();
+  if (method == "GET" && path == "peer") {
+    if (!this->peer_hooks_.status) { status = 404; return err_json("not found"); }
+    return this->peer_hooks_.status();
+  }
   if (method == "GET" && path == "ai") {
     this->ai_req_authed_ = authed;  // (an answer made with the journal's notes is for an unlocked page only)
     return this->ai_json_();
@@ -1413,6 +1417,13 @@ std::string Standalone::api(const std::string &method, const std::string &path, 
   }
   if (path == "plan" || path == "fuel" || path.rfind("journal/", 0) == 0 || path.rfind("share/", 0) == 0)
     return this->api_cook_(path, in, authed, status);
+  if (path == "peer") {  // pair with a unit found on the network, or forget the pairing (components/peer)
+    if (!this->peer_hooks_.request) { status = 404; return err_json("not found"); }
+    auto str = [&](const char *k) { return in[k].is<const char *>() ? std::string(in[k].as<const char *>()) : std::string(); };
+    std::string why = this->peer_hooks_.request(str("action"), str("id"), str("pin"));
+    if (!why.empty()) { status = 400; return err_json(why); }
+    return this->peer_hooks_.status();
+  }
   if (path == "factory-reset") {  // two presses within 10 s (the page's own two taps); done by the main loop
     const bool go = this->factory_reset_press_("the device page");
     return json::build_json([&](JsonObject o) {

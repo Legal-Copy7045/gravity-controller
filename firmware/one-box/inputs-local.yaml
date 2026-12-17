@@ -1,0 +1,158 @@
+# The one-box's screens (../display/screens.yaml) reading the controller on the same board: the same ids as
+# ../display/inputs-ha.yaml gives, from the controller's own entities, and its buttons acting on the controller
+# directly. The package's rest timer still comes from Home Assistant when it's connected.
+
+packages:
+  food1: !include {file: food-local.yaml, vars: {n: 1}}
+  food2: !include {file: food-local.yaml, vars: {n: 2}}
+  food3: !include {file: food-local.yaml, vars: {n: 3}}
+  food4: !include {file: food-local.yaml, vars: {n: 4}}
+  food5: !include {file: food-local.yaml, vars: {n: 5}}
+  food6: !include {file: food-local.yaml, vars: {n: 6}}
+
+sensor:
+  - platform: template
+    id: pit
+    internal: true
+    update_interval: 1s
+    lambda: return id(pit_temp).state;
+  - platform: template
+    id: pit_target
+    internal: true
+    update_interval: 1s
+    lambda: return id(pit_setpoint).state;
+  - platform: template
+    id: cook_elapsed
+    internal: true
+    update_interval: 5s
+    lambda: return id(ca_cook_elapsed).state;
+  - platform: template
+    id: charcoal
+    internal: true
+    update_interval: 5s
+    lambda: return id(ca_fuel_level).state;
+  - platform: copy
+    id: d_timer_left
+    source_id: timer_left
+    internal: true
+    on_value:
+      - lambda: |-
+          id(timer_val) = x;
+          id(timer_at) = millis();
+
+text_sensor:
+  - platform: template
+    id: grill_link
+    internal: true
+    update_interval: 1s
+    lambda: |-
+      return std::string(id(grill_connected).state ? "on" : "off");
+  - platform: template
+    id: grill_wifi
+    internal: true
+    update_interval: 2s
+    lambda: |-
+      return std::string(id(grill_on_wifi).state ? "on" : "off");
+  - platform: template
+    id: d_grill_on
+    internal: true
+    update_interval: 1s
+    lambda: |-
+      return std::string(id(grill_on).state ? "on" : "off");
+  - platform: template
+    id: cook_active
+    internal: true
+    update_interval: 1s
+    lambda: |-
+      return std::string(id(ca_cook_active).state ? "on" : "off");
+  - platform: copy
+    id: program_status
+    source_id: ca_program_status
+    internal: true
+  - platform: copy
+    id: program_state
+    source_id: ca_program_state
+    internal: true
+  - platform: template
+    id: program_text
+    internal: true
+    update_interval: 2s
+    lambda: return id(ca_program_text).state;
+  - platform: copy
+    id: d_power_prompt
+    source_id: power_prompt
+    internal: true
+  - platform: copy
+    id: d_last_alert
+    source_id: last_alert
+    internal: true
+    on_value:
+      - script.execute: {id: got_alert, x: !lambda return x;}
+  - platform: homeassistant
+    id: rest_finish
+    entity_id: timer.smoker_rest
+    attribute: finishes_at
+    internal: true
+  - platform: homeassistant
+    id: rest_state
+    entity_id: timer.smoker_rest
+    internal: true
+    on_value:
+      - script.execute: {id: got_rest_state, x: !lambda return x;}
+  # The settings screen: the second unit (paired, found, or neither).
+  - platform: copy
+    id: source_info
+    source_id: pair_status
+    internal: true
+  - platform: template
+    id: source_problem
+    internal: true
+    update_interval: never
+
+binary_sensor:
+  # The readings come from this board: never "away".
+  - platform: template
+    id: source_ok
+    internal: true
+    lambda: return true;
+
+script:
+  - id: cmd_set_target
+    parameters:
+      value: int
+    then:
+      - lambda: |-
+          auto *n = id(pit_setpoint);
+          float v = std::min(n->traits.get_max_value(), std::max(n->traits.get_min_value(), float(value)));
+          n->make_call().set_value(v).perform();
+  - id: cmd_press
+    parameters:
+      button: string
+    then:
+      - lambda: |-
+          if (button == "pause_program") id(smoker).pause_program();
+          else if (button == "resume_program") id(smoker).resume_program();
+          else if (button == "turn_the_grill_off") id(grill).power_press(false);
+          else if (button == "turn_the_grill_on") id(grill).power_press(true);
+      - component.update: power_prompt
+  - id: cmd_toggle
+    parameters:
+      food: int
+      what: string
+    then:
+      - lambda: |-
+          switch_::Switch *pulled[6] = {id(ca_food1_pulled), id(ca_food2_pulled), id(ca_food3_pulled),
+                                        id(ca_food4_pulled), id(ca_food5_pulled), id(ca_food6_pulled)};
+          switch_::Switch *wrapped[6] = {id(ca_food1_wrapped), id(ca_food2_wrapped), id(ca_food3_wrapped),
+                                         id(ca_food4_wrapped), id(ca_food5_wrapped), id(ca_food6_wrapped)};
+          if (food < 1 || food > 6) return;
+          if (what == "pulled") pulled[food - 1]->toggle();
+          else if (what == "wrapped") wrapped[food - 1]->toggle();
+  - id: cmd_fuel_full
+    then:
+      - lambda: id(smoker).fuel_refilled(100);
+  # The screen's "Got it": the alert goes from this screen (phones keep theirs).
+  - id: cmd_dismiss
+    parameters:
+      tag: string
+    then: []

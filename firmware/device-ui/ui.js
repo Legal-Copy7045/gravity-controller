@@ -47,7 +47,7 @@ function start() {
   <section class="sect" id="s-journal" data-sect="journal"><h2 class="sec">${ic('book')}Journal</h2><div class="card" id="journal"></div></section>
   <section class="sect" id="s-setup" data-sect="setup"><h2 class="sec">${ic('setup')}Setup</h2>
     <p class="note setup-other">Set in Home Assistant instead: notifications for Home Assistant users (the Smoker package), and charcoal stock and bags, upkeep and the grill photo (its Smoker dashboard).</p>
-    <details class="sgrp" data-g="conn" open><summary><h3>Connection</h3></summary><div class="grid g-pair"><div class="card" id="conn"></div><div class="card" id="sources"></div></div></details>
+    <details class="sgrp" data-g="conn" open><summary><h3>Connection</h3></summary><div class="grid g-pair"><div class="card" id="conn"></div><div class="card" id="sources"></div></div><div class="card" id="pair" hidden></div></details>
     <div class="card sbasic" id="setbasic"></div>
     <details class="sgrp adv" data-g="notify"><summary><h3>Notifications and weather</h3></summary><div class="grid g-pair"><div class="card" id="notif"></div><div class="card" id="place"></div></div></details>
     <details class="sgrp adv" data-g="data"><summary><h3>Cook data</h3></summary><div class="card" id="share"></div></details>
@@ -345,6 +345,20 @@ const ACT = {
       else { resetArm = Date.now(); toast('Tap again within 10 s to erase everything on the controller'); setTimeout(render, 10100); }
     } catch (e) { resetArm = 0; if (/PIN/.test(e.message)) needPin(); else toast(e.message); }
     render();
+  },
+  async pairto(el) {
+    peerPin = { id: el.dataset.id, name: el.dataset.n };
+    if (await peerPost({ action: 'pair', id: el.dataset.id })) toast('Pairing with ' + el.dataset.n + '…');
+  },
+  async pairpin() {
+    const f = $('peerpin'), v = f ? f.value : '';
+    if (!peerPin || !v) return toast('Type its PIN first');
+    if (await peerPost({ action: 'pair', id: peerPin.id, pin: v })) { f.value = ''; toast('Pairing with ' + peerPin.name + '…'); }
+  },
+  async forgetpair() {
+    if (!(forgetArm && Date.now() - forgetArm < 10000)) { forgetArm = Date.now(); renderPeer(); setTimeout(renderPeer, 10100); return; }
+    forgetArm = 0;
+    if (await peerPost({ action: 'forget' })) { peerPin = null; toast('Pairing forgotten'); }
   },
   async testnotify() { try { LOCAL = await local('test-notify', {}); toast('Test sent: check your phone'); renderLocal(); setTimeout(loadLocal, 8000); } catch (e) { toast(e.message); } },
   async geo() {
@@ -2150,12 +2164,52 @@ function renderSetup(u) {
     ${E('button', 'Restart') ? `<div class="row"><span>Restart the controller<br><span class="muted small">Settings and learned cooks are kept; back in about 20 s.</span></span>
       <button class="btn${armed['Restart'] ? ' arm' : ''}" data-a="press" data-n="Restart" data-confirm="1">${armed['Restart'] ? 'Tap again to restart' : 'Restart'}</button></div>` : ''}`);
   const rs = resetRow(); put('reset', rs ? '<h3>Erase this controller</h3>' + rs : '');
+  loadPeer();
   // Basic's Setup: Connection and this (the rest is under Advanced). A locked page can still be unlocked here.
   const rp = tog('Resume after a power cut', 'Resume after a power cut', 'After a cut during a cook (up to an hour): turns the grill back on if it was on, sends the targets again and resumes the program, then tells you.');
   const lk = LOCAL && LOCAL.pin && !LOCAL.authed;
   put('setbasic', rp || lk ? `${rp ? '<h3>Power cut</h3>' + rp : ''}${lk ? `<h3><span>This page's PIN</span><span class="chip bad">locked</span></h3>
     <div class="row"><span>Enter the PIN to change anything from this browser.</span><button class="btn pri" data-a="unlock">Unlock</button></div>` : ''}` : '');
   put('foot', `<span>${esc(cfg.title || 'Smoker')}${T('Release') ? ' ' + esc(T('Release')) : ''} · served by the controller, works without Home Assistant</span><span>${Object.keys(ents).length} entities</span>`);
+}
+
+// A second unit (docs/two-units.md): a one-box (the controller with a screen) or a second controller on the same
+// network. They find each other; one tap pairs them (with the other one's PIN, when it has one). Firmware with
+// /local/peer only: the card stays hidden on older firmware and on Home Assistant's copy of the page.
+let PEER = null, peerAt = 0, peerPin = null, forgetArm = 0;
+async function loadPeer(force) {
+  if (!force && Date.now() - peerAt < 3000) return;
+  peerAt = Date.now();
+  try { PEER = await local('peer'); } catch (e) { PEER = null; }
+  renderPeer();
+}
+async function peerPost(body) {
+  try { PEER = await local('peer', body); renderPeer(); setTimeout(() => loadPeer(true), 1500); setTimeout(() => loadPeer(true), 5000); return true; }
+  catch (e) { if (/PIN/.test(e.message) && !/other/.test(e.message)) needPin(); else toast(e.message); return false; }
+}
+function renderPeer() {
+  const box = $('pair'); if (!box) return;
+  box.hidden = !PEER;
+  if (!PEER) return;
+  const P = PEER, locked = LOCAL && LOCAL.pin && !LOCAL.authed;
+  const chip = P.paired ? (P.online ? '<span class="chip ok">connected</span>' : '<span class="chip bad">not reachable</span>') : '<span class="chip">not paired</span>';
+  let body = `<p class="note" style="margin-top:0">${esc(P.status || '')}</p>`;
+  if (!P.paired) {
+    const found = P.found || [];
+    body += found.length ? found.map(f => `<div class="row"><span>${esc(f.name)}${f.paired_elsewhere ? '<br><span class="muted small">Paired with another unit: forget that pairing on its page first.</span>' : ''}</span>
+        <button class="btn pri" data-a="pairto" data-id="${esc(f.id)}" data-n="${esc(f.name)}"${f.paired_elsewhere ? ' disabled' : ''}>Pair</button></div>`).join('')
+      : '<p class="note">No other unit found on this network yet. Turn the other one on (the garage controller, or a one-box); it shows here within a minute.</p>';
+    if (peerPin && /PIN/.test(P.result || "")) body += `<div class="row"><span>${esc(peerPin.name)}'s PIN<br><span class="muted small">The PIN of its own page.</span></span>
+        <span class="entry"><input id="peerpin" type="password" autocomplete="off" style="width:120px" aria-label="The other unit's PIN"><button class="btn pri" data-a="pairpin">Pair</button></span></div>`;
+    if (P.result) body += `<p class="note">${esc(P.result)}</p>`;
+    body += '<p class="note">This unit takes the other one\'s cook and settings when it pairs. After that they stay the same: either one carries on by itself when the other is away.</p>';
+  } else {
+    const on = forgetArm && Date.now() - forgetArm < 10000;
+    body += `<div class="row"><span>Forget ${esc(P.paired_name)}<br><span class="muted small">Both units forget it; each then runs on its own.</span></span>
+      <button class="btn${on ? ' arm' : ''}" data-a="forgetpair">${on ? 'Tap again to forget' : 'Forget'}</button></div>`;
+  }
+  if (locked) body += '<p class="note">Needs the PIN.</p>';
+  put('pair', `<h3><span>Second unit${P.name ? ' <span class="muted small">(this one: ' + esc(P.name) + ')</span>' : ''}</span>${chip}</h3>${body}`);
 }
 
 // Factory reset (before selling or giving the controller away): erases everything it stores. Never one tap: the first

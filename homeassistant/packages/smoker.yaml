@@ -6,7 +6,8 @@
 # then restart Home Assistant. See docs/install.md.
 #
 # Assumes the ESPHome device is named "gravity980" with friendly name "Smoker"
-# (entity ids sensor.smoker_*, actions esphome.gravity980_*).
+# (entity ids sensor.smoker_*, actions esphome.gravity980_*). A paired one-box ("Smoker box") sends its alerts and
+# cook events the same way; the sensors, actions and automations here follow the garage controller ("Smoker").
 #
 # Edit the lines marked EDIT below: your phone (once) and your AI task entity (three times).
 #
@@ -244,7 +245,7 @@ template:
       - condition: template
         value_template: >
           {{ trigger.event.origin | string == 'LOCAL' and trigger.event.context.user_id is none and
-             'gravity980' in (device_attr(trigger.event.data.device_id | default(''), 'model') or '') | lower }}
+             (device_attr(trigger.event.data.device_id | default(''), 'model') or '') | lower is search('gravity980|smoker-onebox') }}
     sensor:
       - name: Smoker AI context
         unique_id: smoker_ai_context
@@ -1071,7 +1072,7 @@ automation:
       - condition: template
         value_template: >
           {{ trigger.event.origin | string == 'LOCAL' and trigger.event.context.user_id is none and
-             'gravity980' in (device_attr(trigger.event.data.device_id | default(''), 'model') or '') | lower }}
+             (device_attr(trigger.event.data.device_id | default(''), 'model') or '') | lower is search('gravity980|smoker-onebox') }}
     actions:
       - variables:
           tag: "{{ (trigger.event.data.tag | default('') | string)[:40] }}"
@@ -1864,7 +1865,7 @@ automation:
       - condition: template
         value_template: >
           {{ trigger.event.origin | string == 'LOCAL' and trigger.event.context.user_id is none and
-             'gravity980' in (device_attr(trigger.event.data.device_id | default(''), 'model') or '') | lower }}
+             (device_attr(trigger.event.data.device_id | default(''), 'model') or '') | lower is search('gravity980|smoker-onebox') }}
     actions:
       - variables:
           s: "{{ trigger.event.data.summary | from_json }}"

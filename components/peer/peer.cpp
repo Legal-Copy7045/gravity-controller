@@ -60,6 +60,7 @@ void PeerLink::setup() {
   if (this->pref_.load(&p) && p.version == 1)
     this->paired_ = p;
   this->paired_.peer_name[sizeof(this->paired_.peer_name) - 1] = 0;
+  this->web_setup_();
   if (this->grill_ != nullptr) {
     // The unit holding the grill passes every status on; commands from this unit go to the one holding it.
     this->grill_->add_on_status_callback([this](const gravity980::Status &s) {
@@ -329,6 +330,7 @@ void PeerLink::heartbeat_(Conn &c) {
 
 void PeerLink::loop() {
   const uint32_t now = millis();
+  this->web_loop_(now);
   if (this->listen_fd_ < 0 && (this->listen_at_ == 0 || now - this->listen_at_ > 10000)) {
     this->listen_at_ = now;
     this->listen_();

@@ -5,6 +5,7 @@ substitutions:
   smoker: smoker
   temperature_unit: "F"
   clock_24h: "false"
+  clock: host_time
 
 esphome:
   name: smoker-display-host
@@ -35,13 +36,13 @@ esphome:
           id(grill_link).publish_state("on");
           id(grill_wifi).publish_state("off");
           bool idle = id(demo) == "idle" || id(demo) == "settings";
-          id(grill_on).publish_state(idle ? "off" : "on");
+          id(d_grill_on).publish_state(idle ? "off" : "on");
           id(cook_active).publish_state(idle ? "off" : "on");
           id(program_state).publish_state(idle ? "Idle" : "Running");
           id(program_status).publish_state(idle ? "" : "Step 2 of 3: pit 250 until Brisket reaches 203\xC2\xB0" "F");
           id(program_text).publish_state("name: Brisket; pit 225 until food1 >= 165; pit 250 until food1 >= 203; hold 200");
-          id(power_prompt).publish_state("Press again within 10 s to turn the grill off");
-          id(timer_left).publish_state(725);
+          id(d_power_prompt).publish_state("Press again within 10 s to turn the grill off");
+          id(d_timer_left).publish_state(725);
           id(food1_name).publish_state("Brisket");
           id(food1_temp).publish_state(178);
           id(food1_target).publish_state(203);
@@ -77,7 +78,7 @@ logger:
 
 time:
   - platform: host
-    id: ha_time
+    id: host_time
 
 display:
   - platform: sdl
@@ -140,4 +141,5 @@ lvgl:
   displays: [screen]
 
 packages:
+  inputs: !include ../firmware/display/inputs-ha.yaml
   screens: !include ../firmware/display/screens.yaml

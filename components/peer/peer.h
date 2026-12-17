@@ -213,6 +213,16 @@ class PeerLink : public Component {
   bool i_lead_ties_() const;
   void sync_save_epochs_();
   void sync_joined_();
+  // The device page's Setup > Second unit card (peer_web.cpp): a copy of the state for the page's task, and the
+  // page's request, taken in loop().
+  void web_setup_();
+  void web_loop_(uint32_t now);
+  std::string web_json_() const;
+  std::mutex web_lock_;
+  std::string web_status_{"{}"};
+  bool web_req_set_{false};
+  std::string web_action_, web_id_, web_pin_;
+  uint32_t web_at_{0};
   // The device page's own records (standalone): settings, PIN, plan, AI pitmaster, the journal and its replays.
   struct SyncRec {
     char kind;

@@ -183,6 +183,13 @@ class Standalone : public Component {
   // --- a paired unit (components/peer): records kept the same on both (standalone_peer.cpp) ---
   // Kinds: 'S' settings (notification keys, AI key, location, time zone), '2' the plan and sharing, 'A' the AI
   // pitmaster, 'P' the PIN (its salted hash), 'J' a journal entry and 'C' its replay (key: the entry's id).
+  // The device page's Setup > Second unit card (GET/POST /api/peer). Both are called on the page's API task: the
+  // peer link answers from a copy it keeps and takes requests in its own loop.
+  struct PeerHooks {
+    std::function<std::string()> status;  // a JSON object
+    std::function<std::string(const std::string &action, const std::string &id, const std::string &pin)> request;
+  };
+  void set_peer_hooks(PeerHooks h) { this->peer_hooks_ = std::move(h); }
   using SyncKey = std::pair<char, uint32_t>;
   std::vector<SyncKey> sync_take_changed();  // what changed here since the last call
   std::vector<SyncKey> sync_all();           // everything held (journal entries before their replays)
@@ -262,6 +269,7 @@ class Standalone : public Component {
   void sync_mark_(char kind, uint32_t key);  // under lock_
   void sync_loop_();
   std::vector<SyncKey> sync_changed_;
+  PeerHooks peer_hooks_;
   uint32_t jsync_id_[JOURNAL_SLOTS]{};  // the id each slot last held (a deleted cook is told to the paired unit)
   bool sync_pin_in_{false};
   pinauth::Stored sync_pin_{};
