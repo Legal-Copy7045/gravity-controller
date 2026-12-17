@@ -346,5 +346,13 @@ LinkAction link_action(const LinkInputs &in) {
   return LinkAction::HOLD_OFF;
 }
 
+bool take_record(const RecordInputs &in) {
+  if (!in.snapshot)
+    return true;
+  if (in.journal && !in.known_here)
+    return !in.remote_empty;
+  return in.remote_epoch > in.local_epoch || (in.remote_epoch == in.local_epoch && in.this_follows);
+}
+
 }  // namespace peer
 }  // namespace esphome

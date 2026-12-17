@@ -8,6 +8,9 @@
 //  - The unit following runs the same cook on the same readings but sends nothing to the grill or to phones
 //    (CookAssistant::passive); every 15 s the unit in charge sends its place in the program and the cook, which the
 //    other takes if it has drifted.
+//  - The device page's own records (notification and AI keys, location, the PIN, the plan, the AI pitmaster, the cook
+//    journal with its replays) go the same way: the newest change wins; a cook only one unit has goes to both.
+//  - Pairing: the unit that asked to pair joins the other, so the other's cook and settings win that first time.
 
 #include "peer.h"
 
@@ -22,6 +25,9 @@
 #ifdef USE_PEER_COOK
 #include "esphome/components/cook_assistant/cook_assistant.h"
 #endif
+#ifdef USE_PEER_STANDALONE
+#include "esphome/components/standalone/standalone.h"
+#endif
 
 namespace esphome {
 namespace peer {
@@ -29,6 +35,22 @@ namespace peer {
 static const char *const TAG = "peer.sync";
 static const uint32_t SNAPSHOT_EVERY_MS = 15000;
 static const size_t MAX_EPOCHS = 128;
+static const size_t MAX_RECS = 72;  // 4 records, 24 cooks and 24 replays, and room for deleted cooks
+
+struct RecBlob {
+  uint32_t n{0};
+  char kind[MAX_RECS]{};
+  uint32_t key[MAX_RECS]{};
+  uint32_t hash[MAX_RECS]{};
+  uint32_t epoch[MAX_RECS]{};
+};
+
+static uint32_t content_hash(const std::string &b) {
+  if (b.empty()) return 0;
+  uint32_t h = 2166136261u;
+  for (unsigned char c : b) h = (h ^ c) * 16777619u;
+  return h ? h : 1;
+}
 
 struct EpochBlob {
   uint32_t n{0};
@@ -99,6 +121,14 @@ void PeerLink::sync_setup_() {
             se.changed = b->epoch[i];
     delete b;
   }
+  this->recs_pref_ = global_preferences->make_preference<RecBlob>(fnv1_hash("peer_sync_records_v1"), true);
+  {
+    auto *b = new RecBlob();  // NOLINT
+    if (this->recs_pref_.load(b))
+      for (uint32_t i = 0; i < b->n && i < MAX_RECS; i++)
+        this->recs_.push_back({b->kind[i], b->key[i], b->hash[i], b->epoch[i]});
+    delete b;
+  }
   // The vector is complete: callbacks can hold an index into it.
   for (size_t i = 0; i < this->sync_ents_.size(); i++) {
     auto &se = this->sync_ents_[i];
@@ -129,6 +159,8 @@ void PeerLink::sync_setup_() {
   }
   this->on_message('e', [this](const std::string &m) { this->sync_message_(m, false); });
   this->on_message('E', [this](const std::string &m) { this->sync_message_(m, true); });
+  this->on_message('b', [this](const std::string &m) { this->rec_message_(m, false); });
+  this->on_message('B', [this](const std::string &m) { this->rec_message_(m, true); });
 #ifdef USE_PEER_COOK
   if (this->cook_ != nullptr) {
     this->cook_->set_passive_check([this]() { return this->passive(); });
@@ -244,7 +276,13 @@ void PeerLink::sync_message_(const std::string &m, bool snapshot) {
       continue;
     // A change made just now always counts. After being apart: the newer change; neither changed it since they
     // last met (or no clock): the unit in charge.
-    const bool take = !snapshot || epoch > se.changed || (epoch == se.changed && this->passive());
+    RecordInputs in;
+    in.snapshot = snapshot;
+    in.known_here = true;
+    in.local_epoch = se.changed;
+    in.remote_epoch = epoch;
+    in.this_follows = this->passive();
+    const bool take = take_record(in);
     if (take) {
       this->sync_apply_(se, v);
       if (se.changed != epoch) {
@@ -268,10 +306,20 @@ void PeerLink::sync_connected_() {
       sent++;
   }
   this->snapshot_at_ = 0;  // the cook's place goes next (sync_loop_)
+#ifdef USE_PEER_STANDALONE
+  if (this->standalone_ != nullptr) {
+    this->rec_out_.clear();
+    for (auto &k : this->standalone_->sync_all())
+      this->rec_out_.push_back({k.first, k.second, true});
+    for (auto &r : this->recs_)  // cooks deleted here, so the other unit doesn't bring them back
+      if (r.hash == 0 && r.changed != 0) this->rec_out_.push_back({r.kind, r.key, true});
+  }
+#endif
   ESP_LOGI(TAG, "Sent %u settings to the paired unit", unsigned(sent));
 }
 
 void PeerLink::sync_loop_(uint32_t now) {
+  this->rec_loop_(this->peer_online());
 #ifdef USE_PEER_COOK
   if (this->cook_ != nullptr && this->peer_online() && !this->passive() &&
       (this->snapshot_at_ == 0 || now - this->snapshot_at_ >= SNAPSHOT_EVERY_MS)) {
@@ -296,6 +344,112 @@ void PeerLink::sync_save_epochs_() {
     }
   this->epochs_pref_.save(b);
   delete b;
+  auto *r = new RecBlob();  // NOLINT
+  for (auto &x : this->recs_)
+    if (r->n < MAX_RECS) {
+      r->kind[r->n] = x.kind;
+      r->key[r->n] = x.key;
+      r->hash[r->n] = x.hash;
+      r->epoch[r->n] = x.changed;
+      r->n++;
+    }
+  this->recs_pref_.save(r);
+  delete r;
+}
+
+void PeerLink::sync_joined_() {
+  // Joining the other unit: everything here counts as older than what it has (a cook only this unit has stays).
+  for (auto &se : this->sync_ents_)
+    se.changed = 0;
+  for (auto &r : this->recs_)
+    if (r.kind != 'J' && r.kind != 'C') r.changed = 0;
+  this->epochs_dirty_ = true;
+}
+
+PeerLink::SyncRec *PeerLink::rec_(char kind, uint32_t key, bool make) {
+  for (auto &r : this->recs_)
+    if (r.kind == kind && r.key == key) return &r;
+  if (!make) return nullptr;
+  if (this->recs_.size() >= MAX_RECS) {  // make room: the oldest deleted cook, else the oldest replay or cook
+    size_t drop = 0;
+    uint32_t best = UINT32_MAX;
+    for (size_t i = 0; i < this->recs_.size(); i++) {
+      auto &r = this->recs_[i];
+      if (r.kind != 'J' && r.kind != 'C') continue;
+      const uint32_t score = (r.hash == 0 ? 0 : 0x80000000u) | (r.changed >> 1);
+      if (score < best) { best = score; drop = i; }
+    }
+    this->recs_.erase(this->recs_.begin() + drop);
+  }
+  this->recs_.push_back({kind, key, 0, 0});
+  return &this->recs_.back();
+}
+
+void PeerLink::rec_loop_(bool online) {
+#ifdef USE_PEER_STANDALONE
+  if (this->standalone_ == nullptr) return;
+  // What changed on this unit: note when (the newest wins after time apart) and send it if the other is here.
+  for (auto &k : this->standalone_->sync_take_changed()) {
+    std::string b;
+    const bool here = this->standalone_->sync_record(k.first, k.second, b);
+    if (!here && k.first != 'J' && k.first != 'C') continue;  // (the PIN being hashed: marked again)
+    const uint32_t h = here ? content_hash(b) : 0;
+    SyncRec *r = this->rec_(k.first, k.second, here);
+    if (r == nullptr || r->hash == h) continue;  // unchanged, or just taken from the other unit
+    r->hash = h;
+    r->changed = epoch_now();
+    this->epochs_dirty_ = true;
+    if (online) this->rec_out_.push_back({k.first, k.second, false});
+  }
+  if (!online) {
+    this->rec_out_.clear();
+    return;
+  }
+  // Sent a few at a time: a full journal with its replays is about 40 KB.
+  while (!this->rec_out_.empty() && this->tx_backlog_() < 8192) {
+    const RecOut o = this->rec_out_.front();
+    this->rec_out_.erase(this->rec_out_.begin());
+    std::string b;
+    const bool here = this->standalone_->sync_record(o.kind, o.key, b);
+    SyncRec *r = this->rec_(o.kind, o.key, false);
+    if (!here && (o.kind != 'J' && o.kind != 'C')) continue;
+    if (!here && (r == nullptr || r->hash != 0)) continue;  // gone, but not by a deletion this unit knows about
+    std::string m(1, o.kind);
+    put32(m, o.key);
+    put32(m, r != nullptr ? r->changed : 0);
+    m += b;
+    this->send(o.snapshot ? 'B' : 'b', m);
+  }
+#endif
+}
+
+void PeerLink::rec_message_(const std::string &m, bool snapshot) {
+#ifdef USE_PEER_STANDALONE
+  if (this->standalone_ == nullptr || m.size() < 9) return;
+  const char kind = m[0];
+  if (std::strchr("S2APJC", kind) == nullptr) return;
+  const uint32_t key = get32(m.data() + 1), epoch = get32(m.data() + 5);
+  const std::string b = m.substr(9);
+  const bool journal = kind == 'J' || kind == 'C';
+  SyncRec *r = this->rec_(kind, key, false);
+  RecordInputs in;
+  in.snapshot = snapshot;
+  in.journal = journal;
+  in.known_here = r != nullptr;
+  in.local_epoch = r != nullptr ? r->changed : 0;
+  in.remote_epoch = epoch;
+  in.remote_empty = b.empty();
+  in.this_follows = this->passive();
+  if (!take_record(in)) return;
+  if (r == nullptr) r = this->rec_(kind, key, true);
+  const uint32_t h = content_hash(b);
+  if (r->hash != h || (r->hash == 0 && b.empty() && journal)) {
+    r->hash = h;
+    this->standalone_->sync_apply(kind, key, b);
+  }
+  r->changed = epoch;
+  this->epochs_dirty_ = true;
+#endif
 }
 
 }  // namespace peer

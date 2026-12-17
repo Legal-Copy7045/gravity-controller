@@ -621,6 +621,7 @@ void PeerLink::handle_sealed_(Conn &c, const std::string &m) {
     }
     // Paired. The channel already runs on the pairing key and this connection's nonces: carry on with it.
     c.stage = Stage::READY;
+    this->sync_joined_();  // this unit joins the other: its cook and settings are taken over (peer_sync.cpp)
     this->save_paired_(c.peer_id, c.pair_key, c.peer_name);
     this->pair_result_ = "Paired with " + c.peer_name;
     this->heartbeat_(c);
@@ -801,6 +802,11 @@ void PeerLink::forget() {
     this->grill_->set_held_off(false);
   ESP_LOGI(TAG, "Pairing forgotten");
   this->update_status_();
+}
+
+size_t PeerLink::tx_backlog_() {
+  Conn *c = this->ready_();
+  return c == nullptr ? SIZE_MAX : c->tx.size();
 }
 
 bool PeerLink::send(char type, const std::string &payload) {

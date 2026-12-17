@@ -212,6 +212,26 @@ class PeerLink : public Component {
   void sync_message_(const std::string &m, bool snapshot);
   bool i_lead_ties_() const;
   void sync_save_epochs_();
+  void sync_joined_();
+  // The device page's own records (standalone): settings, PIN, plan, AI pitmaster, the journal and its replays.
+  struct SyncRec {
+    char kind;
+    uint32_t key;
+    uint32_t hash{0};     // of the bytes last sent or taken (0: deleted)
+    uint32_t changed{0};  // epoch, as for SyncEnt
+  };
+  struct RecOut {
+    char kind;
+    uint32_t key;
+    bool snapshot;
+  };
+  SyncRec *rec_(char kind, uint32_t key, bool make);
+  void rec_loop_(bool online);
+  void rec_message_(const std::string &m, bool snapshot);
+  size_t tx_backlog_();
+  std::vector<SyncRec> recs_;
+  std::vector<RecOut> rec_out_;
+  ESPPreferenceObject recs_pref_;
   cook_assistant::CookAssistant *cook_{nullptr};
   std::vector<EntityBase *> sync_exclude_;
   std::vector<SyncEnt> sync_ents_;

@@ -470,6 +470,7 @@ void Standalone::loop() {
   this->loop_ha_watch_(now);
   this->loop_watch_(now);
   this->loop_guard_(now);
+  this->sync_loop_();
   if (this->clear_pin_pending_) this->clear_pin();
   // Home Assistant's PIN: hashed on the API task. The queue holds one request: if it's busy, try again next loop.
   if (this->ha_pin_pending_) {
@@ -570,6 +571,9 @@ void Standalone::save_() {
     std::lock_guard<std::recursive_mutex> g(this->lock_);
     copy = this->s_;
     copy2 = this->s2_;
+    this->sync_mark_('S', 0);  // the paired unit sends nothing back when it's what it already has
+    this->sync_mark_('2', 0);
+    this->sync_mark_('P', 0);
   }
   {
     std::unique_lock<std::mutex> gl(this->guard_lock_, std::try_to_lock);  // never wait on the PIN's hashing

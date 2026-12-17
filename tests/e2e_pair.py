@@ -120,11 +120,18 @@ async def main():
         check(await wait_log(garage, r"Found Screen box on the network", 20), "the garage unit finds the box")
         check(await wait_log(box, r"Found Garage controller on the network", 20), "the box finds the garage unit")
 
+        await garage.action("set_food_name", name="Garage food")
+        await box.action("set_food_name", name="Box food")
+
         print("Pairing (one action on the box)")
+        box.since_now()
+        garage.since_now()
         await box.action("pair_first")
         check(await wait_log(box, r"Paired with Garage controller", 10), "the box is paired")
         check(await wait_log(garage, r"Paired with Screen box", 10), "the garage unit is paired")
         check(await wait_log(box, r"Active link: paired unit", 10), "the box reads the grill through the garage unit")
+        check(await wait_log(box, r"SYNCTEST food name \[Garage food\]", 10), "the box takes the garage unit's cook on pairing")
+        check("SYNCTEST food name" not in garage.text(), "the garage unit keeps its own")
 
         print("A command from the box reaches the grill")
         await box.action("set_pit", target=255.0)

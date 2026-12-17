@@ -102,5 +102,20 @@ static constexpr uint32_t HANDBACK_AFTER_MS = 60000;  // the preferred unit onli
 static constexpr uint32_t RELEASE_HOLD_MS = 45000;    // after letting go: the peer's window to connect
 LinkAction link_action(const LinkInputs &in);
 
+/// Keeping the two units' records the same (peer_sync.cpp): whether to take one the other unit sent.
+///  - A change made there just now: always.
+///  - On meeting again (snapshot): a cook (journal entry or replay) this unit never heard of: yes, unless empty;
+///    anything else: the newer change; changed at the same time (or neither changed it since): the unit in charge's.
+struct RecordInputs {
+  bool snapshot{false};
+  bool journal{false};       // a cook or its replay
+  bool known_here{false};    // this unit has (or had) it
+  uint32_t local_epoch{0};
+  uint32_t remote_epoch{0};
+  bool remote_empty{false};  // deleted there
+  bool this_follows{false};  // this unit follows the other (it doesn't hold the grill)
+};
+bool take_record(const RecordInputs &in);
+
 }  // namespace peer
 }  // namespace esphome

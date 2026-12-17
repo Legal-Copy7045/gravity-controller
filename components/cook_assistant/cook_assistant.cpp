@@ -624,8 +624,9 @@ void CookAssistant::tick_second_() {
       js += ",\"lid_opens\":" + std::to_string(this->lid_count_);
       json_num(js.append(","), "lid_cost_min", this->lid_count_ ? this->lid_cost_total_ : NAN, "%.0f");
       js += ",\"history_count\":" + std::to_string(this->history_.count()) + "}";
-      for (auto *tr : this->complete_triggers_)
-        tr->trigger(js);
+      if (!this->passive())  // the unit in charge files it; the journal entry then reaches the other (peer)
+        for (auto *tr : this->complete_triggers_)
+          tr->trigger(js);
       if (this->history_count_ != nullptr)
         this->history_count_->publish_state(this->history_.count());
       if (this->grill_factor_ != nullptr)

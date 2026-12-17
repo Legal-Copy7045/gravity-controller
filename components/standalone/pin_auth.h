@@ -95,6 +95,16 @@ class Guard {
   }
 
   void load(const Stored &s) { this->stored_ = s; }
+  /// The PIN as set on a paired unit (components/peer): a different PIN logs everyone out here too.
+  void adopt(const Stored &s) {
+    if (s.set == this->stored_.set && equal_ct(s.salt, this->stored_.salt, SALT_LEN) &&
+        equal_ct(s.hash, this->stored_.hash, HASH_LEN))
+      return;
+    this->stored_ = s;
+    this->sessions_.clear();
+    this->gen_++;
+    this->first_open_ = false;
+  }
   /// The address that last unlocked with the right PIN (kept across a restart by the caller, so a flood of guessers
   /// right after a restart still can't hold the owner's own device).
   const std::string &trusted() const { return this->trusted_ip_; }

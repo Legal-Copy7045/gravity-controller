@@ -1763,6 +1763,32 @@ static void test_peer() {
     both.i_win_tie = true;
     CHECK(P::link_action(both) == LinkAction::CONNECT);
   }
+  {
+    // Which record wins when the two units meet again.
+    P::RecordInputs in;
+    in.remote_epoch = 100;
+    in.local_epoch = 200;
+    CHECK(P::take_record(in));  // a change sent live always counts
+    in.snapshot = true;
+    in.known_here = true;
+    CHECK(!P::take_record(in));  // this unit's change is newer
+    in.remote_epoch = 300;
+    CHECK(P::take_record(in));  // the other's is newer
+    in.remote_epoch = in.local_epoch = 0;  // no clock, or just paired (this unit joined the other)
+    CHECK(!P::take_record(in));
+    in.this_follows = true;
+    CHECK(P::take_record(in));  // a tie goes to the unit in charge
+    P::RecordInputs cook;
+    cook.snapshot = cook.journal = true;
+    CHECK(P::take_record(cook));  // a cook only the other unit has
+    cook.remote_empty = true;
+    CHECK(!P::take_record(cook));  // ...but not a deletion of one this unit never had
+    cook.remote_empty = false;
+    cook.known_here = true;
+    cook.local_epoch = 500;  // deleted here after the other last changed it
+    cook.remote_epoch = 400;
+    CHECK(!P::take_record(cook));  // stays deleted
+  }
   printf("peer link ok\n");
 }
 static const bool peer_ran = (test_peer(), true);

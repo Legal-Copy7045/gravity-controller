@@ -180,6 +180,15 @@ class Standalone : public Component {
   bool local_only() const { return this->local_only_; }
   static bool is_local_url(const std::string &url);
 
+  // --- a paired unit (components/peer): records kept the same on both (standalone_peer.cpp) ---
+  // Kinds: 'S' settings (notification keys, AI key, location, time zone), '2' the plan and sharing, 'A' the AI
+  // pitmaster, 'P' the PIN (its salted hash), 'J' a journal entry and 'C' its replay (key: the entry's id).
+  using SyncKey = std::pair<char, uint32_t>;
+  std::vector<SyncKey> sync_take_changed();  // what changed here since the last call
+  std::vector<SyncKey> sync_all();           // everything held (journal entries before their replays)
+  bool sync_record(char kind, uint32_t key, std::string &out);  // false: no longer here (a deleted cook)
+  void sync_apply(char kind, uint32_t key, const std::string &bytes);  // empty bytes: deleted there
+
   // --- notifications (called from the cook assistant's on_notify) ---
   /// Should this notification also go out as a Home Assistant event?
   bool send_via_ha() const;
@@ -250,6 +259,12 @@ class Standalone : public Component {
   void loop_cook_(uint32_t now);
   void sample_history_();
   void save_journal_(size_t slot);
+  void sync_mark_(char kind, uint32_t key);  // under lock_
+  void sync_loop_();
+  std::vector<SyncKey> sync_changed_;
+  uint32_t jsync_id_[JOURNAL_SLOTS]{};  // the id each slot last held (a deleted cook is told to the paired unit)
+  bool sync_pin_in_{false};
+  pinauth::Stored sync_pin_{};
   std::string history_json_(int hours);
   std::string journal_json_(bool authed);
   std::string community_json_();
