@@ -314,6 +314,7 @@ html{background:#f2f4f6}
 .gx .fd-p input[type=text]{width:130px}
 .gx .fd-ed .btns{flex:1 1 100%}
 .gx .fd-l{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.gx .fd-l .btn{white-space:nowrap}
 /* step editor: Turbo per step, keep (page.html has the same rules) */
 .gx .pe-turbo{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink-2);cursor:pointer;margin-left:2px;min-height:34px}
 .gx .pe-turbo input{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--page)}
@@ -397,3 +398,11 @@ html{background:#f2f4f6}
 .gx details.je>summary.jsum::-webkit-details-marker{display:none}
 .gx details.je>summary.jsum::after{content:'';position:absolute;right:6px;top:8px;width:8px;height:8px;border:solid var(--ink-2,currentColor);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
 .gx details.je[open]>summary.jsum::after{transform:rotate(-135deg);top:12px}
+/* Program buttons (Pause, Skip step, Stop): full-size taps, and Stop set apart at the far end. */
+.gx #progbtns .btns{gap:12px}
+.gx #progbtns .btn{min-height:44px;padding:0 16px}
+.gx #progbtns .btn:last-child:not(:first-child){margin-left:auto}
+/* The section bar's long label is shortened on a phone so more of the bar fits. */
+@media (max-width:560px){.gx .secbar .lg{font-size:0}.gx .secbar .lg::after{content:attr(data-s);font-size:12.5px}}
+/* Every button is a full-size tap on a phone (44 px), with room between neighbours. */
+@media (max-width:560px){.gx .btn{min-height:44px}.gx .btns{gap:10px}}

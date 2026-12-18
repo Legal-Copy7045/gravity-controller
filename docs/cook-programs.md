@@ -46,8 +46,8 @@ loss of power (not an update or a crash); and the grill came back with its setti
 own button keeps them, so it stays off). Otherwise you get an urgent notification to check the fire and the food, and
 the grill is left as it is. Longer cuts, or with the setting off, the program comes back **paused** at the same step.
 
-**Step editor:** the **Plan** section (*Build the cook → Build it yourself → Adjust the steps*; folded on a phone, where a preset and
-**Start program** are the quick way, and behind **Change the plan** while a program runs) on the Home Assistant panel and on the controller's own page shows the program
+**Step editor:** the **Plan** section (*Program → Build it yourself → Adjust the steps*; folded on a phone, where a preset and
+**Start program** are the quick way, and behind **Change the program** while a program runs) on the Home Assistant panel and on the controller's own page shows the program
 as steps: an action (*Set pit to*, *Hold at*, *Keep food at*, *Notify only*, *Shut down*), *Turbo (full fan)* for the step,
 *Notify when it ends*, the conditions that end the step (*until* …
 *or* …: a food probe reaches or drops to a temperature, optionally held for some minutes; the pit reaches a

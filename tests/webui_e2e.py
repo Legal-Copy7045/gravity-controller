@@ -884,7 +884,7 @@ def program_editor(pg, width, shots):
     pg.wait_for_selector("#ctab-build", timeout=10000)
     if pg.is_visible("#progchg") and not pg.is_visible("#cookform"):  # a program runs: the builder is folded
         pg.click("#progchg")
-    pg.click("#ctab-build")  # Cook → Build the cook → Build it yourself
+    pg.click("#ctab-build")  # Cook → Program → Build it yourself
     if pg.evaluate("innerWidth <= 560"):
         check(pg.evaluate("!document.getElementById('progadj').open"), "on a phone the step editor starts folded (a preset, then Start)")
     pg.evaluate("document.getElementById('progadj').open = true")
