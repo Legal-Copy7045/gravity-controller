@@ -2,6 +2,7 @@
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-18 00:03 | `bf39dc9` | 1.11.2 | full (full check) | 711 | 4 | 21 | 20 | QA-005, QA-006, QA-014, QA-015 | 1 medium, 10 low, 3 info | [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) · [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) |
 | 2026-12-17 17:27 | `3074bec` | 1.10.0 | full (full check) | 697 | 4 | 21 | 18 | QA-005, QA-006, QA-014, QA-015 | 4 low, 3 info | [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) · [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) |
 | 2026-12-17 15:46 | `e84152a` | 1.10.0 | full (full check) | 696 | 4 | 21 | 18 | QA-005, QA-006, QA-014, QA-015 | 2 high, 4 medium, 4 low, 2 info | [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) · [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) |
 | 2026-12-17 13:20 | `a6b62f2` | 1.10.0 | full (full check) | 684 | 4 | 21 | 18 | QA-005, QA-006, QA-014, QA-015 | 1 high, 8 medium, 6 low, 2 info | [regression](https://claude.ai/artifact/UKnpszxrSkYicHpQvX7i5M) · [walkthrough](https://claude.ai/artifact/AzbUgDEn7YQuNKUserYGzg) |

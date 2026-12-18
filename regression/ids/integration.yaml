@@ -1,7 +1,7 @@
 # Stable check IDs for the integration stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: INT-044
+# highest issued: INT-045
 INT-001: "tests.integration.test_automations::test_cook_summary_without_stall_or_pit"
 INT-002: "tests.integration.test_automations::test_plan_refresh_ignores_reconnects"
 INT-003: "tests.integration.test_automations::test_ai_advisor_only_for_a_cook"
@@ -46,3 +46,4 @@ INT-041: "tests.integration.test_smoker::test_display_command_parsing"
 INT-042: "tests.integration.test_smoker::test_direct_action_data"
 INT-043: "tests.integration.test_smoker::test_display_fuel_and_dismiss"
 INT-044: "tests.integration.test_smoker::test_one_box_is_the_same_smoker"
+INT-045: "tests.integration.test_smoker::test_grill_photo_address_sent_to_the_controller"
