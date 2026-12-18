@@ -546,32 +546,39 @@ void PeerLink::handle_(Conn &c, const std::vector<uint8_t> &b) {
         this->close_(c, "the paired unit is already connected");
         return;
       }
-    // One request waits at a time. Two claiming the same unit: there's no telling which is real, so neither stays.
+    // Two requests claiming the same unit: there's no telling which is real, so neither stays. Checked first, so a
+    // second request in the waiting one's name is always refused with it, however soon it comes.
+    for (auto &o : this->conns_) {
+      if (&o == &c || o.stage != Stage::PAIR_ANSWER || o.peer_id != c.peer_id)
+        continue;
+      this->send_sealed_(o, "ntwo requests came in this unit's name: ask again");
+      this->close_(o, "two pairing requests in one name");
+      this->close_(c, "two pairing requests in one name");
+      this->pair_result_ = "Two pairing requests said they were " + c.peer_name +
+                           ": both refused. Ask again from " + c.peer_name + ".";
+      ESP_LOGW(TAG, "%s", this->pair_result_.c_str());
+      this->set_status_(this->pair_result_);
+      return;
+    }
+    // A key exchange costs time: one request every few seconds, checked before a waiting request is touched (so a
+    // stream of requests can't keep breaking a real one).
+    const uint32_t now = millis();
+    if (this->pair_attempt_at_ != 0 && now - this->pair_attempt_at_ < PAIR_EVERY_MS) {
+      not_taken("busy: try again in a few seconds");
+      return;
+    }
+    // One request waits at a time.
     for (auto &o : this->conns_) {
       if (&o == &c || (o.stage != Stage::PAIR_REVEAL && o.stage != Stage::PAIR_ANSWER))
         continue;
-      if (o.stage == Stage::PAIR_REVEAL) {  // a request that never showed its key doesn't hold the place
+      if (o.stage == Stage::PAIR_REVEAL) {
+        // A request that hasn't shown its key (a real unit sends it at once after 'B', and this one is at least
+        // PAIR_EVERY_MS old) doesn't hold the place.
         std::memset(o.eph_priv, 0, 32);
         this->close_(o, "pairing request not finished");
         continue;
       }
-      if (o.peer_id == c.peer_id) {
-        if (o.stage == Stage::PAIR_ANSWER)
-          this->send_sealed_(o, "ntwo requests came in this unit's name: ask again");
-        this->close_(o, "two pairing requests in one name");
-        this->close_(c, "two pairing requests in one name");
-        this->pair_result_ = "Two pairing requests said they were " + c.peer_name +
-                             ": both refused. Ask again from " + c.peer_name + ".";
-        ESP_LOGW(TAG, "%s", this->pair_result_.c_str());
-        this->set_status_(this->pair_result_);
-        return;
-      }
       not_taken("another pairing request is waiting there");
-      return;
-    }
-    const uint32_t now = millis();
-    if (this->pair_attempt_at_ != 0 && now - this->pair_attempt_at_ < PAIR_EVERY_MS) {
-      not_taken("busy: try again in a few seconds");  // a key exchange costs time: one request every few seconds
       return;
     }
     this->pair_attempt_at_ = now ? now : 1;

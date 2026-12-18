@@ -2,6 +2,7 @@
 // The grill photo kept on the controller (standalone_photo.cpp): the parts that are plain C++, unit tested in
 // tests/test_core.cpp. Which bytes count as a photo, which address the controller may fetch Home Assistant's from, and
 // how it travels to a paired unit in pieces (and is put together again, checked whole before it's kept).
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -31,15 +32,49 @@ inline const char *image_type(const std::string &b) {
   return nullptr;
 }
 
-// Home Assistant's photo at a home-network address: http(s), a local host (local_url.h: a private address or a
-// home-network name; never credentials), Home Assistant's photo path, nothing odd in it.
+// Home Assistant's photo at a home-network address, and nothing else: http(s); a host[:port] of letters, digits, dots
+// and hyphens that local_url.h counts as local (a private address or a home-network name; no credentials); the path
+// exactly /api/smoker/grill_photo/image/<32 hex>; and only the query parameters v, c and size, with plain values.
 inline bool ha_url_ok(const std::string &url) {
-  if (url.size() > 255 || !(url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0)) return false;
-  for (char c : url)
-    if (static_cast<unsigned char>(c) <= ' ' || c == '#' || c == '\\' || static_cast<unsigned char>(c) >= 0x7f) return false;
-  if (!local_url::is_local(url)) return false;
-  const size_t a = url.find("://") + 3, p = url.find('/', a);
-  return p != std::string::npos && url.compare(p, sizeof(HA_PATH) - 1, HA_PATH) == 0;
+  if (url.size() > 255) return false;
+  size_t a;
+  if (url.rfind("http://", 0) == 0) a = 7;
+  else if (url.rfind("https://", 0) == 0) a = 8;
+  else return false;
+  const size_t p = url.find('/', a);
+  if (p == std::string::npos || p == a) return false;
+  const std::string auth = url.substr(a, p - a);
+  const size_t colon = auth.find(':');
+  const std::string host = auth.substr(0, colon), port = colon == std::string::npos ? "" : auth.substr(colon + 1);
+  if (host.empty() || host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") !=
+                          std::string::npos)
+    return false;
+  if (colon != std::string::npos &&
+      (port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos))
+    return false;
+  if (!local_url::is_local(url.substr(0, p))) return false;
+  constexpr size_t L = sizeof(HA_PATH) - 1;
+  if (url.compare(p, L, HA_PATH) != 0) return false;
+  const size_t k = p + L, q = k + 32;
+  if (url.size() < q) return false;
+  for (size_t i = k; i < q; i++)
+    if (!std::isxdigit(static_cast<unsigned char>(url[i])) || std::isupper(static_cast<unsigned char>(url[i])))
+      return false;
+  if (url.size() == q) return true;
+  if (url[q] != '?') return false;
+  size_t i = q + 1;
+  while (true) {  // name=value pairs: v, c or size, each value [0-9a-z]+
+    const size_t amp = url.find('&', i), end = amp == std::string::npos ? url.size() : amp;
+    const std::string pair = url.substr(i, end - i);
+    const size_t eq = pair.find('=');
+    if (eq == std::string::npos) return false;
+    const std::string name = pair.substr(0, eq), value = pair.substr(eq + 1);
+    if (name != "v" && name != "c" && name != "size") return false;
+    if (value.empty() || value.size() > 20 || value.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyz") != std::string::npos)
+      return false;
+    if (amp == std::string::npos) return true;
+    i = amp + 1;
+  }
 }
 
 inline uint32_t pieces_for(uint32_t size) { return size ? uint32_t((size + PIECE - 1) / PIECE) : 1; }

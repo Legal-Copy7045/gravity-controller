@@ -1784,7 +1784,7 @@ function renderSources() {
       (ha && txtE ? haPicker(i + 1, val(txtE) || '') : ha ? pkgNote('Reading a Home Assistant thermometer') : '');
   }).join('');
   const conn = val(E('H5198 connected', ['binary_sensor'])), rssi = num(E('H5198 signal', ['sensor']));
-  put('sources', rows ? `<p class="small muted" style="margin:0 0 6px">Which probe each food reads: "Edit food" on its Food card (Plan › Foods)<span class="sbasic">, under Advanced</span>.</p>` + rows +
+  put('sources', rows ? `<p class="small muted" style="margin:0 0 6px">Which probe each food reads: "Edit food" on its Food card, or in Plan › Foods<span class="sbasic">, under Advanced</span>.</p>` + rows +
     `<div class="btns adv"><button type="button" class="btn" onclick="act.toFoods()">Go to Foods</button></div><div class="small muted" style="margin-top:8px">${EXP('Direct H5198 readings follow Home Assistant\'s Govee decoder but haven\'t been checked against the display on a real cook yet.')} H5198 direct: ${conn === 'on' ? 'receiving' + (rssi != null ? ' (' + fmt(rssi) + ' dBm)' : '') : 'not heard'}.
     Grill probes keep their targets in step with the grill. Everything except <em>Home Assistant</em> sources keeps working without Home Assistant.</div>` : '<div class="empty">This controller has fixed probes.</div>');
 }
@@ -1867,6 +1867,7 @@ function renderFuel() {
   const basis = val(E('Charcoal estimate basis', ['sensor']));
   const modes = [['check', 'Level now'], ['refill', 'Topped up to'], ['end', 'Finished with']];
   const fr = fuelMode === 'end' ? [[0, 'Empty'], [12.5, '⅛'], [25, '¼'], [50, '½'], [75, '¾']] : [[25, '¼'], [50, '½'], [75, '¾'], [100, 'Full']];
+  const ml = (modes.find(m => m[0] === fuelMode) || modes[0])[1];  // the buttons say which: "Level now: ¼"
   put('fuelcard', `<h3>Hopper ${typeS ? `<select onchange="act.fuelType(this.value)">${(typeS.attributes.options || []).map(o => `<option ${typeS.state === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : ''}</h3>
     ${lvl != null ? `<div class="eta"><span class="t">${fmt(lvl)}%</span><span class="muted small">${left != null ? fmt(left, 1) + ' ' + esc(unitOf(E('Charcoal left', ['sensor']))) + ' · ' : ''}${hrs != null ? '~' + fmt(hrs, 1) + ' h left' : ''}</span>${isExp(basis) ? EXP(basis) : ''}</div>
       <div class="gauge"><i class="${lvl < 25 ? 'low' : ''}" style="width:${Math.max(0, Math.min(100, lvl))}%"></i></div>
@@ -1876,7 +1877,7 @@ function renderFuel() {
       : '<p class="small muted" style="margin:4px 0">Tell it how full the hopper is when you light it; it estimates the burn from there and learns your grill.</p>'}
     <div class="seg fuelmode" style="margin-top:8px;flex-wrap:wrap">${modes.map(([k, l]) => `<button aria-pressed="${fuelMode === k}" onclick="act.fuelMode('${k}')">${l}</button>`).join('')}</div>
     <p class="small muted fuelhint" style="margin:6px 0 0">${FUEL_HINT[fuelMode]}</p>
-    <div class="fracs">${fr.map(([v, l]) => `<button class="btn" onclick="act.fuel(${v})">${l}</button>`).join('')}</div>
+    <div class="fracs" role="group" aria-label="${ml}">${fr.map(([v, l]) => `<button class="btn" onclick="act.fuel(${v})" aria-label="${ml}: ${l}" title="${ml}: ${l}">${l}</button>`).join('')}</div>
     ${supplyRows()}`);
 }
 
@@ -2310,7 +2311,8 @@ function renderDiag() {
   put('foot', 'Smoker' + (ok(ctl) ? ' · controller ' + esc(ctl) : '') + (integ ? ' · integration ' + esc(integ) : ''));
   // Basic's Setup: Connection and this (the rest is under Advanced).
   const rp = resumeRow();
-  put('setbasic', rp ? `<section class="tc"><h3>Power cut</h3>${rp}</section>` : '');
+  const more = `<section class="tc"><h3>More settings</h3><div class="row"><span>Notifications, weather, the AI, the grill photo and maintenance are under Advanced.</span><button type="button" class="btn" onclick="SECT.mode(false)">Switch to Advanced</button></div></section>`;
+  put('setbasic', (rp ? `<section class="tc"><h3>Power cut</h3>${rp}</section>` : '') + more);
 }
 // "Resume after a power cut" (firmware 1.4.0+): in Maintenance, and on its own in Basic's Setup.
 function resumeRow() {

@@ -33,7 +33,7 @@
   where: [docs/security.md, docs/standalone.md]
   code: ["components/standalone/*"]
 - id: CLM-009
-  claim: The controller's outgoing requests use HTTPS with certificate checks, follow no redirects, cap answers at 64 KB and parse JSON only.
+  claim: The controller's outgoing requests to the internet (notifications, AI, weather, sharing) use HTTPS with certificate checks, follow no redirects, cap answers at 64 KB and parse JSON only; its one home-network request, Home Assistant's grill photo, follows no redirects, is capped at 128 KB and kept only if it is a JPEG, PNG or WebP.
   where: [docs/security.md]
   code: ["components/standalone/*", "components/cook_assistant/*"]
 - id: CLM-010

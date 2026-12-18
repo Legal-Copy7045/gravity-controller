@@ -17,9 +17,11 @@ import hmac
 import json
 import logging
 import math
+import os
 import re
 import secrets
 import shutil
+import threading
 import time
 import uuid
 from datetime import timedelta
@@ -645,22 +647,30 @@ def small_copy(body: bytes) -> tuple[bytes, str]:
         side = int(side * 0.75)
 
 
+_SMALL_LOCK = threading.Lock()
+
+
 def _small_grill_photo(photo: Path) -> Path:
     """The small copy beside the photo (grill.small-v2.jpg or .webp), made again whenever the photo is newer or the copy
-    was made the old way (blocking)."""
+    was made the old way (blocking). One at a time (two units can ask together), written to a temporary file and moved
+    into place, so a request never reads a half-written copy."""
     name = f"grill.small-v{SMALL_VERSION}."
-    for small in photo.parent.glob(name + "*"):
-        try:
-            if small.stat().st_mtime >= photo.stat().st_mtime:
-                return small
-        except OSError:
-            pass
-    data, ext = small_copy(photo.read_bytes())
-    for old in photo.parent.glob("grill.small*"):
-        old.unlink(missing_ok=True)
-    small = photo.parent / f"{name}{ext}"
-    small.write_bytes(data)
-    return small
+    with _SMALL_LOCK:
+        for small in photo.parent.glob(name + "*"):
+            try:
+                if small.stat().st_mtime >= photo.stat().st_mtime:
+                    return small
+            except OSError:
+                pass
+        data, ext = small_copy(photo.read_bytes())
+        small = photo.parent / f"{name}{ext}"
+        tmp = photo.parent / f".{name}{ext}.tmp"
+        tmp.write_bytes(data)
+        os.replace(tmp, small)
+        for old in photo.parent.glob("grill.small*"):
+            if old != small:
+                old.unlink(missing_ok=True)
+        return small
 
 
 def _local_photo_url(base: str, url: str) -> str:
@@ -725,7 +735,10 @@ async def async_send_grill_photo(hass, *_args) -> None:
         return  # Home Assistant doesn't know its home-network address: nothing the controller may fetch
     value = _local_photo_url(base, url) if url else ""
     for eid in targets:
-        cur = hass.states.get(eid).state or ""
+        st = hass.states.get(eid)
+        if st is None:
+            continue  # gone while the address was worked out
+        cur = st.state or ""
         if cur == value or (not value and PHOTO_PATH not in cur):
             continue
         try:

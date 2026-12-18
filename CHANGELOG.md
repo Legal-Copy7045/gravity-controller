@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.11.3] - 2026-12-18
+
+Fixes from the full check of 1.11.2.
+
+### Security
+- **The controller checks Home Assistant's photo address exactly.** It used to check only the start of the path, so a
+  `?` before the path or `..` in it could point the fetch at another address on the home network. Now it accepts only
+  a plain home-network host and port, the path `/api/smoker/grill_photo/image/<key>`, and the `v`, `c` and `size`
+  settings.
+- The home-network rule (the photo fetch and "local only") no longer counts a dotless host starting with a digit, such
+  as `0x08080808`, as a home-network name: the network stack reads it as an internet address.
+- Pairing two units: a stream of pairing requests from another device can no longer keep cancelling a real request.
+  The "one request every few seconds" limit is now checked before a waiting request is closed; two requests in one
+  unit's name are still both refused, however close together.
+- docs/security.md and CLM-009 now describe the photo fetch: no redirects, at most 128 KB, kept only if it is a JPEG,
+  PNG or WebP.
+
+### Fixed
+- Controller: an error from the photo upload on its page (for example "Not a photo") came back garbled. It now comes
+  back as a proper message.
+- Controller: a photo fetch dropped because too many requests were waiting no longer stops photo fetches until a
+  restart. It is tried again in 10 minutes.
+- Controller: a stored photo that can't be loaded at start-up is fetched again from Home Assistant.
+- Controller page: a photo the browser can't show now falls back to Home Assistant's photo, then to the drawing.
+- Home Assistant: sending the photo's address no longer fails when a unit disappears while it runs. Two units asking
+  for the small copy at the same moment no longer get in each other's way.
+
+### Changed
+- Setup on both dashboards: Basic now has a "More settings" row with a button to switch to Advanced. "Go to Foods" on
+  the controller page opens Plan › Foods, as it already did on Home Assistant's dashboard. The charcoal buttons say
+  what they log, for example "Level now: ¼".
+
 ## [1.11.2] - 2026-12-17
 
 ### Fixed

@@ -253,7 +253,9 @@ async def test_journal_flow(hass: HomeAssistant, hass_client, hass_client_no_aut
     assert small.status == 200 and sb.startswith(b"\xff\xd8\xff") and len(sb) <= 120 * 1024, (small.status, len(sb))
     si = Image.open(io.BytesIO(sb))
     assert max(si.size) <= 960 and si.format == "JPEG", si.size
-    assert (await anon.get(nurl.split("?")[0][:-1] + "0?size=small")).status == 404  # still only at its address
+    base = nurl.split("?")[0]
+    other = base[:-1] + ("1" if base.endswith("0") else "0")  # one character off (never the same address)
+    assert (await anon.get(other + "?size=small")).status == 404  # still only at its address
     # A photo with a transparent background stays transparent (WebP), so the controller's page shows no white box.
     clear = Image.new("RGBA", (1600, 1000), (0, 0, 0, 0))
     clear.paste(Image.frombytes("RGB", (800, 500), os.urandom(800 * 500 * 3)), (400, 250))
@@ -837,6 +839,11 @@ async def test_grill_photo_address_sent_to_the_controller(hass: HomeAssistant, h
 
     from custom_components.smoker.journal import async_send_grill_photo
 
+    import shutil
+    from pathlib import Path
+
+    # The test config folder is shared between tests: start with no grill photo whatever an earlier test left.
+    shutil.rmtree(Path(hass.config.path("smoker", "photos")), ignore_errors=True)
     await _setup(hass, tmp_path)
     await hass.config.async_update(internal_url="http://192.168.1.20:8123")
     ents = er.async_get(hass)
@@ -866,6 +873,10 @@ async def test_grill_photo_address_sent_to_the_controller(hass: HomeAssistant, h
     calls.clear()
     await async_send_grill_photo(hass)
     assert calls == []  # already there: nothing sent again
+    hass.states.async_remove("text.smoker_grill_photo_url")  # a unit going away while the address is worked out
+    await async_send_grill_photo(hass)
+    assert calls == []
+    hass.states.async_set("text.smoker_grill_photo_url", want)
 
     assert (await client.delete("/api/smoker/grill_photo")).status == 200
     await hass.async_block_till_done()

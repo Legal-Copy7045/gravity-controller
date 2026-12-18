@@ -76,3 +76,7 @@
   check: "The controller's own page shows the grill photo with Home Assistant stopped: uploaded on the page, or copied from the Smoker dashboard; it survives a restart and reaches a paired unit"
   steps: "Upload a cut-out (transparent) photo on the Smoker dashboard; within a few minutes, without opening anything else, Setup > Grill photo on the controller says 'Copied from the Smoker dashboard' and the grill shows it without a white box. Stop Home Assistant (or open the page away from it): the grill shows the photo. Restart the controller: still there. With a paired unit, its page shows the same photo within a minute. Upload a different photo on the controller's page: it replaces it."
   last: "not done yet"
+- key: controller restarts with a grill photo stored
+  check: "With a grill photo kept on the controller, it comes back after a restart and after a firmware update (Home Assistant shows it within a couple of minutes, its page shows the photo)"
+  steps: "With a photo under Setup > Grill photo, press Restart on the controller's page (or install a firmware update): within two minutes Home Assistant shows the controller again and its page shows the photo. Also unplug it for 10 seconds and plug it back in."
+  last: "failed on 1.11.1 (the controller stayed offline after the update: the photo was loaded into internal RAM at start-up); fixed in 1.11.2, not yet checked on the device"
