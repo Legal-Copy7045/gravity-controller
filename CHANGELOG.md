@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.12.0] - 2026-12-18
+
+Both dashboards, from the walkthrough of 1.11.3.
+
+### Changed
+- **One "Add food".** Plan › Foods has one "Add food" button; when the AI can read labels it offers "Read a label
+  (photo)" or "Type it in". A probe that's reading but isn't on a food yet offers "New food" (no second "Add food").
+- **"Program" instead of "Build the cook".** Plan's second step is now "Program" (the temperature steps), and its
+  button while a program runs is "Change the program".
+- **Bigger program buttons.** Pause, Skip step and Stop are full-size taps with more room between them, and Stop sits
+  at the far end, away from the others.
+- **Phones: less to scroll past.** On the Home Assistant dashboard the hero's cook details (how steady the pit held,
+  the last lid opening, the weather and Coming up) fold behind one line on a phone, so the section bar comes up
+  sooner; they stay open on a wider screen. The section bar says "Temps" on a phone so more of it fits.
+- **Phones: full-size buttons.** Every button on both dashboards is at least 44 px tall on a phone.
+- **Back from Setup returns you where you were** on the cook page, not to the top.
+- Controller page: when its firmware can't take a cook program, Plan's Program step shows only that reason and the way
+  to update (no tabs or AI prompt).
+
 ## [1.11.3] - 2026-12-18
 
 Fixes from the full check of 1.11.2.

@@ -265,18 +265,18 @@ def editor_text(fr):
 
 
 def open_plan(fr):
-    """While a program runs the cook builder is folded behind "Change the plan": open it."""
+    """While a program runs the cook builder is folded behind "Change the program": open it."""
     if fr.is_visible("#progchg") and not fr.is_visible("#cookform"):
         fr.click("#progchg")
 
 
 def program_editor(pg, fr):
-    """The step editor in Plan → Build the cook → Build it yourself."""
+    """The step editor in Plan → Program → Build it yourself."""
     fails = []
     fr.evaluate("document.activeElement && document.activeElement.blur()")
-    # A program is running: the cook builder is folded behind "Change the plan", and only Pause, Skip and Stop show.
+    # A program is running: the cook builder is folded behind "Change the program", and only Pause, Skip and Stop show.
     if not fr.is_visible("#progchg") or fr.is_visible("#cookform"):
-        fails.append("program editor: the builder isn't folded behind Change the plan while a program runs")
+        fails.append("program editor: the builder isn't folded behind Change the program while a program runs")
     btns = fr.inner_text("#progbtns")
     if "Start program" in btns or "Stop" not in btns:
         fails.append(f"program buttons while running: {btns!r}")
@@ -501,7 +501,7 @@ def hero_and_cook(pg, fr):
     for n in (1, 3):
         set_state(pg, f"text.smoker_food_{n}_name", "")
         set_state(pg, f"text.smoker_food_{n}_spot", "")
-    # Build the cook: Plan with AI and Build it yourself are tabs over one stages list.
+    # Program: Plan with AI and Build it yourself are tabs over one stages list.
     open_plan(fr)
     fr.click("#ctab-ai")
     if not fr.is_visible("#plantext") or fr.is_visible("#progedit") or fr.evaluate("document.getElementById('ctab-ai').getAttribute('aria-selected')") != "true":
@@ -800,6 +800,11 @@ def main():
                 pg.goto("file://" + hp)
                 time.sleep(2.5)
                 fr = next(f for f in pg.frames if f.url.startswith("about:srcdoc"))
+                # The hero's details fold behind one line on a phone and are open (no toggle) on wider screens.
+                hm = fr.evaluate("() => { const d = document.getElementById('heromore'); return d ? [d.open, getComputedStyle(d.querySelector('summary')).display] : null; }")
+                if hm != ([False, "flex"] if name == "phone" else [True, "none"]):
+                    failures.append(f"{scheme}/{name}: hero details fold: {hm!r}")
+                fr.evaluate("() => { const d = document.getElementById('heromore'); if (d) d.open = true; }")
                 checks = {
                     "pit": fr.inner_text("#pitbig"),
                     "herofacts": fr.inner_text("#herofacts"),
@@ -894,6 +899,9 @@ def main():
                 if "Bluetooth signal" not in cc or "-67 dBm · good" not in cc or "-44 dBm · strong" not in cc:
                     failures.append(f"{scheme}/{name}: signal rows: {cc[:300]!r}")
                 # What's cooking: one photo button for any number of labels.
+                # (behind the one "Add food": it offers the photo or typing it in)
+                fr.evaluate("() => { const b = document.querySelector('#scancard [data-fa=pick]'); if (b) b.click(); }")
+                fr.wait_for_timeout(300)
                 sc = fr.evaluate("""() => [...document.querySelectorAll('#scancard input[type=file]')].map(i => [i.hasAttribute('capture'), i.multiple, i.closest('label') && i.closest('label').innerText.trim()])""")
                 if sc != [[False, True, "Read a label (photo)"]]:  # (one button: the phone offers camera or library)
                     failures.append(f"{scheme}/{name}: scan inputs: {sc!r}")

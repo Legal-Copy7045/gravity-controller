@@ -326,6 +326,7 @@ details.je[open]>summary.jsum::after{transform:rotate(-135deg);top:12px}
 .fd-p input[type=text]{width:130px}
 .fd-ed .btns{flex:1 1 100%}
 .fd-l{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fd-l .btn{white-space:nowrap}
 /* Walkthrough fixes (1.5.0): see the device page's ui.css for the same set. */
 .jnote{display:flex;flex-direction:column;gap:3px;margin-top:8px}
 .jnote textarea{width:100%;resize:vertical;min-height:56px}
@@ -394,6 +395,17 @@ html:not(.basic) .sbasic,.sbasic:empty{display:none}
   .choose{display:grid;grid-template-columns:1fr 1fr}
   .choose button{font-size:13.5px;padding:8px}
 }
+/* The hero's details: one folded line on a phone, always open (no toggle) on wider screens. */
+.hero-more>summary{cursor:pointer;color:var(--page);font-weight:600;margin-top:8px;min-height:32px;display:flex;align-items:center}
+@media (min-width:561px){.hero-more>summary{display:none}}
+/* The section bar's long label is shortened on a phone so more of the bar fits. */
+@media (max-width:560px){.secbar .lg{font-size:0}.secbar .lg::after{content:attr(data-s);font-size:12.5px}}
+/* Every button is a full-size tap on a phone (44 px), with room between neighbours. */
+@media (max-width:560px){.btn{min-height:44px}.btns{gap:10px}}
+/* Program buttons (Pause, Skip step, Stop): full-size taps, and Stop set apart at the far end. */
+#progbtns .btns{gap:12px}
+#progbtns .btn{min-height:44px;padding:0 16px}
+#progbtns .btn:last-child:not(:first-child){margin-left:auto}
 </style>
 </head>
 <body>
@@ -410,16 +422,18 @@ html:not(.basic) .sbasic,.sbasic:empty{display:none}
       <div class="chips" id="chips"></div>
       <div id="herotgt"></div>
       <p class="sub small adv" id="gstatus" style="margin-top:8px"></p>
+      <!-- on a phone the cook's details fold behind one line, so the section bar comes up sooner (open on wider screens) -->
+      <details class="hero-more" id="heromore" open><summary class="small">How it's going · coming up</summary>
       <p class="small hero-facts" id="herofacts"></p>
       <div class="hero-next adv"><span class="l">Coming up</span>
-        <div id="heronext" class="next"><span class="muted small">No food on the grill yet.</span></div></div>
+        <div id="heronext" class="next"><span class="muted small">No food on the grill yet.</span></div></div></details>
     </div>
     <div class="pic grillpic" id="grillpic" aria-label="The grill, live"></div>
   </header>
 
   <!-- section bar: sticks to the top, marks the section in view (script: "section bar") -->
   <nav class="secbar" id="secbar" aria-label="Sections on this page">
-    <a href="#food"><svg class="ic"><use href="#i-food"/></svg>Food</a><a href="#charcoal"><svg class="ic"><use href="#i-hopper"/></svg>Charcoal</a><a href="#temps"><svg class="ic"><use href="#i-chart"/></svg>Temperatures</a><a href="#ai"><svg class="ic"><use href="#i-flame"/></svg>AI</a><a href="#cook"><svg class="ic"><use href="#i-plan"/></svg>Plan</a><a href="#journal-sec"><svg class="ic"><use href="#i-book"/></svg>Journal</a>  </nav>
+    <a href="#food"><svg class="ic"><use href="#i-food"/></svg>Food</a><a href="#charcoal"><svg class="ic"><use href="#i-hopper"/></svg>Charcoal</a><a href="#temps"><svg class="ic"><use href="#i-chart"/></svg><span class="lg" data-s="Temps">Temperatures</span></a><a href="#ai"><svg class="ic"><use href="#i-flame"/></svg>AI</a><a href="#cook"><svg class="ic"><use href="#i-plan"/></svg>Plan</a><a href="#journal-sec"><svg class="ic"><use href="#i-book"/></svg>Journal</a>  </nav>
 
   <div class="sect" id="food" data-sect="food">
     <h2 class="sec"><svg class="ic"><use href="#i-food"/></svg>Food <small id="foodsub"></small></h2>
@@ -1096,7 +1110,7 @@ window.act = {
   },
   wrap(key) { const p = PROBES.find(x => x.key === key); const e = E(p.label + ' wrapped', ['switch']); e && H().call('switch', 'toggle', e).catch(fail); },
   preset(v) { progEd.state.touched = false; progEd.state.mode = 'steps'; progEd.state.sent = null; const e = E('Program preset', ['select']); e && H().call('select', 'select_option', e, { option: v }).then(() => toast('Preset loaded')).catch(fail); },
-  // Build the cook: Plan with AI or Build it yourself (`open`: show the controller's program as steps).
+  // Program: Plan with AI or Build it yourself (`open`: show the controller's program as steps).
   chgPlan() { formOpen = !formOpen; renderProgram(); },
   cookTab(t, open) {
     cookTab = t; try { localStorage.setItem('smoker-cook-tab', t); } catch (e) { /* not remembered */ }
@@ -1576,7 +1590,7 @@ function renderControl() {
     <p class="muted small" style="margin:8px 0 0">Wi-Fi is optional: readings and control work over Bluetooth.</p>`);
 }
 
-// Cook → "Build the cook": two ways to the same stages. "Plan with AI" (the package's plan script writes a program and
+// Plan → "Program": two ways to the same stages. "Plan with AI" (the package's plan script writes a program and
 // loads it) and "Build it yourself" (presets and the step editor: shared block above, its own redraws, so edits survive
 // live updates). A plan from the AI opens in the step editor. Below both: the program's state and the run buttons.
 // "Local only (no internet)" on the controller: the AI isn't asked (the package's scripts stop too).
@@ -1595,14 +1609,14 @@ let cookTab = null, aiSeen = null, fromAI = false, formOpen = false;  // the tab
 // last changed; the stages shown came from it
 try { cookTab = localStorage.getItem('smoker-cook-tab'); } catch (e) { /* private window: not remembered */ }
 const stepNo = n => `<span class="ck-n" aria-hidden="true">${n}</span>`;
-// While a program runs the cook builder folds behind "Change the plan"; on a phone the step editor starts folded
+// While a program runs the cook builder folds behind "Change the program"; on a phone the step editor starts folded
 // under "Adjust the steps" (a preset and Start are the quick way), and opens for the AI's plan or unsent edits.
 const PHONE = () => !!(window.matchMedia && matchMedia('(max-width:560px)').matches);
 function planFold(busy) {
   if (!busy) formOpen = false;
   const form = $('cookform'); if (form) form.hidden = busy && !formOpen;
   const chg = $('progchg');
-  if (chg) { chg.hidden = !busy; chg.textContent = formOpen ? 'Hide the plan' : 'Change the plan'; chg.setAttribute('aria-expanded', String(!!formOpen)); }
+  if (chg) { chg.hidden = !busy; chg.textContent = formOpen ? 'Hide the program' : 'Change the program'; chg.setAttribute('aria-expanded', String(!!formOpen)); }
   const adj = $('progadj');
   if (adj && !adj.dataset.set) { adj.dataset.set = '1'; adj.open = !PHONE(); }
   if (adj && (fromAI || progEd.state.touched)) adj.open = true;
@@ -1633,7 +1647,7 @@ function renderProgram() {
     const b = $('ctab-' + k); if (b) { b.setAttribute('aria-selected', String(tab === k)); b.tabIndex = tab === k ? 0 : -1; }
     const pane = $(id); if (pane) pane.hidden = tab !== k;
   });
-  put('proghead', `<span>${stepNo(2)}Build the cook</span><span class="chip ${running ? 'ok' : paused ? 'warn' : ''}">${esc(st)}</span>`);
+  put('proghead', `<span>${stepNo(2)}Program</span><span class="chip ${running ? 'ok' : paused ? 'warn' : ''}">${esc(st)}</span>`);
   put('progfrom', fromAI ? '<p class="small ck-from">The AI\'s plan, as stages: change them if you like (then Load), and Start. <button class="btn" onclick="act.cookTab(\'ai\')">See the plan</button></p>' : '');
   put('progpreset', preset ? `<div class="row ck-preset"><span>Start from a preset</span><select aria-label="Start from a preset" onchange="act.preset(this.value)">${opts.map(o => `<option ${preset.state === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>` : '');
   renderPlanAI();
@@ -2340,7 +2354,7 @@ async function loadChart() {
 // stay out of sight. The page passes `env`: slots() -> [{n, label, color, has: {name, spot, tgt}, name, spot, prof, profs,
 // weight, wUnit, src, srcs, t, tgt}], set(n, field, value) -> Promise (field: name|spot|prof|weight|src|tgt), tu (the
 // temperature unit), toast(text), draw() (draw the list again).
-const FOODS = { open: 0, fresh: new Set() };
+const FOODS = { open: 0, fresh: new Set(), pick: false };  // pick: the one 'Add food' shows its two ways (photo or by hand)
 const foodUsed = s => !!(s.name || (s.prof && !/^(Auto|unknown|unavailable)$/i.test(s.prof)) || (s.weight || 0) > 0 || FOODS.fresh.has(s.n));
 function foodGroups(slots) {
   const out = [], by = {};
@@ -2393,8 +2407,10 @@ function foodsHTML(env, more) {
       you're cooking: its cut and weight give it a finish time. One food can have several probes (a turkey's breast and thigh).</p>`}
     ${loose.map(s => `<div class="fd fd-l"><span class="small muted">${e(s.label)}${s.src && s.src !== s.label ? ' (' + e(s.src) + ')' : ''} reads ${Math.round(s.t)}${e(tu)}, not on a food yet</span>
       <span class="btns" style="margin:0">${s.has.name ? groups.slice(0, 3).map(g => `<button class="btn" data-fa="join" data-n="${s.n}" data-to="${g.first.n}">Add to ${e(g.title)}</button>`).join('') : ''}
-      <button class="btn" data-fa="take" data-n="${s.n}">${groups.length && s.has.name ? 'New food' : 'Add food'}</button></span></div>`).join('')}
-    <div class="btns"><button class="btn" data-fa="add">Add food</button>${more || ''}</div></div>`;
+      <button class="btn" data-fa="take" data-n="${s.n}">New food</button></span></div>`).join('')}
+    ${more ? `<div class="btns"><button class="btn" data-fa="pick" aria-expanded="${FOODS.pick}">Add food</button></div>
+      ${FOODS.pick ? `<div class="btns fd-pick" role="group" aria-label="How to add it">${more}<button class="btn" data-fa="add">Type it in</button></div>` : ''}`
+      : `<div class="btns"><button class="btn" data-fa="add">Add food</button></div>`}</div>`;
 }
 // What goes on the slots a food uses (cleared: name, spot, cut, weight; the probe and target stay as they are).
 async function foodClear(env, s) {
@@ -2405,6 +2421,8 @@ async function foodClear(env, s) {
 }
 async function foodAct(env, el) {
   const a = el.dataset.fa, n = +el.dataset.n || 0, slots = env.slots(), g = foodGroups(slots).find(x => x.slots.some(s => s.n === n));
+  if (a === 'pick') { FOODS.pick = !FOODS.pick; return env.draw(); }
+  FOODS.pick = false;
   if (a === 'edit') { FOODS.open = n; return env.draw(); }
   if (a === 'done') { FOODS.fresh.clear(); FOODS.open = 0; return env.draw(); }
   if (a === 'add' || a === 'take') {
@@ -2988,8 +3006,10 @@ const SECT = (() => {
     if (bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2, behavior: 'smooth' });
   }
   const setupLink = () => document.getElementById('setupbtn');
+  let cameFrom = null;
   function view(setup, scroll) {
     const was = inSetup;
+    if (setup && !was) cameFrom = window.scrollY;  // leaving Setup goes back to the same place on the cook page
     inSetup = !!setup;
     document.documentElement.classList.toggle('setup-view', inSetup);
     document.querySelectorAll('[data-sect]').forEach(s => s.classList.toggle('view-off', inSetup ? s.dataset.sect !== 'setup' : s.dataset.sect === 'setup'));
@@ -2999,7 +3019,8 @@ const SECT = (() => {
     if (inSetup) document.querySelectorAll('#secbar a[aria-current]').forEach(l => { if (l !== a) l.removeAttribute('aria-current'); });
     cur = null; if (inSetup) pin = null;
     if (inSetup) { peek.setup = true; apply('setup'); }
-    if (scroll) window.scrollTo(0, 0);
+    if (scroll) window.scrollTo(0, !inSetup && was && cameFrom != null ? cameFrom : 0);
+    if (!inSetup) cameFrom = null;
     // Focus follows the change of page (keyboard and screen-reader users aren't left on a hidden control).
     if (was !== inSetup) {
       if (inSetup) { const h = st && st.querySelector('h2.sec'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } }
@@ -3209,6 +3230,8 @@ window.addEventListener('resize', () => drawChart());
   const place = () => { bar.style.top = top() + 'px'; };
   place(); addEventListener('resize', place); if (window.ResizeObserver && site) new ResizeObserver(place).observe(site);
 })();
+{ const hm = document.getElementById('heromore'), mq = window.matchMedia && matchMedia('(max-width:560px)');
+  if (hm && mq) { if (mq.matches) hm.open = false; mq.addEventListener('change', e => { if (!e.matches) hm.open = true; }); } }
 SECT.init();
 live(render, 20000);
 </script>
