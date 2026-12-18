@@ -546,11 +546,20 @@ void PeerLink::handle_(Conn &c, const std::vector<uint8_t> &b) {
         this->close_(c, "the paired unit is already connected");
         return;
       }
+    // A key exchange costs time: one request every few seconds, checked before anything waiting is touched (so a
+    // stream of requests can't keep breaking a real one).
+    const uint32_t now = millis();
+    if (this->pair_attempt_at_ != 0 && now - this->pair_attempt_at_ < PAIR_EVERY_MS) {
+      not_taken("busy: try again in a few seconds");
+      return;
+    }
     // One request waits at a time. Two claiming the same unit: there's no telling which is real, so neither stays.
     for (auto &o : this->conns_) {
       if (&o == &c || (o.stage != Stage::PAIR_REVEAL && o.stage != Stage::PAIR_ANSWER))
         continue;
-      if (o.stage == Stage::PAIR_REVEAL) {  // a request that never showed its key doesn't hold the place
+      if (o.stage == Stage::PAIR_REVEAL) {
+        // A request that hasn't shown its key (a real unit sends it at once after 'B', and this one is at least
+        // PAIR_EVERY_MS old) doesn't hold the place.
         std::memset(o.eph_priv, 0, 32);
         this->close_(o, "pairing request not finished");
         continue;
@@ -567,11 +576,6 @@ void PeerLink::handle_(Conn &c, const std::vector<uint8_t> &b) {
         return;
       }
       not_taken("another pairing request is waiting there");
-      return;
-    }
-    const uint32_t now = millis();
-    if (this->pair_attempt_at_ != 0 && now - this->pair_attempt_at_ < PAIR_EVERY_MS) {
-      not_taken("busy: try again in a few seconds");  // a key exchange costs time: one request every few seconds
       return;
     }
     this->pair_attempt_at_ = now ? now : 1;

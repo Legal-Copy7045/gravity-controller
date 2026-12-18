@@ -58,8 +58,8 @@ void Standalone::setup_photo_() {
       this->photo_ = std::move(b);
       this->pmeta_ = m;
     } else {
+      // Not loaded (no PSRAM free, or a damaged copy): url_hash stays 0, so Home Assistant's photo is fetched again.
       this->pmeta_ = PhotoMeta{};
-      this->pmeta_.url_hash = m.url_hash;
     }
   }
   nvs_close(h);
@@ -169,9 +169,9 @@ void Standalone::photo_clear_(bool tell_peer) {
 
 // The device page: {"image": "<base64>"} (shrunk in the browser) or {"remove": true}. Needs the PIN (api()).
 std::string Standalone::api_photo_(const std::string &body, int &status) {
-  auto err = [&](int s, const char *m) {
+  auto err = [&](int s, const char *m) -> std::string {
     status = s;
-    return json::build_json([&](JsonObject o) { o["error"] = m; }).c_str();
+    return json::build_json([&](JsonObject o) { o["error"] = m; });
   };
   const std::string b64 = ai_photo::from_request(body);
   if (b64.empty()) {

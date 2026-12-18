@@ -357,7 +357,12 @@ const ACT = {
     const t = $('cookfood'); if (t) setTimeout(() => t.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   },
   advmode() { SECT.mode(false); },
-  tofood() { const a = document.querySelector('#secbar a[href="#s-food"]'); if (a) a.click(); },
+  // Setup's "Go to Foods": back from Setup to Plan › Foods (the one place to change which probe a food reads), as on
+  // Home Assistant's dashboard.
+  tofood() {
+    SECT.closeSetup();
+    setTimeout(() => { const n = (FENV.slots().find(x => foodUsed(x)) || { n: 1 }).n; ACT.openfood({ dataset: { n } }); }, 250);
+  },
   aipick(el) { const f = $(el.dataset.k === 'cam' ? 'aicam' : 'aifile'); if (f) f.click(); },
   opencard(el) { openCard(el.dataset.c); },
   unlock() { needPin(); },
@@ -680,7 +685,9 @@ function renderGrill(u0, pit, tgt) {
   // (Masked on the event stream since 1.5.0: an unlocked page has it from /local/status.)
   // Its own copy first (kept on the controller: works without Home Assistant), else Home Assistant's at its address.
   const ha = (LOCAL && LOCAL.photo) || (str(E('text', 'Grill photo URL')).replace(/^\*+$/, ''));
-  const photo = OWN.url || (ha && /^https?:\/\//i.test(ha) && photoOk(ha) && !photoBad[ha] ? ha : '');
+  // Its own copy only while the browser can show it (one it can't decode falls back to HA's, then the drawing).
+  const own = OWN.url && !photoBad[OWN.url] ? OWN.url : '';
+  const photo = own || (ha && /^https?:\/\//i.test(ha) && photoOk(ha) && !photoBad[ha] ? ha : '');
   if (photo) {
     const pin = (x, y, go, html, cls) => `<a class="pin ${cls || ''}" style="left:${x}%;top:${y}%" data-go="${go}" tabindex="0" role="link">${html}</a>`;
     put('grillpic', `<div class="gphoto"><img src="${esc(photo)}" alt="The grill" onerror="window.__gxPhotoBad(this.getAttribute('src'))">
@@ -814,9 +821,10 @@ function renderFuel() {
     ${LOCAL && LOCAL.plan ? (() => {
       const modes = [['check', 'Level now'], ['refill', 'Topped up to'], ['end', 'Finished with']];
       const fr = fuelMode === 'end' ? [[0, 'Empty'], [12.5, '⅛'], [25, '¼'], [50, '½'], [75, '¾']] : [[25, '¼'], [50, '½'], [75, '¾'], [100, 'Full']];
+      const ml = (modes.find(m => m[0] === fuelMode) || modes[0])[1];  // the buttons say which: "Level now: ¼"
       return `<div class="seg fuelmode" style="margin:8px 0;flex-wrap:wrap">${modes.map(([k, l]) => `<button aria-pressed="${fuelMode === k}" data-a="fuelmode" data-m="${k}">${l}</button>`).join('')}</div>
         <p class="note fuelhint" style="margin:0 0 6px">${FUEL_HINT[fuelMode]}</p>
-        <div class="btns fracs">${fr.map(([v, l]) => `<button class="btn" data-a="fuel" data-p="${v}">${l}</button>`).join('')}</div>`;
+        <div class="btns fracs" role="group" aria-label="${ml}">${fr.map(([v, l]) => `<button class="btn" data-a="fuel" data-p="${v}" aria-label="${ml}: ${l}" title="${ml}: ${l}">${l}</button>`).join('')}</div>`;
     })() : '<p class="note">Log charcoal (lit, checked, topped up) from Home Assistant: this controller\'s firmware is too old to log it here.</p>'}`);
 }
 
@@ -2230,7 +2238,7 @@ function renderSetup(u) {
   // (Which probe each food reads is set in Plan › Foods, "Edit" on its Food card: one place for it, not here as well.)
   const perFood = [1, 2, 3, 4, 5, 6].some(i => E('select', 'Food ' + i + ' probe'));
   put('sources', `<h3>Thermometers</h3>
-    <p class="note" style="margin-top:0">${perFood ? 'Which probe each food reads: "Edit" on its Food card (Plan › Foods)<span class="sbasic">, under Advanced</span>.' : 'This controller has fixed probes.'}</p>
+    <p class="note" style="margin-top:0">${perFood ? 'Which probe each food reads: "Edit food" on its Food card, or in Plan › Foods<span class="sbasic">, under Advanced</span>.' : 'This controller has fixed probes.'}</p>
     ${perFood ? '<div class="btns adv"><button type="button" class="btn" data-a="tofood">Go to Foods</button></div>' : ''}
     ${h5 ? row('H5198 thermometer', on(h5) ? 'receiving' + (rssi != null ? ' · ' + fmt(rssi) + ' dBm' : '') : 'not heard') + `<p class="note">${EXP('Direct H5198 readings follow Home Assistant\'s Govee decoder but haven\'t been checked against its display on a real cook yet.')} "Home Assistant" sources need Home Assistant running; the rest work without it.</p>` : ''}`);
   const ver = T('Firmware version'), rel = T('Release'), sig = S('Wi-Fi signal'), up = S('Uptime');
@@ -2252,8 +2260,9 @@ function renderSetup(u) {
   // Basic's Setup: Connection and this (the rest is under Advanced). A locked page can still be unlocked here.
   const rp = tog('Resume after a power cut', 'Resume after a power cut', 'After a cut during a cook (up to an hour): turns the grill back on if it was on, sends the targets again and resumes the program, then tells you.');
   const lk = LOCAL && LOCAL.pin && !LOCAL.authed;
-  put('setbasic', rp || lk ? `${rp ? '<h3>Power cut</h3>' + rp : ''}${lk ? `<h3><span>This page's PIN</span><span class="chip bad">locked</span></h3>
-    <div class="row"><span>Enter the PIN to change anything from this browser.</span><button class="btn pri" data-a="unlock">Unlock</button></div>` : ''}` : '');
+  const more = `<h3>More settings</h3><div class="row"><span>Notifications, weather, the AI, the grill photo, the second unit and maintenance are under Advanced.</span><button class="btn" data-a="advmode">Switch to Advanced</button></div>`;
+  put('setbasic', `${rp ? '<h3>Power cut</h3>' + rp : ''}${lk ? `<h3><span>This page's PIN</span><span class="chip bad">locked</span></h3>
+    <div class="row"><span>Enter the PIN to change anything from this browser.</span><button class="btn pri" data-a="unlock">Unlock</button></div>` : ''}${more}`);
   put('foot', `<span>${esc(cfg.title || 'Smoker')}${T('Release') ? ' ' + esc(T('Release')) : ''} · served by the controller, works without Home Assistant</span><span>${Object.keys(ents).length} entities</span>`);
 }
 

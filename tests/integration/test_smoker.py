@@ -866,6 +866,10 @@ async def test_grill_photo_address_sent_to_the_controller(hass: HomeAssistant, h
     calls.clear()
     await async_send_grill_photo(hass)
     assert calls == []  # already there: nothing sent again
+    hass.states.async_remove("text.smoker_grill_photo_url")  # a unit going away while the address is worked out
+    await async_send_grill_photo(hass)
+    assert calls == []
+    hass.states.async_set("text.smoker_grill_photo_url", want)
 
     assert (await client.delete("/api/smoker/grill_photo")).status == 200
     await hass.async_block_till_done()

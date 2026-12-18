@@ -1053,7 +1053,8 @@ void Standalone::queue_(Job j) {
     std::lock_guard<std::mutex> g(this->jobs_lock_[lane]);
     if (this->jobs_[lane].size() >= 12) {
       ESP_LOGW(TAG, "Too many outgoing requests waiting; dropped %s", j.what.c_str());
-      if (lane == 1 || j.what.rfind("share:", 0) == 0 || j.what.rfind("unshare:", 0) == 0) {
+      // Those someone waits on: the page's AI and sharing, and the grill-photo fetch (tried again in 10 min).
+      if (lane == 1 || j.what == "photo" || j.what.rfind("share:", 0) == 0 || j.what.rfind("unshare:", 0) == 0) {
         std::lock_guard<std::mutex> r(this->results_lock_);
         this->done_.push_back({j.what, 0, std::string()});
       }
