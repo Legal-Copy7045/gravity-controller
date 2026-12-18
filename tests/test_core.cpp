@@ -1282,6 +1282,8 @@ static void test_grill_photo() {
   CHECK(!ha_url_ok("http://192.168.1.20:8123" + P + "&v=1/../x") && !ha_url_ok("http://192.168.1.20:8123" + P + "&"));
   CHECK(!ha_url_ok("http://192.168.1.20:80a" + P) && !ha_url_ok("http://192.168.1.20:" + P));
   CHECK(!ha_url_ok("http://192.168.1.20;evil" + P) && !ha_url_ok("http://" + P));
+  CHECK(!ha_url_ok("http://0x08080808" + P) && !ha_url_ok("http://0X7f000001" + P));  // lwIP reads these as addresses
+  CHECK(!ha_url_ok("http://0x08080808:8123" + P) && !ha_url_ok("http://8a" + P));
   // In pieces and back, in any order; checked whole; a piece that lies about itself is refused.
   std::string photo = "\xff\xd8\xff";
   for (int i = 0; photo.size() < 30000; i++) photo += char((i * 131) & 0xff);

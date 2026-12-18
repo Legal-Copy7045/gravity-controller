@@ -50,8 +50,13 @@ inline bool is_local(const std::string &url) {
     return o[0] == 10 || o[0] == 127 || (o[0] == 172 && o[1] >= 16 && o[1] <= 31) || (o[0] == 192 && o[1] == 168) ||
            (o[0] == 169 && o[1] == 254);
   }
-  if (host.find('.') == std::string::npos)
-    return true;  // a bare name on the home network ("nas")
+  if (host.find('.') == std::string::npos) {
+    // A bare name on the home network ("nas"), but not one starting with a digit: lwIP reads "0x08080808" as the
+    // address 8.8.8.8, so such a host isn't treated as a name.
+    if (std::isdigit(static_cast<unsigned char>(host[0])))
+      return false;
+    return true;
+  }
   for (const char *suf : {".local", ".lan", ".home", ".internal", ".home.arpa"}) {
     const size_t n = std::strlen(suf);
     if (host.size() > n && host.compare(host.size() - n, n, suf) == 0)

@@ -9,8 +9,11 @@ Fixes from the full check of 1.11.2.
   `?` before the path or `..` in it could point the fetch at another address on the home network. Now it accepts only
   a plain home-network host and port, the path `/api/smoker/grill_photo/image/<key>`, and the `v`, `c` and `size`
   settings.
+- The home-network rule (the photo fetch and "local only") no longer counts a dotless host starting with a digit, such
+  as `0x08080808`, as a home-network name: the network stack reads it as an internet address.
 - Pairing two units: a stream of pairing requests from another device can no longer keep cancelling a real request.
-  The "one request every few seconds" limit is now checked before a waiting request is closed.
+  The "one request every few seconds" limit is now checked before a waiting request is closed; two requests in one
+  unit's name are still both refused, however close together.
 - docs/security.md and CLM-009 now describe the photo fetch: no redirects, at most 128 KB, kept only if it is a JPEG,
   PNG or WebP.
 
