@@ -38,7 +38,7 @@ static std::string json_str(const std::string &v) {  // a JSON string literal, e
 static const char *const TAG = "standalone";
 static const char *const SHARE_URL = "https://api.open-pitmaster.workers.dev";
 static const char *const AGGREGATES_URL =
-    "https://raw.githubusercontent.com/Legal-Copy7045/open-pitmaster/main/data/aggregates.json";
+    "https://pitmaster.suspicious-goose.com/data/aggregates.json";
 // "How was it?": the same list, in the same order, as the integration and the Open Pitmaster format.
 static const char *const TAGS[] = {"juicy",      "tender",      "dry",       "tough",          "undercooked",
                                    "just right", "overcooked",  "great bark", "soft bark",     "good smoke",

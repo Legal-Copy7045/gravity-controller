@@ -5,7 +5,7 @@ board (step 1) and go to [Running without Home Assistant](standalone.md).
 
 ## 1. Flash the ESP32-S3
 
-**Browser (easiest):** open the [web installer](https://legal-copy7045.github.io/gravity-controller/) in Chrome or
+**Browser (easiest):** open the [web installer](https://smoker.suspicious-goose.com/) in Chrome or
 Edge on a computer, plug the board in with a USB-C *data* cable (on a two-port board, the chip's own port: labelled
 **USB** or **OTG**, not **COM**/**UART**; flashing works on either, but the Wi-Fi step only on that one), click
 **Install**, then enter your Wi-Fi details when asked (2.4 GHz). Not asked? See the setup hotspot in step 2.
@@ -47,7 +47,7 @@ collide. A second one needs its own build with a different `name`, and then a Ho
 - **With Home Assistant:** a board flashed from the web installer checks GitHub Pages every 6 hours and shows
   **Firmware** under *Updates* in Home Assistant: install it from there.
 - **Without Home Assistant:** if your controller's page shows an update, install it there. Otherwise open the
-  [web installer](https://legal-copy7045.github.io/gravity-controller/) again, plug the board in over USB and click
+  [web installer](https://smoker.suspicious-goose.com/) again, plug the board in over USB and click
   **Install**, and **don't tick "Erase device"**. Settings, the PIN and learned cooks are normally kept, but note your
   settings first (Wi-Fi, ntfy topic, keys) in case they aren't.
 - **Built in the ESPHome dashboard:** update it from the dashboard (pull the latest and install).

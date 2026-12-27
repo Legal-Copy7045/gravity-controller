@@ -8,7 +8,7 @@ target, and it never sends the commands known to upset the stock controller.
 - Flash the board ([install.md](install.md)) and add it to Home Assistant within 15 minutes of plugging it in (or
   [use it without Home Assistant](standalone.md)).
 - On the device page (Setup → *This controller*) turn on **Log raw grill data** (useful for the next steps), and open the controller's log: the
-  [web installer](https://legal-copy7045.github.io/gravity-controller/)'s **Logs & console** with a laptop on USB, or
+  [web installer](https://smoker.suspicious-goose.com/)'s **Logs & console** with a laptop on USB, or
   the ESPHome dashboard's *Logs* if you build it yourself (the controller's page doesn't show the log).
 - Open the controller's page, `http://gravity980.local` (on a phone, Android especially, use the board's IP instead:
   `.local` names often don't resolve there). It starts in **Basic**; switch to **Advanced** for everything else.

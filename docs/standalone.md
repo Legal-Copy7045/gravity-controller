@@ -10,7 +10,7 @@ This page covers what replaces Home Assistant for the rest. Everything here also
 
 ## Getting started without Home Assistant
 
-1. **Flash it** from the [web installer](https://legal-copy7045.github.io/gravity-controller/) and give it your Wi-Fi
+1. **Flash it** from the [web installer](https://smoker.suspicious-goose.com/) and give it your Wi-Fi
    ([install, step 1](install.md#1-flash-the-esp32-s3)). No Wi-Fi prompt? Within 15 minutes of plugging it in, join
    its **Smoker setup** hotspot (it appears after 90 s without Wi-Fi), or use Bluetooth setup after a short press of
    its **BOOT** button.

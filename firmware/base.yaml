@@ -4,7 +4,7 @@
 # that will never see Home Assistant can include this file alone. Override any substitution.
 
 substitutions:
-  project_version: "1.12.0"
+  project_version: "1.12.1"
   name: gravity980
   friendly_name: Smoker
   temperature_unit: "F"            # F or C: the controller's own unit (HA converts for display anyway)
@@ -14,7 +14,7 @@ substitutions:
   ntfy_server: https://ntfy.sh
   unit_name: Garage controller     # what a paired unit calls this one (docs/two-units.md)
   prefer_grill_link: "true"        # with a paired unit: this one holds the grill when both can reach it
-  update_manifest: https://legal-copy7045.github.io/gravity-controller/firmware/manifest.json
+  update_manifest: https://smoker.suspicious-goose.com/firmware/manifest.json
   # Each food slot (Food 1-6) can read a grill probe, an H5198 probe (direct Bluetooth), or a Home Assistant
   # entity: pick it per slot with "Food N probe". The HA package maps entities onto sensor.smoker_external_probe_N
   # (and the thermometer's own alarm, when it has one, onto sensor.smoker_external_probe_N_target).

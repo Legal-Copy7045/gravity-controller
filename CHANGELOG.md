@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.12.1] - 2026-12-27
+
+### Changed
+- **New update address.** The controller, the display and the one-box look for firmware updates at
+  `smoker.suspicious-goose.com`, which is also the web installer's new address. The files are the same ones as before,
+  and the old address keeps working for devices that haven't updated yet.
+- The community averages come from `pitmaster.suspicious-goose.com`, which passes on the same file from Open Pitmaster's
+  GitHub repository.
+
 ## [1.12.0] - 2026-12-18
 
 Both dashboards, from the walkthrough of 1.11.3.

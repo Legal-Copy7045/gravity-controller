@@ -13,7 +13,7 @@ substitutions:
   prefer_grill_link: "false"          # the garage controller keeps the grill when both can reach it
   clock_24h: "false"                  # "true" for a 24-hour clock
   clock: sntp_time                    # the screens' clock: the controller's own (works without Home Assistant)
-  update_manifest: https://legal-copy7045.github.io/gravity-controller/firmware/onebox-manifest.json
+  update_manifest: https://smoker.suspicious-goose.com/firmware/onebox-manifest.json
 
 packages:
   controller: !include ../gravity980-bridge.yaml
