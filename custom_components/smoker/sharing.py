@@ -43,7 +43,7 @@ _LOGGER = logging.getLogger(__name__)
 DATA = "smoker_sharing"
 # Open Pitmaster (github.com/Legal-Copy7045/open-pitmaster): the receiving service and the nightly averages.
 SHARE_URL = "https://api.open-pitmaster.workers.dev"
-AGGREGATES_URL = "https://raw.githubusercontent.com/Legal-Copy7045/open-pitmaster/main/data/aggregates.json"
+AGGREGATES_URL = "https://pitmaster.suspicious-goose.com/data/aggregates.json"
 PRIVACY_URL = "https://github.com/Legal-Copy7045/gravity-controller/blob/main/docs/sharing.md"
 CUTS = {"Pork shoulder", "Brisket", "Ribs", "Beef roast", "Poultry", "Sausage", "Fish", "Auto"}
 TIMEOUT = ClientTimeout(total=20)

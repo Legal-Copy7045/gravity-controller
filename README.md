@@ -66,7 +66,7 @@ That's all. (Parts lists for a future controller of its own, not needed today: [
 
 ## Quick start
 
-1. Flash the ESP32-S3 from the [web installer](https://legal-copy7045.github.io/gravity-controller/) (Chrome/Edge).
+1. Flash the ESP32-S3 from the [web installer](https://smoker.suspicious-goose.com/) (Chrome/Edge).
 2. Add the **Smoker** device in Home Assistant **within 15 minutes of plugging it in** (otherwise unplug it and plug it
    back in). Set **Grill IP address** on its device page, or rely on Bluetooth.
 3. Install the **Smoker** integration from HACS, then its Home Assistant package: [docs/install.md](docs/install.md).

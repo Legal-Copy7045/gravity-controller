@@ -59,7 +59,7 @@ A Home Assistant security scanner reading `custom_components/smoker` may flag th
 - **A server the developer runs** (`api.open-pitmaster.workers.dev`, `sharing.py`): Open Pitmaster, the anonymous cook
   sharing. It's off until you turn it on (Setup → Share cooks); what goes there is listed in
   [sharing.md](sharing.md). The community averages are read (a plain download, nothing sent) from GitHub
-  (`raw.githubusercontent.com`) whether or not you share. "Local only" stops both.
+  (`pitmaster.suspicious-goose.com`, which passes on the file from its GitHub repository) whether or not you share. "Local only" stops both.
 - **Files written outside the integration's folder**, all in your Home Assistant config folder: the package
   (`packages/smoker.yaml`, only when an admin runs `smoker.install_package`, with backups), scanned labels in the
   media folder (`smoker_scans`, so the AI task can read them), and the label scans, your grill photo and its address

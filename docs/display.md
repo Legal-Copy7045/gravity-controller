@@ -19,7 +19,7 @@ and battery connector aren't used.
 
 ## Install
 
-1. Open the [web installer](https://legal-copy7045.github.io/gravity-controller/) in Chrome or Edge on a computer, plug
+1. Open the [web installer](https://smoker.suspicious-goose.com/) in Chrome or Edge on a computer, plug
    the display in with a USB-C data cable and click **Install the smoker display**. Enter your Wi-Fi when asked
    (2.4 GHz). Not asked? Within 15 minutes of it starting, join the **Smoker display setup** hotspot from your phone
    (it appears after 90 s without Wi-Fi), or press the BOOT button on the back and use Bluetooth (Improv).
