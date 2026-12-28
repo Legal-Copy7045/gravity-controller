@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.13.3] - 2026-12-28
+
+### Fixed
+- **The smoker box's screen updates and it joins Wi-Fi reliably.** 1.13.2 got it through start-up, but it still ran
+  short of internal memory: the screen stayed on its first picture ("Failed to allocate priv TX buffer" in its log)
+  and a Wi-Fi sign-in could crash it. The screen now reads its picture straight from external memory, more of the
+  box's memory use moves there, and Wi-Fi's code no longer takes internal memory. Its log now shows the free memory
+  every 30 seconds. Install it again from the web installer (**Install the smoker box**); settings are kept.
+
 ## [1.13.2] - 2026-12-28
 
 ### Fixed

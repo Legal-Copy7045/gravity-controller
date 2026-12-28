@@ -33,17 +33,23 @@ psram:
 
 # Memory. The controller, Bluetooth, Wi-Fi, TLS, the screen and the speaker on one chip don't fit in its ~300 kB of
 # internal RAM: on the first real board Bluetooth failed to start, the screen's 4 kB DMA transfers failed and TLS
-# couldn't allocate, then it crashed and restarted. ESPHome puts only what asks for it in the 8 MB PSRAM, so here
-# any allocation over 4 kB goes there (plain malloc/new included) and 48 kB of internal RAM stays reserved for
-# DMA and the drivers that need it. Bluetooth, Wi-Fi/lwIP and mbedTLS use PSRAM too.
+# couldn't allocate, then it crashed and restarted (1.13.1); 1.13.2 moved the big allocations to the 8 MB PSRAM
+# but the screen's transfers still failed and Wi-Fi sign-in aborted for want of a few bytes (1.13.2's log). So:
+# allocations over 1 kB go to PSRAM (plain malloc/new included), 48 kB of internal RAM stays reserved for DMA and
+# the drivers that ask for internal memory, Wi-Fi's receive code runs from flash instead of taking ~30 kB of
+# internal RAM as IRAM, and the screen's DMA reads its picture straight from PSRAM (the display's psram_dma) instead of
+# copying each 4 kB piece through internal RAM. Bluetooth, Wi-Fi/lwIP and mbedTLS use PSRAM too.
 esp32:
   framework:
     sdkconfig_options:
       CONFIG_SPIRAM_USE_CAPS_ALLOC: n
       CONFIG_SPIRAM_USE_MALLOC: y
-      CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL: "4096"
+      CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL: "1024"
       CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL: "49152"
       CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: y
+      CONFIG_ESP_WIFI_IRAM_OPT: n
+      CONFIG_ESP_WIFI_RX_IRAM_OPT: n
+      CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM: "6"
 
 esp32_ble:
   use_psram: true
@@ -68,6 +74,7 @@ display:
   - platform: mipi_spi
     id: screen
     model: JC3248W535
+    psram_dma: true                   # its DMA reads LVGL's picture in PSRAM directly (see Memory above)
     auto_clear_enabled: false
     update_interval: never
 
@@ -131,6 +138,18 @@ lvgl:
   touchscreens: [touch]
   rotation: 90
   buffer_size: 25%
+
+# Internal memory in the log every 30 s (free, largest piece, largest DMA piece; PSRAM free): what to read first
+# if the box ever runs short again.
+interval:
+  - interval: 30s
+    then:
+      - lambda: |-
+          ESP_LOGI("memory", "internal free %u, largest %u, DMA largest %u; PSRAM free %u",
+                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_DMA),
+                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 
 text_sensor:
   - platform: wifi_info
