@@ -511,6 +511,8 @@ PAGE_CHECKS = [
     ("charcoal stock, bought a bag, fuel refill", r"^charcoal|^bought a bag|^fuel refill"),
     ("maintenance card", r"^maintenance card"),
     ("scans (labels, items)", r"^scan inputs|^scanned item"),
+    ("Skip step and Stop need a second tap", r"^skip and stop need"),
+    ("goose by the idle or disconnected grill only", r"^when the goose shows"),
     ("section bar and chips", r"^section bar"),
     ("Basic / Advanced mode", r"^basic mode|^advanced mode"),
     ("Setup page (opens, focus, back)", r"^setup page"),
@@ -630,7 +632,7 @@ def stage_live(st, args):
     au = [s for e, s in sm.items() if e.startswith("switch.") and "automatic_update" in e]
     st.add(keys[6], keys[6], "pass" if au and au[0]["state"] in ("on", "off") else "skip", au[0]["state"] if au else "switch not found")
     try:
-        rel = _get("https://api.github.com/repos/Legal-Copy7045/gravity-controller/releases/latest")
+        rel = _get("https://api.github.com/repos/suspicious-goose/gravity-controller/releases/latest")
         tag = rel.get("tag_name", "")
         names = [a["name"] for a in rel.get("assets", [])]
         st.add(keys[7], keys[7], "pass" if tag.lstrip("v") == version else "fail", f"{tag}: {', '.join(names)[:300]}")

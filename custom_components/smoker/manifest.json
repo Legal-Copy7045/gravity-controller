@@ -1,15 +1,15 @@
 {
   "domain": "smoker",
   "name": "Smoker",
-  "codeowners": ["@Legal-Copy7045"],
+  "codeowners": ["@suspicious-goose"],
   "config_flow": true,
   "dependencies": ["http"],
   "after_dependencies": ["frontend", "panel_custom", "esphome", "ai_task", "media_source", "recorder"],
-  "documentation": "https://github.com/Legal-Copy7045/gravity-controller/blob/main/docs/install.md",
+  "documentation": "https://github.com/suspicious-goose/gravity-controller/blob/main/docs/install.md",
   "integration_type": "service",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/Legal-Copy7045/gravity-controller/issues",
+  "issue_tracker": "https://github.com/suspicious-goose/gravity-controller/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.12.1"
+  "version": "1.13.0"
 }

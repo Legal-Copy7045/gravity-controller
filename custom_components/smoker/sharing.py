@@ -4,7 +4,7 @@ Off until the owner turns it on (Setup > Share cooks). A cook is ready to share 
 "How was it?" tags) or 12 h after it ended; then it's offered on the page ("Share this cook?") or, with "share
 automatically", sent (automatic sharing covers only cooks that end after it was turned on, never your history). What is sent is ONLY the record built by
 `anonymise()`: rounded, banded values with no date, time, place, notes, photos, names or ids that link cooks.
-docs/sharing.md describes it; the receiving service (github.com/Legal-Copy7045/open-pitmaster) refuses anything else.
+docs/sharing.md describes it; the receiving service (github.com/suspicious-goose/open-pitmaster) refuses anything else.
 
 Each shared cook gets a fresh random id and a deletion key that never leaves this Home Assistant except to delete
 it ("Remove my shared cooks"). Withdrawal deletes every cook shared from here.
@@ -30,7 +30,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .local_only import MESSAGE as LOCAL_ONLY_MESSAGE, local_only
+from .local_only import MESSAGE as LOCAL_ONLY_MESSAGE, local_only, track as track_local_only
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -41,10 +41,10 @@ from .journal import TAGS
 _LOGGER = logging.getLogger(__name__)
 
 DATA = "smoker_sharing"
-# Open Pitmaster (github.com/Legal-Copy7045/open-pitmaster): the receiving service and the nightly averages.
+# Open Pitmaster (github.com/suspicious-goose/open-pitmaster): the receiving service and the nightly averages.
 SHARE_URL = "https://api.open-pitmaster.workers.dev"
 AGGREGATES_URL = "https://pitmaster.suspicious-goose.com/data/aggregates.json"
-PRIVACY_URL = "https://github.com/Legal-Copy7045/gravity-controller/blob/main/docs/sharing.md"
+PRIVACY_URL = "https://github.com/suspicious-goose/gravity-controller/blob/main/docs/sharing.md"
 CUTS = {"Pork shoulder", "Brisket", "Ribs", "Beef roast", "Poultry", "Sausage", "Fish", "Auto"}
 TIMEOUT = ClientTimeout(total=20)
 READY_AFTER = 12 * 3600  # a cook without feedback is offered this long after it ended
@@ -66,6 +66,9 @@ class RetryLater(ValueError):
         super().__init__(msg)
         self.wait = wait
 
+
+class Refused(ValueError):
+    """The sharing service won't take this cook (a 4xx answer): automatic sharing doesn't send it again."""
 
 
 def _band(v: float | None, step: float, lo: float, hi: float, floor: bool = False) -> float | None:
@@ -183,6 +186,7 @@ class Sharing:
                                      "url": ""}
         self.community: dict[str, Any] | None = None
         self._unsub = None
+        self._unsub_local = None  # follows the controller's "Local only" switch
         self._settle = None  # the pending "feedback has settled" wait (cancelled on unload)
         self._sending: set[str] = set()      # entries being uploaded right now (one upload per cook)
         self._touched: dict[str, float] = {}  # entry id -> last feedback change (automatic sharing waits)
@@ -201,6 +205,8 @@ class Sharing:
     def attach(self) -> None:
         if self._on_entry not in self.journal.listeners:
             self.journal.listeners.append(self._on_entry)
+        if self._unsub_local is None:
+            self._unsub_local = track_local_only(self.hass)
         if self._unsub is None:
             self._unsub = async_track_time_interval(self.hass, self._tick, timedelta(hours=1))
             self.hass.async_create_task(self._refresh_community())
@@ -208,7 +214,7 @@ class Sharing:
     async def _tick(self, now=None) -> None:
         """Hourly: automatic sharing of cooks that became ready; the community averages every 12 h."""
         self._ticks = getattr(self, "_ticks", 0) + 1
-        if self._ticks % 12 == 0:
+        if self._ticks % 12 == 0 or self.community is None:  # (none yet: the controller wasn't seen at start-up)
             await self._refresh_community()
         await self.share_ready()
 
@@ -220,6 +226,7 @@ class Sharing:
         out = []
         for e in self.journal.data["entries"]:
             if not (now - self._touched.get(e["id"], 0) >= SETTLE and float(e.get("ended") or 0) >= since
+                    and self.data.get("refused", {}).get(e["id"]) != self.version  # (tried again after an update)
                     and self.status(e) == "pending"):
                 continue
             if now >= hold.setdefault(e["id"], now + secrets.randbelow(JITTER + 1)):
@@ -239,6 +246,13 @@ class Sharing:
         except RetryLater as err:
             _LOGGER.debug("Automatic sharing will retry: %s", err)
             self._later(err.wait)
+            return 0
+        except Refused as err:
+            _LOGGER.warning("A cook wasn't shared, and won't be sent again by itself: %s", err)
+            self.data.setdefault("refused", {})[todo[0]["id"]] = self.version
+            self._save()
+            if len(todo) > 1:
+                self._later(UPLOAD_GAP)
             return 0
         except ValueError as err:
             _LOGGER.debug("Automatic sharing will retry: %s", err)
@@ -260,6 +274,9 @@ class Sharing:
         self._drain = async_call_later(self.hass, max(1.0, wait), run)
 
     def unload(self) -> None:
+        if self._unsub_local:
+            self._unsub_local()
+            self._unsub_local = None
         if self._unsub:
             self._unsub()
             self._unsub = None
@@ -350,6 +367,8 @@ class Sharing:
                     self._not_before = time.monotonic() + RETRY_GAP
                     raise RetryLater("the sharing service has taken all the cooks it can today: this cook will be "
                                      "sent later", RETRY_GAP)
+                if 400 <= r.status < 500 and r.status not in (408, 409):
+                    raise Refused(f"the sharing service said {r.status}: {(await r.text())[:200]}")
                 if r.status not in (201, 409):  # 409: this id is already stored (an earlier try got through)
                     raise ValueError(f"the sharing service said {r.status}: {(await r.text())[:200]}")
         except (ClientError, TimeoutError) as err:

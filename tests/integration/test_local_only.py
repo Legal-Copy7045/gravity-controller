@@ -37,3 +37,25 @@ async def test_local_only_follows_the_controllers_switch(hass: HomeAssistant):
     hass.states.async_set(r.entity_id, "off")
     hass.states.async_set(r2.entity_id, "on")
     assert not local_only(hass)
+
+
+async def test_last_setting_is_followed_without_being_asked(hass: HomeAssistant):
+    """Turned on and then offline before anything asked: it still counts as on."""
+    from custom_components.smoker.local_only import track
+
+    devs, ents = dr.async_get(hass), er.async_get(hass)
+    e = MockConfigEntry(domain="esphome", title="smoker", data={"host": "smoker.local"}, state=ConfigEntryState.NOT_LOADED)
+    e.add_to_hass(hass)
+    d = devs.async_get_or_create(config_entry_id=e.entry_id, identifiers={("esphome", "smoker")},
+                                 model="legal-copy7045.gravity980-bridge")
+    r = ents.async_get_or_create("switch", "esphome", "smoker-local-only-2", config_entry=e, device_id=d.id,
+                                 original_name="Local only (no internet)")
+    stop = track(hass)
+    hass.states.async_set(r.entity_id, "off")
+    await hass.async_block_till_done()
+    assert not local_only(hass)
+    hass.states.async_set(r.entity_id, "on")
+    hass.states.async_set(r.entity_id, "unavailable")
+    await hass.async_block_till_done()
+    assert local_only(hass)
+    stop()

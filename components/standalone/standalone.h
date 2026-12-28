@@ -455,6 +455,7 @@ class Standalone : public Component {
   std::vector<std::pair<uint32_t, std::string>> share_results_;  // entry id, "shared"/"refused …"
   // Uploads and withdrawals waiting for share_pump_ (bit per journal slot), and its pause (Open Pitmaster's limits).
   uint32_t share_wait_{0}, unshare_wait_{0};
+  uint32_t share_refused_[JOURNAL_SLOTS]{};  // the cook in each slot Open Pitmaster refused (not sent by itself again)
   uint32_t share_sent_at_{0}, share_hold_ms_{0};
   void share_pump_(uint32_t now);
   struct Done { std::string what; int code; std::string body; };

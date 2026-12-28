@@ -218,6 +218,23 @@ def run_page(browser, width, height, shots):
     ok = wait(lambda: abs(shown() - value("sensor", "Pit temperature")) <= 1, 6, "the hero to follow the pit")
     check(ok, f"hero shows the pit temperature ({shown():.0f}; device {value('sensor', 'Pit temperature'):.0f})")
     check(pg.locator("#grillpic svg").count() == 1, "grill drawing rendered")
+    # The goose stands by a quiet grill that's off or not connected (states changed on the page only, then put back).
+    gz = pg.evaluate("""() => {
+      const { ents, render } = window.__gxTest, keep = Object.assign({}, ents), out = {};
+      const show = set => {
+        const want = Object.assign({ 'Grill connected': false, 'Grill on': false, 'Cook active': false, 'Grill alarm': false }, set);
+        for (const [n, v] of Object.entries(want)) { const k = 'binary_sensor/' + n;
+          if (v === null) delete ents[k]; else ents[k] = Object.assign({}, keep[k], { domain: 'binary_sensor', name: n, value: v, state: v ? 'ON' : 'OFF' }); }
+        for (let i = 1; i <= 6; i++) { const k = `sensor/Food ${i} temperature`;
+          ents[k] = Object.assign({}, keep[k], { domain: 'sensor', name: `Food ${i} temperature`, value: i === 1 && set.food ? 70 : null, state: '' }); }
+        render(); return document.querySelectorAll('#grillpic .goose').length; };
+      out.away = show({}); out.idle = show({ 'Grill connected': true });
+      out.on = show({ 'Grill connected': true, 'Grill on': true }); out.cook = show({ 'Cook active': true });
+      out.alarm = show({ 'Grill alarm': true }); out.food = show({ food: 1 }); out.unknown = show({ 'Cook active': null });
+      for (const k of Object.keys(ents)) if (!(k in keep)) delete ents[k];
+      Object.assign(ents, keep); render(); return out; }""")
+    check(gz == {"away": 1, "idle": 1, "on": 0, "cook": 0, "alarm": 0, "food": 0, "unknown": 0},
+          f"the goose stands by a quiet grill that's off or not connected ({gz})")
     top = pg.inner_text("#topbar")
     check("Grill connected" in top, f"status strip first on the page says connected ({top[:80]!r})")
     check(pg.evaluate("document.querySelector('.wrap').firstElementChild.id") == "topbar", "status strip is the first thing on the page")

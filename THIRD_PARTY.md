@@ -5,7 +5,7 @@ tools and the docs) is under the [MIT licence](LICENSE).
 
 ## The firmware binary is GPLv3
 
-The released firmware (`.bin` files on the [releases page](https://github.com/Legal-Copy7045/gravity-controller/releases)
+The released firmware (`.bin` files on the [releases page](https://github.com/suspicious-goose/gravity-controller/releases)
 and the [web installer](https://smoker.suspicious-goose.com/)) is a combined work: this project's
 components are compiled together with ESPHome's C++ runtime, which is licensed under the GNU General Public Licence
 version 3. **The firmware binary is therefore distributed under the terms of the GPLv3.**

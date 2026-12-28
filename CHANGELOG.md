@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.13.0] - 2026-12-27
+
+### Added
+- **The suspicious goose keeps an eye on the grill.** On both dashboards he stands beside the grill (the drawing or
+  your own photo) while it's off or not connected and there's nothing to watch. He leaves when a cook is running, a
+  food probe is reading or the alarm is on, and when the page can't tell whether a cook is running.
+- He also peeks over the firmware row in Setup.
+
+### Changed
+- Links to the project, its documentation and its issues use the GitHub account's new name, `suspicious-goose`. The
+  old links still work, and nothing needs setting up again.
+- On the Home Assistant dashboard, "Skip step" and "Stop" need a second tap, as on the controller's own page.
+
+### Fixed
+- **A pit temperature set by hand survives a dropped connection.** After a program had finished or was paused, a brief
+  loss of the link to the grill could set the pit back to the program's old temperature and report that the grill had
+  lost power. The controller now goes only by the target the grill itself last reported.
+- After a power cut, a keep-warm step no longer moves the pit before the controller has decided whether the cook goes on,
+  and a second power cut during the recovery no longer leaves a running program paused.
+- "Skip step" on a program paused by a manual pit change goes on at the program's temperature (and with its Turbo),
+  instead of pausing again half a minute later.
+- Sharing with Open Pitmaster: a cook that can't be shared, or that the service refuses, no longer holds up the others;
+  a lost reply no longer sends a cook twice or loses the key that deletes it; and "Remove my shared cooks" also covers
+  cooks that were still being sent.
+- The community averages load within the hour after Home Assistant restarts, instead of up to 12 hours later.
+
+### Security
+- "Local only" is followed the moment it's switched, so turning it on just before the controller goes offline counts.
+- Two paired units only call home-network addresses they find on the network, and only a few at a time.
+- An AI program that is both too long and contains a link is no longer quoted in the "not loaded" notification.
+- Photos lose their JPEG comment along with the rest of their metadata.
+- A release is only made when GitHub clearly says the version isn't out yet; a network error stops it instead.
+
 ## [1.12.1] - 2026-12-27
 
 ### Changed

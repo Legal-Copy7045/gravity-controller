@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/Legal-Copy7045/gravity-controller/main/brand/icon.png" alt="" width="96" align="right">
+<img src="https://raw.githubusercontent.com/suspicious-goose/gravity-controller/main/brand/icon.png" alt="" width="96" align="right">
 
 # Gravity 980 smoker controller
 
@@ -74,7 +74,7 @@ That's all. (Parts lists for a future controller of its own, not needed today: [
 
 **No Home Assistant?** Flash it, then open `http://gravity980.local`: [docs/standalone.md](docs/standalone.md).
 
-Problems, or grill data to share (another model, odd readings): [open an issue](https://github.com/Legal-Copy7045/gravity-controller/issues/new/choose).
+Problems, or grill data to share (another model, odd readings): [open an issue](https://github.com/suspicious-goose/gravity-controller/issues/new/choose).
 
 ## Repository
 

@@ -24,6 +24,11 @@ namespace esphome {
 namespace peer {
 
 using Key = std::array<uint8_t, 32>;
+/// An IPv4 address on a home network (private or link-local), from its first two octets: the only kind mDNS can make
+/// this unit call.
+inline bool home_v4(unsigned a, unsigned b) {
+  return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 169 && b == 254);
+}
 using Nonce = std::array<uint8_t, 16>;
 
 // ---- primitives ----

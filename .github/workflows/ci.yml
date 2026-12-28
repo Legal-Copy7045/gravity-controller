@@ -1,6 +1,6 @@
 name: CI
 
-# CI per the owner's project standard (github.com/Legal-Copy7045/project-standards, STANDARD.md section 1; what this
+# CI per the owner's project standard (github.com/suspicious-goose/project-standards, STANDARD.md section 1; what this
 # workflow does beyond it, or differently, is in .github/standard.yaml). Actions minutes are limited, so:
 #  - pull request: nothing while a draft; then the quick checks (versions, unit tests, privacy guard, secret scan) and
 #    each slow group only when the pull request changes its files (`changes`, .github/changes.yaml): firmware ->

@@ -1,7 +1,7 @@
 # Stable check IDs for the package stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: PKG-168
+# highest issued: PKG-170
 PKG-001: "ha_check: integration import + page build"
 PKG-002: "ha_check: HA config check with the package"
 PKG-003: "button key SMOKER_FOOD_PLUS_5_FOOD1"
@@ -170,3 +170,5 @@ PKG-165: "display dismissal: not from the API"
 PKG-166: "display dismissal: not from a user"
 PKG-167: "display dismissal: only a plain tag"
 PKG-168: "display dismissal: clears smoker_<tag> on the phone"
+PKG-169: "plan check 'pit 250 notify \"see http://x.example\"; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; '"
+PKG-170: "plan check 'pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; pit 250; '"

@@ -155,6 +155,10 @@ async def main():
                       ("pit 225 turbo on until after 10h; turbo off; hold 225", "Turbo"),
                       ('pit 225 notify "x"turbo on until after 1h', "Turbo"),
                       ('pit 225 notify "turbo is fun" until after 1h', ""),
+                      # Too long, with a link in it: the link is the reason given (that keeps the text out of the
+                      # notification); too long without one says so.
+                      ('pit 250 notify "see http://x.example"; ' + "pit 250; " * 80, "link"),
+                      ("pit 250; " * 80, "too long"),
                       # A bare domain is a link too (phones make it tappable); 2.5h, 225.0F or e.g. aren't.
                       ('pit 250 notify "see example.co/x"', "link"), ('pit 250 notify "order at smoke.shop"', "link"),
                       ('pit 250F notify "e.g. wrap at 2.5h, about 225.0F"', ""),

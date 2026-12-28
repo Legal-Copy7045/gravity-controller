@@ -442,7 +442,7 @@ def test_photos_only_in_phone_formats():
     import pytest
     from PIL import Image
 
-    from custom_components.smoker.journal import MAX_PIXELS, strip_metadata
+    from custom_components.smoker.journal import MAX_PIXELS, small_copy, strip_metadata
 
     def make(fmt, size=(8, 8)):
         b = io.BytesIO()
@@ -451,6 +451,12 @@ def test_photos_only_in_phone_formats():
 
     for fmt in ("JPEG", "PNG", "WEBP"):
         assert strip_metadata(make(fmt), "jpg")[0]
+    # A JPEG's comment goes with the rest of the metadata.
+    noted = io.BytesIO()
+    Image.new("RGB", (8, 8), (200, 80, 40)).save(noted, "JPEG", comment=b"private note")
+    assert b"private note" in noted.getvalue()
+    assert b"private note" not in strip_metadata(noted.getvalue(), "jpg")[0]
+    assert b"private note" not in small_copy(noted.getvalue())[0]
     for fmt in ("GIF", "BMP", "TIFF", "PPM"):
         with pytest.raises(ValueError):
             strip_metadata(make(fmt), "jpg")

@@ -1,4 +1,4 @@
-"""The Open Pitmaster record rules: a copy of validate() from github.com/Legal-Copy7045/open-pitmaster build/build.py
+"""The Open Pitmaster record rules: a copy of validate() from github.com/suspicious-goose/open-pitmaster build/build.py
 (the service applies the same rules). Keep in step with tests/fixtures/open_pitmaster_examples.json, a copy of that
 repository's format/examples.json."""
 

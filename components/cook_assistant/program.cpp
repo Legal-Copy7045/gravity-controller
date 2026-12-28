@@ -610,9 +610,16 @@ RunnerOutputs ProgramRunner::skip(double now_min) {
     o.finished = true;
     return o;
   }
+  const bool was_paused = state_ == State::PAUSED;
   state_ = State::RUNNING;
   pause_reason_.clear();
-  return enter_step_(step_ + 1, now_min);
+  RunnerOutputs out = enter_step_(step_ + 1, now_min);
+  // Paused because the pit was changed by hand: a next step without its own pit goes on at the program's (as resume).
+  if (was_paused && !out.set_pit && !std::isnan(commanded_pit_)) {
+    out.set_pit = true;
+    out.pit_c = commanded_pit_;
+  }
+  return out;
 }
 
 void ProgramRunner::stop() {

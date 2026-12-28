@@ -80,3 +80,11 @@
   since: 0.2.30
   docs: docs/security.md
   match: ["^page:HA dashboard: shim"]
+- feature: "Skip step and Stop on the Home Assistant dashboard need a second tap"
+  since: 1.13.0
+  docs: CHANGELOG.md
+  match: ["(?i)Skip step and Stop need a second tap"]
+- feature: "The goose stands by an idle or disconnected grill, never during a cook, a food reading or an alarm"
+  since: 1.13.0
+  docs: CHANGELOG.md
+  match: ["(?i)goose"]

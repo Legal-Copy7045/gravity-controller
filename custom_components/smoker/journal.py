@@ -568,6 +568,7 @@ def strip_metadata(body: bytes, ext: str) -> tuple[bytes, str]:
         img = ImageOps.exif_transpose(img)  # keep the way up the phone meant, then drop the EXIF
     except Exception as err:  # noqa: BLE001
         raise ValueError("couldn't read that photo") from err
+    img.info.pop("comment", None)  # (Pillow writes a JPEG's comment back otherwise)
     out = io.BytesIO()
     if ext == "png" or img.mode in ("RGBA", "LA", "P"):
         img.save(out, "PNG", optimize=True)
@@ -624,6 +625,7 @@ def small_copy(body: bytes) -> tuple[bytes, str]:
     img = Image.open(io.BytesIO(body), formats=PHOTO_FORMATS)
     if img.width * img.height > MAX_PIXELS:
         raise ValueError("that photo has too many pixels")
+    img.info.pop("comment", None)
     clear = False
     if img.mode in ("RGBA", "LA", "P", "PA") or "transparency" in img.info:
         img = img.convert("RGBA")
