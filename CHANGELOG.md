@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.13.1] - 2026-12-28
+
+### Fixed
+- The goose on both dashboards is the real, shaded artwork now, by the grill and over the firmware row in Setup. 1.13.0
+  showed the flat, four-color drawing made for 3D printing.
+
 ## [1.13.0] - 2026-12-27
 
 ### Added

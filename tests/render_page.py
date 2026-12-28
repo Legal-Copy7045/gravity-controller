@@ -951,6 +951,12 @@ def main():
                 if gz != {"cooking": 0, "quiet": 1, "on": 0, "cook": 0, "food": 0, "unknown": 0, "offline": 1, "offlineUnknown": 1,
                           "offlineCook": 0, "offlineFood": 0, "offlineAlarm": 0, "noController": 0}:
                     failures.append(f"{scheme}/{name}: when the goose shows: {gz}")
+                # He's the owner's shaded artwork (a picture that loads), by the grill and over the firmware row.
+                art = fr.evaluate("""async () => { const box = document.createElement('div'); box.innerHTML = GOOSE_HEAD + '<svg>' + GOOSE + '</svg>';
+                    const src = [...box.querySelectorAll('image')].map(i => i.getAttribute('href'));
+                    const i = new Image(); i.src = src[0]; await i.decode(); return [src.length, src[0] === src[1], i.naturalHeight >= 400]; }""")
+                if art != [2, True, True]:
+                    failures.append(f"{scheme}/{name}: when the goose shows, his artwork: {art}")
                 # Skip step and Stop need a second tap; the first sends nothing and the button says so.
                 arm = fr.evaluate("""async () => {
                     const calls = () => window.parent.calls.filter(c => /skip_step|stop_program/.test(JSON.stringify(c))).length;
