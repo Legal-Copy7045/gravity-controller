@@ -16,6 +16,7 @@ ESPHOME_PYTHON: the interpreter for the bridge (needs aioesphomeapi + aiohttp; d
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -235,6 +236,10 @@ def run_page(browser, width, height, shots):
       Object.assign(ents, keep); render(); return out; }""")
     check(gz == {"away": 1, "idle": 1, "on": 0, "cook": 0, "alarm": 0, "food": 0, "unknown": 0},
           f"the goose stands by a quiet grill that's off or not connected ({gz})")
+    art = pg.evaluate("""async src => { const i = new Image(); i.src = src; await i.decode(); return i.naturalHeight; }""",
+                      re.search(r'href="(data:image/webp;base64,[^"]+)"', open(os.path.join(ROOT, "firmware/device-ui/ui.js"),
+                                                                              encoding="utf-8").read()).group(1))
+    check(art >= 400, "the goose is the shaded artwork, and it loads")
     top = pg.inner_text("#topbar")
     check("Grill connected" in top, f"status strip first on the page says connected ({top[:80]!r})")
     check(pg.evaluate("document.querySelector('.wrap').firstElementChild.id") == "topbar", "status strip is the first thing on the page")
