@@ -76,3 +76,7 @@
   claim: The controller fetches a grill photo only from Home Assistant's own grill photo address (/api/smoker/grill_photo/image/) on a home-network host, over its capped, no-redirect request path (at most 128 KB, kept only if the bytes are an image); a paired unit's photo arrives in size-checked pieces over the sealed peer link and is kept only if the whole matches its checksum and is an image.
   where: [docs/security.md, docs/two-units.md, docs/standalone.md]
   code: ["components/standalone/photo_core.h", "components/standalone/standalone_photo.cpp", "components/standalone/standalone.cpp", "components/standalone/standalone_peer.cpp", "custom_components/smoker/journal.py"]
+- id: CLM-020
+  claim: The integration's test grill listens on the LAN only while its switch is on (off by default, never on after a restart, off by itself after at most 12 hours), only on Home Assistant's own home-network address at port 3333; it speaks only the 980's 16-byte status / 4-byte command protocol (anything else closes the connection), serves one controller at a time from a private address, opens no connections of its own (so it never sends anything to the real grill), changes only the smoker units' Grill IP address (to Home Assistant's address and back), and its controls are admin-only.
+  where: [docs/security.md, docs/test-grill.md]
+  code: ["custom_components/smoker/test_grill.py", "custom_components/smoker/grill_model.py", "custom_components/smoker/switch.py", "custom_components/smoker/button.py", "custom_components/smoker/__init__.py"]

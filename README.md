@@ -74,6 +74,9 @@ That's all. (Parts lists for a future controller of its own, not needed today: [
 
 **No Home Assistant?** Flash it, then open `http://gravity980.local`: [docs/standalone.md](docs/standalone.md).
 
+**No grill to hand?** The integration's test grill plays one, so you can try the controller, the smoker box and Home
+Assistant on a cold grill: [docs/test-grill.md](docs/test-grill.md).
+
 Problems, or grill data to share (another model, odd readings): [open an issue](https://github.com/suspicious-goose/gravity-controller/issues/new/choose).
 
 ## Repository
@@ -87,7 +90,7 @@ Problems, or grill data to share (another model, odd readings): [open an issue](
 | `firmware/one-box/` | The smoker box: the controller and that screen in one, pairs with a second unit: [docs/two-units.md](docs/two-units.md) |
 | `custom_components/smoker/` | Home Assistant integration: the Smoker sidebar dashboard |
 | `homeassistant/packages/smoker.yaml` | Notifications, AI advisor/planner/review, ready-by planner, rest timer |
-| `tools/fake_grill.py` | Simulated stock controller for testing without the grill |
+| `tools/fake_grill.py` | Simulated stock controller for testing without the grill (the integration's **test grill** runs the same one inside Home Assistant: [docs/test-grill.md](docs/test-grill.md)) |
 | `tools/ble_probe.py` | Laptop tool to investigate the grill's Bluetooth protocol |
 | `tests/` | Unit tests, end-to-end test (native firmware ↔ simulator), HA config check, dashboard render test |
 | `hardware/` | Parts lists for a future controller of its own (not needed today) |

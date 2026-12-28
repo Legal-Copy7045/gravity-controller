@@ -19,7 +19,8 @@
   var SVC = { esphome: ['gravity980_load_program', 'gravity980_start_program', 'gravity980_pause_program', 'gravity980_resume_program',
                         'gravity980_skip_step', 'gravity980_stop_program', 'gravity980_set_pit_target',
                         'gravity980_fuel_level', 'gravity980_fuel_refilled', 'gravity980_fuel_added', 'gravity980_fuel_end'],
-              script: ['smoker_plan_cook', 'smoker_ai_advise'] };
+              script: ['smoker_plan_cook', 'smoker_ai_advise'],
+              smoker: ['test_grill'] };  // the integration's test grill (admin only in Home Assistant itself)
   var idxFor = null, idx = {};
   // A smoker entity: one of the smoker controller's own (by its device's model in Home Assistant's registry, so renamed
   // ones count), or a device-less helper of the package (ids starting smoker_). No registry (older Home Assistant): the

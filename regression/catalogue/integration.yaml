@@ -1,4 +1,8 @@
 # The Home Assistant integration (custom_components/smoker): integration stage = pytest in tests/integration.
+- feature: "Test grill: a simulated 980 in Home Assistant (frames, commands, scenarios, auto-off, the controller's address pointed and put back, test cooks kept out, TEST: notifications, admin only)"
+  since: 1.15.0
+  docs: docs/test-grill.md
+  match: ["^integration:test_test_grill:", "^integration:test_automations: notifications say test", "^page:HA dashboard: test grill", "^manual:test grill"]
 - feature: "Integration setup, journal, scans, photos, device PIN, controller events"
   since: 0.2.0
   docs: README.md

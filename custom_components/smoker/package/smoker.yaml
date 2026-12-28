@@ -561,7 +561,10 @@ script:
       actions: {description: Optional actionable buttons}
     sequence:
       - variables:
-          prio: "{{ priority | default(0) | int(0) }}"
+          # The Smoker integration's test grill is on (docs/test-grill.md): every notification says "TEST:" and none
+          # is critical (no alarm through Do Not Disturb for a simulated grill).
+          testing: "{{ is_state('switch.smoker_test_grill', 'on') }}"
+          prio: "{{ [priority | default(0) | int(0), 1 if testing else 2] | min }}"
           push:
             interruption-level: "{{ 'critical' if prio >= 2 else ('time-sensitive' if prio == 1 else 'active') }}"
             sound: >
@@ -615,7 +618,7 @@ script:
       # EDIT: your phone's notify action (Developer tools > Actions, type notify.mobile_app to find it).
       - action: notify.mobile_app_your_phone
         data:
-          title: "{{ title }}"
+          title: "{{ ('TEST: ' if testing else '') ~ title }}"
           message: "{{ message }}"
           data:
             tag: "smoker_{{ tag | default('general') }}"

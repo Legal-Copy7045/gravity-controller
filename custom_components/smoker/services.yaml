@@ -54,3 +54,82 @@ set_device_pin:
       selector:
         text:
           type: password
+test_grill:
+  name: Test grill
+  description: >-
+    The simulated grill for trying the controller, the smoker box and Home Assistant without the real grill
+    (docs/test-grill.md). start (optionally pointing the controller at it), stop (puts the controller's Grill IP
+    address back), point, set (temperatures, speed, lid, charcoal, fire, connection), scenario, reset. Admin only.
+  fields:
+    action:
+      name: Action
+      required: true
+      example: start
+      selector:
+        select:
+          options: [start, stop, point, set, scenario, reset]
+    minutes:
+      name: Turn off after (minutes)
+      description: The test grill turns itself off after this long (default 180, at most 720).
+      example: 180
+      selector:
+        number: {min: 5, max: 720, unit_of_measurement: min}
+    point:
+      name: Point the controller at it
+      description: With start, also set the controller's Grill IP address to Home Assistant's (put back when it stops).
+      selector:
+        boolean:
+    speed:
+      name: Speed
+      description: Simulated minutes per real minute (1, 10, 30, 60 or 120).
+      example: 60
+      selector:
+        select:
+          options: ["1", "10", "30", "60", "120"]
+    scenario:
+      name: Scenario
+      example: brisket
+      selector:
+        select:
+          options: [brisket, hot_and_fast, fire_out]
+    pit_f:
+      name: Hold the pit at (°F)
+      description: Empty lets the pit follow its target again.
+      selector:
+        number: {min: 0, max: 900, unit_of_measurement: "°F"}
+    food1_f:
+      name: Food 1 now (°F)
+      selector:
+        number: {min: 0, max: 400, unit_of_measurement: "°F"}
+    food2_f:
+      name: Food 2 now (°F)
+      selector:
+        number: {min: 0, max: 400, unit_of_measurement: "°F"}
+    lid_open:
+      name: Lid open
+      selector:
+        boolean:
+    fuel_out:
+      name: Out of charcoal
+      selector:
+        boolean:
+    fire_out:
+      name: Fire out
+      selector:
+        boolean:
+    silent:
+      name: Silent (connected, no readings)
+      selector:
+        boolean:
+    idle:
+      name: Idle (ignores target changes)
+      selector:
+        boolean:
+    drop:
+      name: Drop the connection once
+      selector:
+        boolean:
+    "on":
+      name: Grill on
+      selector:
+        boolean:

@@ -398,3 +398,18 @@ async def test_ai_plan_is_checked_before_loading(hass: HomeAssistant):
     assert [c[1] for c in calls if c[0] == "esphome"] == ["gravity980_load_ai_program"], calls
     note = [c for c in calls if c[1] == "smoker_notify"][-1][2]
     assert note["actions"][0]["action"] == "SMOKER_START_PROGRAM", note
+
+
+async def test_notifications_say_test_while_the_test_grill_is_on(hass: HomeAssistant):
+    """While the Smoker integration's test grill is on, every notification starts with "TEST:" and none is critical
+    (docs/test-grill.md); otherwise they're unchanged."""
+    sent, _calls = await _notify_setup(hass)
+    hass.states.async_set("switch.smoker_test_grill", "on")
+    await hass.services.async_call("script", "smoker_notify", {"title": "Fire dying", "message": "Pit 180°F",
+                                                               "priority": 2, "tag": "fire"}, blocking=True)
+    assert sent[-1]["title"] == "TEST: Fire dying"
+    assert sent[-1]["data"]["push"]["interruption-level"] == "time-sensitive"
+    hass.states.async_set("switch.smoker_test_grill", "off")
+    await hass.services.async_call("script", "smoker_notify", {"title": "Fire dying", "message": "Pit 180°F",
+                                                               "priority": 2, "tag": "fire"}, blocking=True)
+    assert sent[-1]["title"] == "Fire dying" and sent[-1]["data"]["push"]["interruption-level"] == "critical"

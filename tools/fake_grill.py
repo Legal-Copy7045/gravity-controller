@@ -16,104 +16,25 @@ heat model with an evaporative stall (same model as tests/test_core.cpp).
 """
 
 import argparse
-import math
+import importlib.util
+import os
 import socket
-import struct
 import threading
 import time
 
-ABSENT = 1000
-NO_TARGET = 4096
+# The model (frames, commands, heat model) is the Smoker integration's own copy, so the test grill in Home Assistant
+# and this tool behave the same: custom_components/smoker/grill_model.py (plain Python, loaded by its path).
+_spec = importlib.util.spec_from_file_location(
+    "grill_model", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "custom_components", "smoker", "grill_model.py"))
+grill_model = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(grill_model)
+ABSENT, NO_TARGET = grill_model.ABSENT, grill_model.NO_TARGET
 
 
-class Grill:
+class Grill(grill_model.Grill):
     def __init__(self, args):
         self.args = args
-        self.pit_f = 70.0
-        self.pit_c = (70.0 - 32) * 5 / 9
-        self.targets = {0: 225, 2: 203, 3: NO_TARGET}
-        self.food = [dict(core=40.0, surf=40.0, moist=1.0, present=True), dict(core=0, surf=0, moist=0, present=False)]
-        self.door = False
-        self.on = True       # byte 14 bit 4 (cleared by power off, FF 04 0F FF)
-        self.turbo = False   # byte 15 bit 4 (FF 04 FF 1F / FF 04 FF 0F)
-        self.lock = threading.Lock()
-        self.sim_h = 0.0
-        self.silent = False
-        self.drop = False
-        self.pit_override = None  # tests: hold the pit at this °F (a runaway, a dip)
-
-    def step(self, dt_h):
-        with self.lock:
-            sp = self.targets[0] if self.targets[0] != NO_TARGET else 70
-            sp_c = (sp - 32) * 5 / 9 + self.args.pit_bias
-            # Pit: first-order approach to setpoint (+ steady bias); the displayed value adds a slow wobble.
-            self.pit_c += (sp_c - self.pit_c) * min(1.0, dt_h * 2.0)
-            self.pit_f = self.pit_c * 9 / 5 + 32 + 3 * math.sin(self.sim_h * 3)
-            if self.pit_override is not None:
-                self.pit_f = float(self.pit_override)
-                self.pit_c = (self.pit_f - 32) * 5 / 9
-            pit_c = self.pit_c
-            for f in self.food:
-                if not f["present"]:
-                    continue
-                e = 0
-                if f["moist"] > 0 and f["surf"] > 63:
-                    act = min(1, (f["surf"] - 63) / 8)
-                    e = 100 * act * math.sqrt(f["moist"])
-                    f["moist"] = max(0, f["moist"] - 0.18 * act * dt_h)
-                ds = 1.2 * (pit_c - f["surf"]) - e - 0.48 * (f["surf"] - f["core"])
-                dc = 0.64 * (f["surf"] - f["core"])
-                f["surf"] += ds * dt_h
-                f["core"] += dc * dt_h
-            self.sim_h += dt_h
-
-    def frame(self):
-        with self.lock:
-            def c2f(c):
-                return int(round(c * 9 / 5 + 32))
-
-            f1 = c2f(self.food[0]["core"]) if self.food[0]["present"] else ABSENT
-            f2 = c2f(self.food[1]["core"]) if self.food[1]["present"] else ABSENT
-            fan = 0x10 if self.on else 0
-            flags = (0x01 if self.door else 0) | (0x10 if self.turbo else 0)
-            return struct.pack(
-                ">HHBBHHHHBB",
-                int(round(self.pit_f)), self.targets[0], 0x10, 0, f1, self.targets[2], f2, self.targets[3], fan, flags,
-            )
-
-    def command(self, data):
-        if len(data) != 4 or data[0] != 0xFF:
-            print(f"  ignoring unknown command {data.hex(' ')}")
-            return
-        cid, val = data[1], (data[2] << 8) | data[3]
-        if cid == 0x04:
-            # The grill's flags (the Char-Griller app): four hex digits, F = leave alone; one flag at a time.
-            digits = [(val >> s) & 0xF for s in (12, 8, 4, 0)]
-            if sum(d != 0xF for d in digits) != 1 or any(d not in (0, 1, 0xF) for d in digits):
-                print(f"  !!! DANGEROUS command id 0x04 value {val:#06x} (more than one flag) - the real grill may crash")
-                return
-            with self.lock:
-                if digits[0] != 0xF:
-                    self.on = bool(digits[0])
-                    print(f"  power {'on' if self.on else 'off'}")
-                elif digits[2] != 0xF:
-                    self.turbo = bool(digits[2])
-                    print(f"  turbo {'on' if self.turbo else 'off'}")
-                else:
-                    print(f"  flag command {val:#06x}")
-            return
-        if cid in (0x01, 0x05):
-            print(f"  !!! DANGEROUS command id {cid:#04x} received - the real grill may crash its Wi-Fi")
-            return
-        if self.args.idle:
-            print(f"  idle: dropping command {data.hex(' ')}")
-            return
-        if cid in self.targets:
-            with self.lock:
-                self.targets[cid] = val
-            print(f"  set target id {cid:#04x} = {val} F")
-        else:
-            print(f"  unknown command id {cid:#04x} value {val}")
+        super().__init__(pit_bias=args.pit_bias, idle=args.idle)
 
 
 def control(g, port):
@@ -138,38 +59,25 @@ def control(g, port):
             except ValueError:
                 c.sendall(b"bad json\n")
                 continue
-            with g.lock:
-                if "idle" in cmd:
-                    g.args.idle = bool(cmd["idle"])
-                if "silent" in cmd:
-                    g.silent = bool(cmd["silent"])
-                if "drop" in cmd:
-                    g.drop = True
-                if "power_cut" in cmd:
-                    # The grill loses power for N seconds: silent and disconnected, then back with its targets reset,
-                    # off unless "back_on" (what a real 980 does after a cut isn't known yet: tests try both).
-                    secs, back_on = float(cmd["power_cut"]), bool(cmd.get("back_on", False))
+            if "power_cut" in cmd:
+                # The grill loses power for N seconds: silent and disconnected, then back with its targets reset,
+                # off unless "back_on" (what a real 980 does after a cut isn't known yet: tests try both).
+                secs, back_on = float(cmd["power_cut"]), bool(cmd.get("back_on", False))
+                with g.lock:
                     g.silent = True
                     g.drop = True
 
-                    def restore(secs=secs, back_on=back_on):
-                        time.sleep(secs)
-                        with g.lock:
-                            g.targets = {0: 225, 2: NO_TARGET, 3: NO_TARGET}
-                            g.on = back_on
-                            g.turbo = False
-                            g.silent = False
-                        print(f"  power back ({'on' if back_on else 'off'}, targets reset)")
+                def restore(secs=secs, back_on=back_on):
+                    time.sleep(secs)
+                    with g.lock:
+                        g.targets = {0: 225, 2: NO_TARGET, 3: NO_TARGET}
+                        g.on = back_on
+                        g.turbo = False
+                        g.silent = False
+                    print(f"  power back ({'on' if back_on else 'off'}, targets reset)")
 
-                    threading.Thread(target=restore, daemon=True).start()
-                if "food1_f" in cmd:
-                    g.food[0]["core"] = g.food[0]["surf"] = (float(cmd["food1_f"]) - 32) * 5 / 9
-                if "on" in cmd:
-                    g.on = bool(cmd["on"])  # its own power button (targets kept)
-                if "door" in cmd:
-                    g.door = bool(cmd["door"])
-                if "pit_f" in cmd:
-                    g.pit_override = None if cmd["pit_f"] is None else float(cmd["pit_f"])
+                threading.Thread(target=restore, daemon=True).start()
+            g.apply({k: v for k, v in cmd.items() if k != "power_cut"})
             print(f"  control: {cmd}")
             c.sendall(b"ok\n")
 

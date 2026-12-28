@@ -1,7 +1,7 @@
 # Stable check IDs for the integration stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: INT-048
+# highest issued: INT-059
 INT-001: "tests.integration.test_automations::test_cook_summary_without_stall_or_pit"
 INT-002: "tests.integration.test_automations::test_plan_refresh_ignores_reconnects"
 INT-003: "tests.integration.test_automations::test_ai_advisor_only_for_a_cook"
@@ -50,3 +50,14 @@ INT-045: "tests.integration.test_smoker::test_grill_photo_address_sent_to_the_co
 INT-046: "tests.integration.test_local_only::test_last_setting_is_followed_without_being_asked"
 INT-047: "tests.integration.test_sharing::test_a_refused_cook_does_not_block_the_rest"
 INT-048: "tests.integration.test_sharing::test_averages_are_fetched_at_the_next_tick_when_missing"
+INT-049: "tests.integration.test_test_grill::test_frames_and_commands"
+INT-050: "tests.integration.test_test_grill::test_the_tool_runs_the_same_model"
+INT-051: "tests.integration.test_test_grill::test_scenarios"
+INT-052: "tests.integration.test_test_grill::test_server_frames_commands_and_auto_off"
+INT-053: "tests.integration.test_test_grill::test_admin_only"
+INT-054: "tests.integration.test_test_grill::test_point_and_restore"
+INT-055: "tests.integration.test_test_grill::test_restart_mid_test_restores"
+INT-056: "tests.integration.test_test_grill::test_test_cooks_stay_out_of_the_journal"
+INT-057: "tests.integration.test_test_grill::test_unload_stops_it"
+INT-058: "tests.integration.test_test_grill::test_only_home_network_addresses"
+INT-059: "tests.integration.test_automations::test_notifications_say_test_while_the_test_grill_is_on"

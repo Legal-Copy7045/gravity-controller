@@ -693,11 +693,12 @@ async def test_display_commands_checked_and_limited(hass: HomeAssistant, tmp_pat
             return [d["secret"] for _, d in disp.sent] == list(other_list)
     secrets_given = _Given()
     calls = []
+    await _setup(hass, tmp_path)
+    await hass.async_block_till_done()
+    # (after the setup: the integration's own switch and button platforms load Home Assistant's switch and button)
     for domain, service in (("number", "set_value"), ("button", "press"), ("switch", "toggle"), ("lock", "unlock")):
         hass.services.async_register(domain, service, lambda call: calls.append((call.domain, call.service,
                                                                                  dict(call.data))))
-    await _setup(hass, tmp_path)
-    await hass.async_block_till_done()
     d = hass.data[de.DATA]
     assert len(d.secret) == 32 and secrets_given == [d.secret]  # handed to the display
 

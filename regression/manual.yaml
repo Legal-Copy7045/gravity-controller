@@ -80,3 +80,7 @@
   check: "With a grill photo kept on the controller, it comes back after a restart and after a firmware update (Home Assistant shows it within a couple of minutes, its page shows the photo)"
   steps: "With a photo under Setup > Grill photo, press Restart on the controller's page (or install a firmware update): within two minutes Home Assistant shows the controller again and its page shows the photo. Also unplug it for 10 seconds and plug it back in."
   last: "failed on 1.11.1 (the controller stayed offline after the update: the photo was loaded into internal RAM at start-up); fixed in 1.11.2, not yet checked on the device"
+- key: test grill against the real controller
+  check: "Test grill: the real controller connects to Home Assistant's test grill, follows a scenario, and its Grill IP address is put back when the test grill stops"
+  steps: "Real grill off. Setup › Maintenance › Start the test grill. Within 30 s the page shows Grill connected and the card shows the controller connected; set the pit target on the page and see it in the card's commands; load Brisket with a stall at 60x and watch the stall; check a phone notification starts with TEST:; Stop the test grill: the controller's Grill IP address is back to what it was and it reconnects to the real grill when it's on. Also restart Home Assistant mid-test once: the address is put back after the restart."
+  last: "not done yet"

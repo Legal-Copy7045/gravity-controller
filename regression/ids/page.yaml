@@ -1,7 +1,7 @@
 # Stable check IDs for the page stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: PAGE-038
+# highest issued: PAGE-039
 PAGE-001: "shared blocks match the controller page"
 PAGE-002: "no JavaScript errors"
 PAGE-003: "no horizontal overflow (desktop and phone)"
@@ -40,3 +40,4 @@ PAGE-035: "shim allows only smoker entities (no lock, no other switches, no /api
 PAGE-036: "other render checks"
 PAGE-037: "Skip step and Stop need a second tap"
 PAGE-038: "goose by the idle or disconnected grill only"
+PAGE-039: "test grill card (Home Assistant page only)"
