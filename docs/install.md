@@ -19,9 +19,9 @@ substitutions:
   temperature_unit: "F"                 # or "C"
   weather_entity: weather.forecast_home # your weather entity (outdoor temp, humidity, wind)
 packages:
-  smoker: github://Legal-Copy7045/gravity-controller/firmware/core.yaml@main
+  smoker: github://suspicious-goose/gravity-controller/firmware/core.yaml@main
 external_components:
-  - source: github://Legal-Copy7045/gravity-controller@main
+  - source: github://suspicious-goose/gravity-controller@main
     components: [gravity980, cook_assistant, govee_h5198, standalone]
     refresh: 1d
 wifi:
@@ -133,7 +133,7 @@ Developer tools → Actions, **Smoker: Set the device page PIN** (`smoker.set_de
 
 The Smoker integration (dashboard and package installer) and its package. Needs Home Assistant **2025.11** or newer.
 
-1. **Install from HACS:** HACS → ⋮ → *Custom repositories* → `https://github.com/Legal-Copy7045/gravity-controller`,
+1. **Install from HACS:** HACS → ⋮ → *Custom repositories* → `https://github.com/suspicious-goose/gravity-controller`,
    type *Integration* → install **Smoker**.
 2. **Restart** Home Assistant.
 3. Settings → Devices & services → *Add integration* → **Smoker**. A **Smoker** entry appears in the sidebar.
@@ -227,7 +227,7 @@ govee_h5198:
 
 The format follows Home Assistant's own Govee decoder (govee-ble) and was checked against a real H5198's
 broadcasts. If readings stay empty, add `log_raw: true` under `govee_h5198:`, reflash, and
-[open an issue](https://github.com/Legal-Copy7045/gravity-controller/issues/new/choose) (template: *Grill data*) with
+[open an issue](https://github.com/suspicious-goose/gravity-controller/issues/new/choose) (template: *Grill data*) with
 the logged packets.
 
 

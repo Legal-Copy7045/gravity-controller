@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.13.0] - 2026-12-27
+
+### Added
+- **The suspicious goose keeps an eye on the grill.** On both dashboards he stands beside the grill (the drawing or
+  your own photo) while it's off or not connected and there's nothing to watch. He leaves when a cook is running, a
+  food probe is reading or the alarm is on, and when the page can't tell whether a cook is running.
+- He also peeks over the firmware row in Setup.
+
+### Changed
+- Links to the project, its documentation and its issues use the GitHub account's new name, `suspicious-goose`. The
+  old links still work, and nothing needs setting up again.
+
 ## [1.12.1] - 2026-12-27
 
 ### Changed

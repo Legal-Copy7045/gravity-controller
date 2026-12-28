@@ -672,10 +672,10 @@ function renderGrill(u0, pit, tgt) {
   const heat = pit == null ? 0 : Math.max(0, Math.min(1, ((isF() ? pit : pit * 9 / 5 + 32) - 120) / 480));
   const foods = [];
   for (let i = 1; i <= 6; i++) { const t = S('Food ' + i + ' temperature'); if (t != null) foods.push({ i, t }); }
-  // The goose waits beside the grill while there's nothing to watch: the grill is connected and off, no cook, no food
+  // The goose waits beside the grill while there's nothing to watch: the grill is off or not connected, no cook, no food
   // reading, no alarm. He leaves when any of that changes. Not a control, so screen readers skip him.
   const gOn = E('binary_sensor', 'Grill on');
-  const goose = conn && !cook && !foods.length && gOn && !on(gOn) && !on(E('binary_sensor', 'Grill alarm'));
+  const goose = E('binary_sensor', 'Cook active') && !cook && !foods.length && (!conn || (gOn && !on(gOn))) && !on(E('binary_sensor', 'Grill alarm'));
   const tw = foods.length ? Math.min(150, 500 / foods.length - 8) : 0, fs = foods.length > 4 ? 16 : foods.length > 3 ? 20 : 23;
   const tags = foods.map(({ i, t }, k) => {
     const x = 258 + k * (tw + 8);

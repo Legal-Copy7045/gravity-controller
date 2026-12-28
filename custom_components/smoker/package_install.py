@@ -198,7 +198,7 @@ async def async_check_installed(hass: HomeAssistant) -> None:
     else:
         ir.async_create_issue(hass, DOMAIN, ISSUE, is_fixable=False, is_persistent=False,
                               severity=ir.IssueSeverity.WARNING, translation_key=ISSUE,
-                              learn_more_url="https://github.com/Legal-Copy7045/gravity-controller/blob/main/docs/install.md")
+                              learn_more_url="https://github.com/suspicious-goose/gravity-controller/blob/main/docs/install.md")
 
 
 async def async_setup_package_install(hass: HomeAssistant, version: str) -> None:

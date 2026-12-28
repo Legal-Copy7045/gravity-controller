@@ -1,6 +1,6 @@
 # Sharing cooks with Open Pitmaster (anonymous, opt-in)
 
-The Smoker integration can add your finished cooks to **[Open Pitmaster](https://github.com/Legal-Copy7045/open-pitmaster)**,
+The Smoker integration can add your finished cooks to **[Open Pitmaster](https://github.com/suspicious-goose/open-pitmaster)**,
 an open, anonymous dataset that improves everyone's predictions and AI pitmaster. It is **off until you turn it on**
 (Smoker dashboard → Setup → Share cooks). You can turn it off, or remove everything you've shared, at any time.
 
@@ -30,7 +30,7 @@ when you cooked; cooks shared one after another from the same connection could s
 household's while the address is visible.
 
 The full field list, and how the service treats each cook, are in Open Pitmaster's
-[PRIVACY.md](https://github.com/Legal-Copy7045/open-pitmaster/blob/main/PRIVACY.md). The service refuses any record
+[PRIVACY.md](https://github.com/suspicious-goose/open-pitmaster/blob/main/PRIVACY.md). The service refuses any record
 that doesn't match it exactly.
 
 ## When a cook is shared
@@ -56,5 +56,5 @@ typical times and how cooks turned out, by cut, weight, pit and weather, for gro
 integration publishes them as `sensor.smoker_community`, and the AI pitmaster's prompts include them as "shared cooks
 from other Gravity 980 owners".
 
-The service and the dataset live in [github.com/Legal-Copy7045/open-pitmaster](https://github.com/Legal-Copy7045/open-pitmaster).
+The service and the dataset live in [github.com/suspicious-goose/open-pitmaster](https://github.com/suspicious-goose/open-pitmaster).
 To use your own service, change `SHARE_URL` / `AGGREGATES_URL` in `custom_components/smoker/sharing.py`.

@@ -922,7 +922,8 @@ def main():
                     hs.states = keep; window.__smOnHass(); await new Promise(r => setTimeout(r, 400)); return [o, bar]; }""")
                 if not idle[0].startswith("cook,food,charcoal") or not idle[1].startswith("#cook,#food,#charcoal"):
                     failures.append(f"{scheme}/{name}: idle order: {idle}")
-                # The goose stands by the grill only while it's connected, off and quiet: no cook, no food, no alarm.
+                # The goose stands by the grill only while it's off or not connected, and quiet: no cook, no food, no alarm.
+                # A cook state that isn't known (the controller is offline) keeps him away.
                 gz = fr.evaluate("""async () => {
                     const hs = window.parent.__smHass, keep = hs.states, out = {};
                     const show = async change => { const st = Object.assign({}, keep);
@@ -940,8 +941,15 @@ def main():
                     out.food = await show(but('Smoker Food 1 temperature', '70'));
                     out.unknown = await show(but('Smoker Grill on', 'unavailable'));
                     out.offline = await show(but('Smoker Grill connected', 'off'));
+                    const apart = (name, v) => n => n === name ? v : n === 'Smoker Grill connected' ? 'off' : quiet(n);
+                    out.offlineUnknown = await show(apart('Smoker Grill on', 'unavailable'));
+                    out.offlineCook = await show(apart('Smoker Cook active', 'on'));
+                    out.offlineFood = await show(apart('Smoker Food 1 temperature', '70'));
+                    out.offlineAlarm = await show(apart('Smoker Grill alarm', 'on'));
+                    out.noController = await show(apart('Smoker Cook active', 'unavailable'));
                     hs.states = keep; window.__smOnHass(); await new Promise(r => setTimeout(r, 400)); return out; }""")
-                if gz != {"cooking": 0, "quiet": 1, "on": 0, "cook": 0, "food": 0, "unknown": 0, "offline": 0}:
+                if gz != {"cooking": 0, "quiet": 1, "on": 0, "cook": 0, "food": 0, "unknown": 0, "offline": 1, "offlineUnknown": 1,
+                          "offlineCook": 0, "offlineFood": 0, "offlineAlarm": 0, "noController": 0}:
                     failures.append(f"{scheme}/{name}: when the goose shows: {gz}")
                 if "Outside" not in checks["herofacts"]:  # (the old Right now card's weather, now in the header)
                     failures.append(f"{scheme}/{name}: the weather isn't in the header: {checks['herofacts']!r}")

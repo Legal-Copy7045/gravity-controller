@@ -80,3 +80,7 @@
   since: 0.2.30
   docs: docs/security.md
   match: ["^page:HA dashboard: shim"]
+- feature: "The goose stands by an idle or disconnected grill, never during a cook, a food reading or an alarm"
+  since: 1.13.0
+  docs: CHANGELOG.md
+  match: ["(?i)goose"]

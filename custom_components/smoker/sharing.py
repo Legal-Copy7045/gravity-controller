@@ -4,7 +4,7 @@ Off until the owner turns it on (Setup > Share cooks). A cook is ready to share 
 "How was it?" tags) or 12 h after it ended; then it's offered on the page ("Share this cook?") or, with "share
 automatically", sent (automatic sharing covers only cooks that end after it was turned on, never your history). What is sent is ONLY the record built by
 `anonymise()`: rounded, banded values with no date, time, place, notes, photos, names or ids that link cooks.
-docs/sharing.md describes it; the receiving service (github.com/Legal-Copy7045/open-pitmaster) refuses anything else.
+docs/sharing.md describes it; the receiving service (github.com/suspicious-goose/open-pitmaster) refuses anything else.
 
 Each shared cook gets a fresh random id and a deletion key that never leaves this Home Assistant except to delete
 it ("Remove my shared cooks"). Withdrawal deletes every cook shared from here.
@@ -41,10 +41,10 @@ from .journal import TAGS
 _LOGGER = logging.getLogger(__name__)
 
 DATA = "smoker_sharing"
-# Open Pitmaster (github.com/Legal-Copy7045/open-pitmaster): the receiving service and the nightly averages.
+# Open Pitmaster (github.com/suspicious-goose/open-pitmaster): the receiving service and the nightly averages.
 SHARE_URL = "https://api.open-pitmaster.workers.dev"
 AGGREGATES_URL = "https://pitmaster.suspicious-goose.com/data/aggregates.json"
-PRIVACY_URL = "https://github.com/Legal-Copy7045/gravity-controller/blob/main/docs/sharing.md"
+PRIVACY_URL = "https://github.com/suspicious-goose/gravity-controller/blob/main/docs/sharing.md"
 CUTS = {"Pork shoulder", "Brisket", "Ribs", "Beef roast", "Poultry", "Sausage", "Fish", "Auto"}
 TIMEOUT = ClientTimeout(total=20)
 READY_AFTER = 12 * 3600  # a cook without feedback is offered this long after it ended

@@ -543,7 +543,7 @@ const fail = e => toast('⚠ ' + ((e && e.message) || e), true);
 // The AI advisor, cook planning, serve-by time, rest timer and Home Assistant probe picks live in the Smoker *package*
 // (homeassistant/packages/smoker.yaml), which is installed separately from the integration. Without it, say so
 // instead of offering controls that have nothing to act on.
-const PKG_URL = 'https://github.com/Legal-Copy7045/gravity-controller/blob/main/docs/install.md#3-home-assistant-package';
+const PKG_URL = 'https://github.com/suspicious-goose/gravity-controller/blob/main/docs/install.md#3-home-assistant-package';
 const hasPkg = () => !!(byName('Smoker AI advisor', ['input_boolean']) || S('script.smoker_ai_advise') || byName('Smoker serve by', ['input_datetime']));
 const PKG_MSG = 'Needs the Smoker package for Home Assistant (not installed)';
 const pkgNote = what => `<p class="small muted" style="margin:4px 0">${esc(what)} needs the Smoker package for Home Assistant, which isn't installed yet.
@@ -1349,9 +1349,9 @@ function renderGrill() {
   const u = TU().replace('°', ''), deg = '°';
   const heat = pit == null ? 0 : Math.max(0, Math.min(1, ((isF() ? pit : pit * 9 / 5 + 32) - 120) / 480));
   const foods = PROBES.map(p => ({ p, s: probeState(p) })).filter(x => x.s.t != null).slice(0, 4);
-  // The goose waits beside the grill while there's nothing to watch: the grill is connected and off, no cook, no food
+  // The goose waits beside the grill while there's nothing to watch: the grill is off or not connected, no cook, no food
   // reading, no alarm. He leaves when any of that changes. Not a control, so screen readers skip him.
-  const goose = conn && !cook && !foods.length && val(E('Grill on', ['binary_sensor'])) === 'off' && val(E('Grill alarm', ['binary_sensor'])) !== 'on';
+  const goose = val(E('Cook active', ['binary_sensor'])) === 'off' && !foods.length && (!conn || val(E('Grill on', ['binary_sensor'])) === 'off') && val(E('Grill alarm', ['binary_sensor'])) !== 'on';
   // food tags along the front shelf
   const tw = foods.length ? Math.min(150, 500 / foods.length - 8) : 0;
   const tags = foods.map(({ p, s }, k) => {

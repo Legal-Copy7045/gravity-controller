@@ -69,13 +69,13 @@
       <li><strong>Add the device:</strong> a <em>Discovered</em> notification appears for “Smoker”. Click <strong>Add</strong>. Add it within 15 minutes of plugging it in; otherwise unplug and replug.</li>
       <li>On the device page, set <strong>Grill IP address</strong> to your grill's address (give it a DHCP reservation). Bluetooth works without it.</li>
       <li>Leave <em>Allow the device to perform Home Assistant actions</em> <strong>off</strong>: notifications and cook summaries reach Home Assistant as events, which don't need it.</li>
-      <li>Install <strong>Smoker</strong> from HACS (custom repository), then run the action “Smoker: Install the Smoker package” — see the <a href="https://github.com/Legal-Copy7045/gravity-controller/blob/HEAD/docs/install.md">install guide</a>.</li>
+      <li>Install <strong>Smoker</strong> from HACS (custom repository), then run the action “Smoker: Install the Smoker package” — see the <a href="https://github.com/suspicious-goose/gravity-controller/blob/HEAD/docs/install.md">install guide</a>.</li>
     </ol>
   </section>
 
   <section class="card">
     <h2>Optional: the smoker display</h2>
-    <p style="margin:0 0 12px">A 3.5" touch screen (Guition JC3248W535) that shows the cook and has the main controls, through Home Assistant. See <a href="https://github.com/Legal-Copy7045/gravity-controller/blob/HEAD/docs/display.md">the display guide</a>.</p>
+    <p style="margin:0 0 12px">A 3.5" touch screen (Guition JC3248W535) that shows the cook and has the main controls, through Home Assistant. See <a href="https://github.com/suspicious-goose/gravity-controller/blob/HEAD/docs/display.md">the display guide</a>.</p>
     <esp-web-install-button manifest="firmware/display-manifest.json">
       <button slot="activate">Install the smoker display</button>
       <span slot="unsupported" class="warn">Your browser can't flash boards. Open this page in Chrome or Edge on a computer.</span>
@@ -86,7 +86,7 @@
 
   <section class="card">
     <h2>Optional: the smoker box (controller and screen in one)</h2>
-    <p style="margin:0 0 12px">The same touch screen running the whole controller itself: it reaches the grill over Bluetooth, or through a paired garage controller when it's out of range, and keeps working without it or Home Assistant. See <a href="https://github.com/Legal-Copy7045/gravity-controller/blob/HEAD/docs/two-units.md">two units on one grill</a>.</p>
+    <p style="margin:0 0 12px">The same touch screen running the whole controller itself: it reaches the grill over Bluetooth, or through a paired garage controller when it's out of range, and keeps working without it or Home Assistant. See <a href="https://github.com/suspicious-goose/gravity-controller/blob/HEAD/docs/two-units.md">two units on one grill</a>.</p>
     <esp-web-install-button manifest="firmware/onebox-manifest.json">
       <button slot="activate">Install the smoker box</button>
       <span slot="unsupported" class="warn">Your browser can't flash boards. Open this page in Chrome or Edge on a computer.</span>
@@ -97,11 +97,11 @@
 
   <section class="card">
     <h2>No Home Assistant?</h2>
-    <p style="margin:0">Open <code>http://gravity980.local</code> (or the controller's IP address; on Android use the IP) on your phone, on the same Wi-Fi. A <em>Get started</em> list sets up a PIN, the grill, phone alerts and the weather. See <a href="https://github.com/Legal-Copy7045/gravity-controller/blob/HEAD/docs/standalone.md">running without Home Assistant</a>.</p>
+    <p style="margin:0">Open <code>http://gravity980.local</code> (or the controller's IP address; on Android use the IP) on your phone, on the same Wi-Fi. A <em>Get started</em> list sets up a PIN, the grill, phone alerts and the weather. See <a href="https://github.com/suspicious-goose/gravity-controller/blob/HEAD/docs/standalone.md">running without Home Assistant</a>.</p>
   </section>
 
-  <p class="muted">Firmware updates appear in Home Assistant as an update on the device. <a href="https://github.com/Legal-Copy7045/gravity-controller/releases">Release notes</a> ·
-    <a href="https://github.com/Legal-Copy7045/gravity-controller">Source and docs</a>. <a href="https://github.com/Legal-Copy7045/gravity-controller/blob/HEAD/THIRD_PARTY.md">Licences</a> (the firmware is distributed under the GPLv3; source in the repository). Unofficial hobby project, not affiliated with Char-Griller.</p>
+  <p class="muted">Firmware updates appear in Home Assistant as an update on the device. <a href="https://github.com/suspicious-goose/gravity-controller/releases">Release notes</a> ·
+    <a href="https://github.com/suspicious-goose/gravity-controller">Source and docs</a>. <a href="https://github.com/suspicious-goose/gravity-controller/blob/HEAD/THIRD_PARTY.md">Licences</a> (the firmware is distributed under the GPLv3; source in the repository). Unofficial hobby project, not affiliated with Char-Griller.</p>
 </main>
 </body>
 </html>

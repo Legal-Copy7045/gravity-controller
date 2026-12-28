@@ -3,7 +3,7 @@
 //  - the journal: every finished cook, with stars, "How was it?" tags and notes, kept in flash;
 //  - the plan: a serve-by time; "light the grill by" from the controller's own estimate, with a reminder, and with
 //    several foods a reminder when each should go on ("serve together");
-//  - Open Pitmaster (github.com/Legal-Copy7045/open-pitmaster): anonymous, opt-in sharing straight from the
+//  - Open Pitmaster (github.com/suspicious-goose/open-pitmaster): anonymous, opt-in sharing straight from the
 //    controller, and the shared averages.
 #include "standalone.h"
 

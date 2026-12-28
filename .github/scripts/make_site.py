@@ -33,7 +33,7 @@ ESP_WEB_TOOLS_VERSION = "10.4.0"
 ESP_WEB_TOOLS_INTEGRITY = (
     "sha512-3pwkeFFm5Fj7UQo8SJNYK5RXrtNCpq6X9QoI6bMT4GBZWgrJqjn0YvM9ihG74BtMoSFYXfmDtkehuxe50PTMPQ=="
 )
-RELEASES = "https://github.com/Legal-Copy7045/gravity-controller/releases"
+RELEASES = "https://github.com/suspicious-goose/gravity-controller/releases"
 TITLE, SLUG = "Gravity 980 Smoker Bridge", "gravity980-bridge"
 
 
