@@ -404,6 +404,9 @@ def stage_firmware(st, args):
              and re.search(r"CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL:", box)
              and re.search(r"CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC:\s*y", box)
              and re.search(r"esp32_ble:\s*\n\s+use_psram:\s*true", box) and re.search(r"wifi:\s*\n\s+use_psram:\s*true", box)),
+            ("one-box: screen DMA straight from PSRAM, Wi-Fi code out of internal RAM, memory logged",
+             re.search(r"psram_dma:\s*true", box) and re.search(r"CONFIG_ESP_WIFI_RX_IRAM_OPT:\s*n", box)
+             and "heap_caps_get_largest_free_block(MALLOC_CAP_DMA)" in box),
             ("paired units: the peer link is sealed and carries data only (no firmware over it)",
              "_smokerpeer" in (ROOT / "firmware/base.yaml").read_text()
              and not re.search(r"\bota\b|Update", (ROOT / "components/peer/peer_sync.cpp").read_text()))]:
