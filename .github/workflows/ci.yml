@@ -96,12 +96,12 @@ jobs:
   privacy:
     needs: changes
     if: github.event_name != 'push' || needs.changes.outputs.release == 'true'
-    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c # v1.7.1
+    uses: suspicious-goose/project-standards/.github/workflows/privacy.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c # v1.7.1
 
   privacy-denylist:
     needs: changes
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main')
-    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c # v1.7.1
+    uses: suspicious-goose/project-standards/.github/workflows/privacy.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c # v1.7.1
     with: {denylist: true}
     secrets: inherit
 
@@ -109,7 +109,7 @@ jobs:
   secrets:
     needs: changes
     if: github.event_name != 'push'
-    uses: Legal-Copy7045/project-standards/.github/workflows/gitleaks.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c # v1.7.1
+    uses: suspicious-goose/project-standards/.github/workflows/gitleaks.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c # v1.7.1
     with: {full-history: "${{ needs.changes.outputs.full == 'true' }}"}
 
   unit-tests:
