@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.13.4] - 2026-12-28
+
+### Fixed
+- **The smoker box's screen draws cleanly.** In 1.13.3 parts of each redraw were dropped, so bits of the previous
+  screen and stray coloured blocks stayed on it ("DMA TX underflow" in its log): the screen link was faster than
+  the box's external memory could feed it while Wi-Fi was busy. It now runs at half the speed, which is still
+  far quicker than the screen needs. Install it again from the web installer (**Install the smoker box**).
+
 ## [1.13.3] - 2026-12-28
 
 ### Fixed

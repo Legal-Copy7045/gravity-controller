@@ -75,6 +75,10 @@ display:
     id: screen
     model: JC3248W535
     psram_dma: true                   # its DMA reads LVGL's picture in PSRAM directly (see Memory above)
+    # At the model's 40 MHz the PSRAM couldn't keep up while Wi-Fi and the CPU also used it ("DMA TX underflow"
+    # on the real board, 1.13.3): pieces of each redraw were dropped and old pixels stayed on screen. 20 MHz
+    # still sends a whole screen in about 30 ms.
+    data_rate: 20MHz
     auto_clear_enabled: false
     update_interval: never
 
