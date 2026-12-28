@@ -922,6 +922,27 @@ def main():
                     hs.states = keep; window.__smOnHass(); await new Promise(r => setTimeout(r, 400)); return [o, bar]; }""")
                 if not idle[0].startswith("cook,food,charcoal") or not idle[1].startswith("#cook,#food,#charcoal"):
                     failures.append(f"{scheme}/{name}: idle order: {idle}")
+                # The goose stands by the grill only while it's connected, off and quiet: no cook, no food, no alarm.
+                gz = fr.evaluate("""async () => {
+                    const hs = window.parent.__smHass, keep = hs.states, out = {};
+                    const show = async change => { const st = Object.assign({}, keep);
+                      for (const k of Object.keys(st)) { const n = (st[k].attributes || {}).friendly_name || '';
+                        const v = change(n); if (v != null) st[k] = Object.assign({}, st[k], {state: v}); }
+                      hs.states = st; window.__smOnHass(); await new Promise(r => setTimeout(r, 400));
+                      return document.querySelectorAll('#grillpic .goose').length; };
+                    const quiet = n => n === 'Smoker Grill on' || n === 'Smoker Cook active' || n === 'Smoker Grill alarm' ? 'off'
+                      : n === 'Smoker Grill connected' ? 'on' : /^Smoker Food \\d+ temperature$/.test(n) ? 'unavailable' : null;
+                    const but = (name, v) => n => n === name ? v : quiet(n);
+                    out.cooking = await show(() => null);
+                    out.quiet = await show(quiet);
+                    out.on = await show(but('Smoker Grill on', 'on'));
+                    out.cook = await show(but('Smoker Cook active', 'on'));
+                    out.food = await show(but('Smoker Food 1 temperature', '70'));
+                    out.unknown = await show(but('Smoker Grill on', 'unavailable'));
+                    out.offline = await show(but('Smoker Grill connected', 'off'));
+                    hs.states = keep; window.__smOnHass(); await new Promise(r => setTimeout(r, 400)); return out; }""")
+                if gz != {"cooking": 0, "quiet": 1, "on": 0, "cook": 0, "food": 0, "unknown": 0, "offline": 0}:
+                    failures.append(f"{scheme}/{name}: when the goose shows: {gz}")
                 if "Outside" not in checks["herofacts"]:  # (the old Right now card's weather, now in the header)
                     failures.append(f"{scheme}/{name}: the weather isn't in the header: {checks['herofacts']!r}")
                 sh = fr.evaluate("async () => { await loadJournal(true); renderShare(); return [document.getElementById('sharecard').innerText, document.getElementById('jshare').innerText]; }")

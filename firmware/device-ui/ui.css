@@ -58,6 +58,9 @@ html{background:#f2f4f6}
 .gx .ptemp{font:600 38px/1.05 "JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .gx .ptemp small{font:500 15px "Instrument Sans",system-ui,sans-serif;color:var(--muted);margin-left:4px}
 .gx .row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:center;min-width:0}
+.gx .fwrow{position:relative;padding-left:66px;min-height:58px}
+.gx .goose,.gx .goosehead{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.75))}  /* a faint light edge: the black hat shows on dark */
+.gx .fwrow .goosehead{position:absolute;left:0;bottom:0;width:53px;height:50px}
 .gx .row>span:first-child{min-width:0;flex:none;max-width:55%}
 .gx .row .r{font:500 13px "JetBrains Mono",ui-monospace,monospace;text-align:right;min-width:0;overflow-wrap:anywhere}
 .gx .muted{color:var(--muted)}.gx .small{font-size:12.5px}
@@ -149,6 +152,7 @@ html{background:#f2f4f6}
 .gx .gphoto .pin.big{font-size:clamp(15px,2.8vw,24px);padding:4px 14px;border-color:var(--page)}
 .gx .gphoto .pin.warn{background:var(--warn);border-color:var(--warn);color:#fff}
 .gx .gphoto .shelf{position:absolute;left:49.5%;top:38%;transform:translate(-50%,-50%);display:flex;gap:5px}
+.gx .gphoto .goose{position:absolute;left:5%;bottom:3%;height:40%;width:auto;pointer-events:none}
 .gx .gphoto .shelf .pin{position:static;transform:none}
 @keyframes gx-spin2{to{transform:rotate(360deg)}}
 .gx .gphoto .spin{display:inline-block;animation:gx-spin2 1.1s linear infinite}
