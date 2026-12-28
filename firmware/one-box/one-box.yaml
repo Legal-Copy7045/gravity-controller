@@ -37,7 +37,7 @@ psram:
 # but the screen's transfers still failed and Wi-Fi sign-in aborted for want of a few bytes (1.13.2's log). So:
 # allocations over 1 kB go to PSRAM (plain malloc/new included), 48 kB of internal RAM stays reserved for DMA and
 # the drivers that ask for internal memory, Wi-Fi's receive code runs from flash instead of taking ~30 kB of
-# internal RAM as IRAM, and the screen's DMA reads its picture straight from PSRAM (spi: psram_dma) instead of
+# internal RAM as IRAM, and the screen's DMA reads its picture straight from PSRAM (the display's psram_dma) instead of
 # copying each 4 kB piece through internal RAM. Bluetooth, Wi-Fi/lwIP and mbedTLS use PSRAM too.
 esp32:
   framework:
@@ -64,7 +64,6 @@ spi:
   type: quad
   clk_pin: 47
   data_pins: [21, 48, 40, 39]
-  psram_dma: true                     # the screen's DMA reads LVGL's buffer in PSRAM directly (see Memory above)
 
 i2c:
   sda: 4
@@ -75,6 +74,7 @@ display:
   - platform: mipi_spi
     id: screen
     model: JC3248W535
+    psram_dma: true                   # its DMA reads LVGL's picture in PSRAM directly (see Memory above)
     auto_clear_enabled: false
     update_interval: never
 
