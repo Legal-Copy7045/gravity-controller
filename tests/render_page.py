@@ -951,6 +951,19 @@ def main():
                 if gz != {"cooking": 0, "quiet": 1, "on": 0, "cook": 0, "food": 0, "unknown": 0, "offline": 1, "offlineUnknown": 1,
                           "offlineCook": 0, "offlineFood": 0, "offlineAlarm": 0, "noController": 0}:
                     failures.append(f"{scheme}/{name}: when the goose shows: {gz}")
+                # Skip step and Stop need a second tap; the first sends nothing and the button says so.
+                arm = fr.evaluate("""async () => {
+                    const calls = () => window.parent.calls.filter(c => /skip_step|stop_program/.test(JSON.stringify(c))).length;
+                    const btn = svc => document.querySelector(`#progbtns [onclick*="${svc}"]`), out = [];
+                    for (const svc of ['skip_step', 'stop_program']) {
+                      if (!btn(svc)) return 'no ' + svc + ' button: ' + document.getElementById('progbtns').innerText;
+                      const n0 = calls(); btn(svc).click(); await new Promise(r => setTimeout(r, 50));
+                      out.push(calls() - n0, btn(svc).textContent.startsWith('Tap again'));
+                      btn(svc).click(); await new Promise(r => setTimeout(r, 50)); out.push(calls() - n0);
+                    }
+                    return out; }""")
+                if arm != [0, True, 1, 0, True, 1]:
+                    failures.append(f"{scheme}/{name}: skip and stop need a second tap: {arm}")
                 if "Outside" not in checks["herofacts"]:  # (the old Right now card's weather, now in the header)
                     failures.append(f"{scheme}/{name}: the weather isn't in the header: {checks['herofacts']!r}")
                 sh = fr.evaluate("async () => { await loadJournal(true); renderShare(); return [document.getElementById('sharecard').innerText, document.getElementById('jshare').innerText]; }")

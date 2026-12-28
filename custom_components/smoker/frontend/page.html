@@ -1125,7 +1125,17 @@ window.act = {
   },
   // Load: the step editor (PG.editor below) sends its text; edits stay until the controller shows it as its program.
   load() { return progEd.load(); },
-  prog(svc) { esph(svc).then(() => toast(svc.replace('_', ' '))); },
+  prog(svc) {
+    // Skip step and Stop change a running cook: never one stray tap (as on the controller's own page).
+    const arm = svc === 'skip_step' || svc === 'stop_program';
+    if (progArm.t) { clearTimeout(progArm.t); }
+    if (arm && progArm.svc !== svc) {
+      progArm = { svc, t: setTimeout(() => { progArm = {}; renderProgram(); }, 4000) }; return renderProgram();
+    }
+    progArm = {}; if (arm) renderProgram();
+    esph(svc).then(() => toast({ start_program: 'Program started', pause_program: 'Program paused', resume_program: 'Program resumed',
+      skip_step: 'Skipped to the next step', stop_program: 'Program stopped' }[svc] || svc));
+  },
   plan() {
     if (!hasPkg()) return toast(PKG_MSG);
     if (localOnly()) return toast(LOCAL_MSG, true);
@@ -1668,8 +1678,8 @@ function renderProgram() {
   put('progbtns', `<div class="btns">${!(running || paused) ? `
       <button class="btn${progEd.state.touched ? '' : ' pri'}" onclick="act.prog('start_program')">Start program</button>` : `
       <button class="btn${paused ? ' pri' : ''}" onclick="act.prog(${paused ? "'resume_program'" : "'pause_program'"})">${paused ? 'Resume' : 'Pause'}</button>
-      <button class="btn" onclick="act.prog('skip_step')">Skip step</button>
-      <button class="btn" onclick="act.prog('stop_program')">Stop</button>`}
+      <button class="btn" onclick="act.prog('skip_step')">${progArm.svc === 'skip_step' ? 'Tap again to skip' : 'Skip step'}</button>
+      <button class="btn" onclick="act.prog('stop_program')">${progArm.svc === 'stop_program' ? 'Tap again to stop' : 'Stop'}</button>`}
     </div>`);
   const serve = val(byName('Smoker serve by', ['input_datetime'])), sv = serve ? Date.parse(serve.replace(' ', 'T')) : NaN;
   const sum = [running || paused ? 'program ' + st.toLowerCase() : txt && !/^(unknown|unavailable)$/.test(txt) ? 'program loaded' : '',
@@ -1884,6 +1894,7 @@ const phaseTxt = p => p === 'No probe' ? 'No food assigned' : p;
 let fuelMode = 'check';
 const FUEL_HINT = { check: 'Just looked in the hopper: how full is it?', refill: 'Filled it (or lit it): how full is it now?', end: 'Cook over: how much is left? It learns your grill\'s burn from this.' };
 let restartArmed = 0;
+let progArm = {};  // the program button waiting for its second tap
 function renderFuel() {
   const lvl = num(E('Charcoal level', ['sensor'])), hrs = num(E('Charcoal hours left', ['sensor']));
   const empty = val(E('Charcoal empty at', ['sensor'])), rateE = E('Charcoal burn rate', ['sensor']), rate = num(rateE);

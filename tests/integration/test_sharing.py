@@ -266,6 +266,43 @@ async def test_uploads_are_spaced_and_retried(hass: HomeAssistant, hass_client, 
     sh.unload()
 
 
+async def test_a_refused_cook_does_not_block_the_rest(hass: HomeAssistant, hass_client, hass_admin_user, aioclient_mock,
+                                                      tmp_path, smoker_device_id):
+    """A cook the service won't take (4xx) is remembered and left alone; the next one goes out."""
+    await _setup(hass, tmp_path, aioclient_mock)
+    client = await hass_client()
+    await client.post("/api/smoker/sharing", json={"enabled": True, "auto": True})
+    for _ in range(2):
+        hass.bus.async_fire("esphome.smoker_cook_complete", {"summary": json.dumps(SUMMARY), "device_id": smoker_device_id})
+        await hass.async_block_till_done()
+    sh = hass.data[sharing.DATA]
+    entries = hass.data["smoker_journal_data"].data["entries"]
+    for e in entries:
+        await client.post(f"/api/smoker/journal/{e['id']}", json={"rating": 4})
+        sh._touched[e["id"]] = 0
+    sh.__dict__["_hold"] = {e["id"]: 0 for e in entries}
+    aioclient_mock.post(SHARE_URL + "/v1/cooks", status=400, text="bad record")
+    first = sh._ready_to_send()[0]["id"]
+    assert await sh.share_ready() == 0
+    assert first in sh.data["refused"] and [e["id"] for e in sh._ready_to_send()] == [e["id"] for e in entries if e["id"] != first]
+    sh._last_upload = 0
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(SHARE_URL + "/v1/cooks", status=201, json={"ok": True})
+    assert await sh.share_ready() == 1 and first not in sh.data["shared"] and len(sh.data["shared"]) == 1
+    sh.unload()
+
+
+async def test_averages_are_fetched_at_the_next_tick_when_missing(hass: HomeAssistant, aioclient_mock, tmp_path):
+    """At start-up the controller may not be seen yet (local only counts as on): not left without them for 12 h."""
+    await _setup(hass, tmp_path, aioclient_mock)
+    await hass.async_block_till_done()
+    sh = hass.data[sharing.DATA]
+    sh.community, sh._ticks = None, 0
+    await sh._tick()
+    assert sh.community and sh.community["cooks"] == 42
+    sh.unload()
+
+
 async def test_withdraw_reports_missing_and_busy(hass: HomeAssistant, hass_client, hass_admin_user, aioclient_mock,
                                                  tmp_path):
     await _setup(hass, tmp_path, aioclient_mock)

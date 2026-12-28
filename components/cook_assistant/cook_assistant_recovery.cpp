@@ -65,7 +65,9 @@ void CookAssistant::recovery_save_(bool force) {
   b.heartbeat = ep;
   b.cook_min = this->cook_active_ ? float(this->now_min_() - this->cook_start_min_) : 0;
   b.cook_start = ep != 0 && this->cook_active_ ? ep - uint32_t(b.cook_min * 60.0f) : 0;
-  const float sp = this->pit_setpoint_c_();
+  // Only what the grill itself reports: while its link is down the last reported target stands (never the program's own
+  // target, which a hand-set pit, or a program that has finished or is paused, has left behind).
+  const float sp = this->pit_reported_c_();
   b.pit_sp_c = !std::isnan(sp) ? sp : this->rec_last_.pit_sp_c;
   // Idle: write once when the cook ends, then nothing (no flash wear while the grill sits).
   if (!b.cook_active && !this->rec_last_.cook_active && !force)
@@ -291,7 +293,7 @@ void CookAssistant::recovery_tick_() {
         this->resync_until_ = now + 600000;
         this->rec_ = Rec::CHECK;
         this->rec_step_ms_ = now;
-        this->rec_sp_at_link_ = this->pit_setpoint_c_();  // from the first status after reconnecting
+        this->rec_sp_at_link_ = this->pit_reported_c_();  // from the first status after reconnecting
       } else if (now - this->rec_since_ms_ > LINK_WAIT_MS) {
         this->finish_recovery_(2, "The controller couldn't reconnect to the grill within 10 minutes: check the grill "
                                   "and the food.");
@@ -302,6 +304,8 @@ void CookAssistant::recovery_tick_() {
         this->rec_ = Rec::WAIT_LINK;
         break;
       }
+      if (std::isnan(this->rec_sp_at_link_))
+        this->rec_sp_at_link_ = this->pit_reported_c_();  // (the target can arrive just after the link)
       if (now - this->rec_step_ms_ < SETTLE_MS)
         break;
       {

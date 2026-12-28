@@ -168,6 +168,21 @@ async def main():
             check(await dev.wait(lambda: v("pit_target_reported") == 300.0, 10, "manual 300"), "manual change reached the grill")
             check(await dev.wait(lambda: v("program_state") == "Paused", 75, "paused"),
                   f"program paused after the manual change (state {v('program_state')!r})")
+
+            print("scenario 3b: the link drops after that manual change: the hand-set pit stays")
+            check(await dev.wait(lambda: v("cook_active") is True, 120, "cook active"), "cook active before the drop")
+            dlog.flush()
+            before3 = len(open(DEVLOG).read())
+            grill({"silent": True})
+            check(await dev.wait(lambda: v("grill_connected") is False, 30, "stale"), "link lost")
+            await asyncio.sleep(SAVE_WAIT)  # past a save of the recovery record with the link down
+            grill({"silent": False})
+            check(await dev.wait(lambda: v("grill_connected") is True, 40, "recover"), "link back")
+            await asyncio.sleep(20)
+            check(v("pit_target_reported") == 300.0, f"the pit is still the hand-set 300 ({v('pit_target_reported')})")
+            check(v("program_state") == "Paused", "the program is still paused")
+            dlog.flush()
+            check("The grill lost power" not in open(DEVLOG).read()[before3:], "no 'the grill lost power' notification")
             await dev.action("resume_program")
             check(await dev.wait(lambda: v("pit_target_reported") == 260.0, 15, "resume"), "resume re-applied 260")
 

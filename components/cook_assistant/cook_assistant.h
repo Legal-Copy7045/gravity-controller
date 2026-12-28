@@ -356,7 +356,8 @@ class CookAssistant : public Component {
   void refresh_priors_(FoodProbe *p, bool force);
   float probe_target_c_(FoodProbe *p) const;
   float pit_c_() const;
-  float pit_setpoint_c_() const;
+  float pit_setpoint_c_() const;  // the grill's reported target, else the program's
+  float pit_reported_c_() const;  // the grill's reported target only (unknown while its link is down)
   cook::Environment environment_() const;
   void publish_program_();
   void save_program_state_(bool sync = true);

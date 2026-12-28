@@ -187,8 +187,8 @@ void Standalone::loop_cook_(uint32_t now) {
         const bool busy = d.code == 429 || d.code == 503;  // Open Pitmaster's rate limit or daily cap: try later
         if (busy) {
           // Kept queued with the same id and key (a 409 later means it did arrive), sent again after a pause.
-          if (share) { e.share = 3; this->share_wait_ |= 1u << i; }
-          else if (e.share == 1 && e.share_id[0]) this->unshare_wait_ |= 1u << i;
+          if (share && e.share != 2) { e.share = 3; this->share_wait_ |= 1u << i; }  // (2: withdrawn meanwhile)
+          else if (!share && (e.share == 1 || e.share == 2) && e.share_id[0]) this->unshare_wait_ |= 1u << i;
           this->share_sent_at_ = now ? now : 1;
           this->share_hold_ms_ = d.code == 503 ? SHARE_BUSY_503_MS : SHARE_BUSY_429_MS;
           ESP_LOGI(TAG, "Open Pitmaster is busy (HTTP %d): %s again in %u min", d.code,
@@ -196,13 +196,27 @@ void Standalone::loop_cook_(uint32_t now) {
           this->share_results_.push_back({id, "Open Pitmaster is busy (HTTP " + std::to_string(d.code) + "): will try again"});
         } else if (share) {
           bool ok = d.code == 201 || d.code == 409;
-          e.share = ok ? 1 : 0;
-          if (!ok) { e.share_id[0] = 0; e.share_key[0] = 0; }
+          if (ok) {
+            e.share = 1;
+          } else {
+            // The reply may have been lost after Open Pitmaster stored it: the id and deletion key are kept, so a retry
+            // sends the same record (409: it's there) and Remove can still delete it. A refusal (4xx) won't change by
+            // itself: automatic sharing leaves that cook alone until a restart; anything else waits a little.
+            if (e.share != 2) e.share = 0;
+            if (d.code >= 400 && d.code < 500) {
+              this->share_refused_[i] = e.id;
+            } else {
+              this->share_sent_at_ = now ? now : 1;
+              this->share_hold_ms_ = SHARE_BUSY_503_MS;
+            }
+          }
           this->share_results_.push_back({id, ok ? "shared" : (d.code ? "refused (HTTP " + std::to_string(d.code) + ")" : "couldn't reach Open Pitmaster")});
         } else if (d.code == 200 || d.code == 404) {
           // 200: deleted ({"already":true}: it had been already). 404: Open Pitmaster never stored it, though it had
           // answered 201/409 when it was shared: said in the log and on the page, not passed over in silence.
-          if (d.code == 404) {
+          if (d.code == 404 && e.share == 2) {
+            this->share_results_.push_back({id, "removed"});  // an upload whose reply was lost: it never arrived
+          } else if (d.code == 404) {
             ESP_LOGW(TAG, "Withdrawing cook %08x: Open Pitmaster has no record of it (HTTP 404), though it was shared",
                      unsigned(id));
             this->share_results_.push_back({id, "not found on Open Pitmaster (HTTP 404): nothing to remove there"});
@@ -296,12 +310,12 @@ void Standalone::loop_cook_(uint32_t now) {
     }
     this->put_on_reminders_(t);
     if (this->s2_.share_enabled && this->s2_.share_auto) {
-      for (auto &e : this->journal_) {
-        if (e.id && e.share == 0 && e.ended >= this->s2_.auto_since &&
+      for (size_t i = 0; i < JOURNAL_SLOTS; i++) {
+        JEntry &e = this->journal_[i];
+        if (e.id && e.share == 0 && this->share_refused_[i] != e.id && e.ended >= this->s2_.auto_since &&
             (e.rating || e.tags || (e.ended && t - e.ended >= READY_AFTER_S))) {
           std::string why;
-          this->share_entry_(e, why);
-          break;  // one at a time
+          if (this->share_entry_(e, why)) break;  // one at a time; one that can't be shared doesn't hold up the rest
         }
       }
     }
@@ -460,13 +474,16 @@ std::string Standalone::record_json_(const JEntry &e, const char *id) {
 
 bool Standalone::share_entry_(JEntry &e, std::string &why) {
   if (e.share == 1 || e.share == 3) return true;
-  uint8_t rnd[16], key[24];
-  random_bytes(rnd, sizeof(rnd));
-  random_bytes(key, sizeof(key));
-  std::string id = pinauth::to_hex(rnd, sizeof(rnd)), k = pinauth::to_hex(key, sizeof(key));
-  if (this->record_json_(e, id.c_str()).empty()) { why = "This cook can't be shared (no total time)"; return false; }
-  std::strncpy(e.share_id, id.c_str(), sizeof(e.share_id) - 1);
-  std::strncpy(e.share_key, k.c_str(), sizeof(e.share_key) - 1);
+  if (this->record_json_(e, "").empty()) { why = "This cook can't be shared (no total time)"; return false; }
+  if (!e.share_id[0] || !e.share_key[0]) {  // chosen once and saved, so a retry sends the same record
+    uint8_t rnd[16], key[24];
+    random_bytes(rnd, sizeof(rnd));
+    random_bytes(key, sizeof(key));
+    std::string id = pinauth::to_hex(rnd, sizeof(rnd)), k = pinauth::to_hex(key, sizeof(key));
+    std::strncpy(e.share_id, id.c_str(), sizeof(e.share_id) - 1);
+    std::strncpy(e.share_key, k.c_str(), sizeof(e.share_key) - 1);
+    this->journal_dirty_ |= 1u << size_t(&e - this->journal_);
+  }
   e.share = 3;  // sending: share_pump_ sends it (one upload a minute at most)
   this->share_wait_ |= 1u << size_t(&e - this->journal_);
   return true;
@@ -488,7 +505,7 @@ void Standalone::share_pump_(uint32_t now) {
       if (!(wait & (1u << i))) continue;
       wait &= ~(1u << i);
       JEntry &e = this->journal_[i];
-      if (pass == 0 && e.id && e.share == 1 && e.share_id[0]) {
+      if (pass == 0 && e.id && (e.share == 1 || e.share == 2) && e.share_id[0]) {
         this->queue_({"unshare:" + hex32(e.id), "DELETE", std::string(SHARE_URL) + "/v1/cooks/" + e.share_id, "", "",
                       {{"X-Delete-Key", e.share_key}}});
       } else if (pass == 1 && e.id && e.share == 3 && e.share_id[0] && e.share_key[0]) {
@@ -682,7 +699,10 @@ std::string Standalone::api_cook_(const std::string &path, JsonDocument &in, boo
     int n = 0;
     for (size_t i = 0; i < JOURNAL_SLOTS; i++) {
       JEntry &e = this->journal_[i];
-      if (e.id && e.share == 1 && e.share_id[0]) {
+      if (e.id && e.share_id[0]) {
+        // Also the ones waiting to be sent, and those whose reply was lost: they may have arrived.
+        this->share_wait_ &= ~(1u << i);
+        if (e.share != 1) { e.share = 2; this->journal_dirty_ |= 1u << i; }
         this->unshare_wait_ |= 1u << i;  // share_pump_ sends them, one at a time
         n++;
       }

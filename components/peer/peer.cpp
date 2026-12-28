@@ -134,6 +134,9 @@ void PeerLink::worker_(void *arg) {
               continue;
             char ip[16];
             const uint32_t v = a->addr.u_addr.ip4.addr;
+            // Anyone on the network can answer mDNS: only home-network addresses are called, and only a few.
+            if (!home_v4(v & 0xFF, (v >> 8) & 0xFF) || hosts.size() >= 8)
+              continue;
             snprintf(ip, sizeof(ip), "%u.%u.%u.%u", unsigned(v & 0xFF), unsigned((v >> 8) & 0xFF),
                      unsigned((v >> 16) & 0xFF), unsigned(v >> 24));
             hosts.push_back({ip, r->port});
@@ -336,13 +339,14 @@ void PeerLink::loop() {
   // While the paired unit is connected there's nobody else to talk to (pairing someone else starts from its page).
   if (this->peer_online())
     hosts.clear();
+  for (auto it = this->dial_at_.begin(); it != this->dial_at_.end();)  // forget old tries: the list can't grow
+    it = now - it->second >= DIAL_EVERY_MS ? this->dial_at_.erase(it) : std::next(it);
   for (auto &h : hosts) {
     const std::string key = h.host + ":" + std::to_string(h.port);
     bool have = false;
     for (auto &c : this->conns_)
       have = have || (c.addr == key && c.stage != Stage::CLOSED);
-    auto it = this->dial_at_.find(key);
-    if (have || (it != this->dial_at_.end() && now - it->second < DIAL_EVERY_MS))
+    if (have || this->dial_at_.count(key))
       continue;
     this->dial_at_[key] = now;
     this->dial_(h.host, h.port);

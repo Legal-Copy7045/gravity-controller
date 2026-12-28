@@ -448,6 +448,20 @@ static void test_program() {
   CHECK(ro.set_pit && r2.state() == cook::ProgramRunner::State::RUNNING);
   auto so = r2.skip(6);
   CHECK(so.step_changed && r2.step() == 1);
+
+  // Skip from a pause into a step without its own pit: the program's pit is sent again (the pause was a hand-set one),
+  // or the program would pause again for the same change. Skip while running sends nothing extra.
+  std::string e3;
+  cook::Program p3;
+  CHECK(cook::parse_program("pit 250 until after 2h; notify \"wrap\" until after 1h; pit 200 until after 1h", {"pit", "food1"}, true, p3, e3));
+  cook::ProgramRunner r3;
+  r3.load(p3);
+  r3.start(0);
+  r3.pause(1, "pit target changed outside the program");
+  auto s3 = r3.skip(2);
+  CHECK(s3.set_pit && std::fabs(s3.pit_c - r3.commanded_pit()) < 0.01f && r3.step() == 1);
+  r3.start(10);
+  CHECK(!r3.skip(11).set_pit && r3.step() == 1);
 }
 
 // Regression tests for review findings.
@@ -1714,6 +1728,9 @@ static std::vector<uint8_t> unhex(const char *h) {
 
 static void test_peer() {
   namespace P = esphome::peer;
+  // Addresses found over mDNS: home-network ones only.
+  CHECK(P::home_v4(192, 168) && P::home_v4(10, 0) && P::home_v4(172, 16) && P::home_v4(172, 31) && P::home_v4(169, 254));
+  CHECK(!P::home_v4(8, 8) && !P::home_v4(172, 15) && !P::home_v4(172, 32) && !P::home_v4(192, 169) && !P::home_v4(127, 0));
   // X25519, RFC 7748 section 5.2 and 6.1
   {
     auto k = unhex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4");

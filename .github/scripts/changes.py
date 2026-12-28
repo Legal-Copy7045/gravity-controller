@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import yaml  # preinstalled on GitHub's ubuntu runners
@@ -29,8 +30,14 @@ full = release = tested = False
 
 def untagged() -> bool:
     v = Path("VERSION").read_text().strip()
-    return subprocess.run(["git", "ls-remote", "--exit-code", "--tags", "origin", f"refs/tags/v{v}"],
-                          capture_output=True).returncode != 0
+    # git ls-remote --exit-code: 0 = the tag exists, 2 = it doesn't. Anything else (network, access) says neither.
+    for attempt in range(4):
+        r = subprocess.run(["git", "ls-remote", "--exit-code", "--tags", "origin", f"refs/tags/v{v}"],
+                           capture_output=True, text=True)
+        if r.returncode in (0, 2):
+            return r.returncode == 2
+        time.sleep(2 ** attempt)
+    sys.exit(f"couldn't tell whether v{v} is released: {r.stderr.strip()[:300]}")
 
 
 def tested_in_pr() -> bool:

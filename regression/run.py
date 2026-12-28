@@ -511,6 +511,7 @@ PAGE_CHECKS = [
     ("charcoal stock, bought a bag, fuel refill", r"^charcoal|^bought a bag|^fuel refill"),
     ("maintenance card", r"^maintenance card"),
     ("scans (labels, items)", r"^scan inputs|^scanned item"),
+    ("Skip step and Stop need a second tap", r"^skip and stop need"),
     ("goose by the idle or disconnected grill only", r"^when the goose shows"),
     ("section bar and chips", r"^section bar"),
     ("Basic / Advanced mode", r"^basic mode|^advanced mode"),

@@ -417,10 +417,17 @@ float CookAssistant::pit_c_() const {
   return std::isnan(v) ? NAN : this->to_c_(v);
 }
 
-float CookAssistant::pit_setpoint_c_() const {
-  if (this->pit_setpoint_ != nullptr && this->pit_setpoint_->has_state() && !std::isnan(this->pit_setpoint_->state))
+float CookAssistant::pit_reported_c_() const {
+  if (this->pit_setpoint_ == nullptr)
+    return this->runner_.commanded_pit();  // no such sensor: the program's target is all there is
+  if (this->pit_setpoint_->has_state() && !std::isnan(this->pit_setpoint_->state))
     return this->to_c_(this->pit_setpoint_->state);
-  return this->runner_.commanded_pit();
+  return NAN;
+}
+
+float CookAssistant::pit_setpoint_c_() const {
+  const float rep = this->pit_reported_c_();
+  return std::isnan(rep) ? this->runner_.commanded_pit() : rep;
 }
 
 cook::Environment CookAssistant::environment_() const {
@@ -686,7 +693,8 @@ void CookAssistant::tick_second_() {
     auto out = this->runner_.tick(now, in);
     this->apply_outputs_(out);
   }
-  this->keep_tick_(in);
+  if (!this->rec_boot_pending_)  // after a restart: not before power-cut recovery has decided whether the cook goes on
+    this->keep_tick_(in);
   if (this->program_status_ != nullptr) {
     std::string d = this->runner_.describe(now, in, this->probe_keys(), this->fahrenheit_);
     if (!this->program_status_->has_state() || this->program_status_->state != d)
@@ -703,7 +711,9 @@ void CookAssistant::tick_second_() {
   // Every 5 minutes while a program runs or is paused (so a restart resumes close to where it was); an idle
   // controller writes nothing (this used to rewrite the flash every 5 minutes forever).
   const auto rs = this->runner_.state();
-  if ((rs == cook::ProgramRunner::State::RUNNING || rs == cook::ProgramRunner::State::PAUSED) &&
+  // Not while a restored program waits for power-cut recovery: it's held paused, and saving that would make a second
+  // power cut look like a program paused by hand.
+  if ((rs == cook::ProgramRunner::State::RUNNING || rs == cook::ProgramRunner::State::PAUSED) && !this->prog_restored_ &&
       millis() - this->last_state_save_ > 300000) {
     this->last_state_save_ = millis();
     this->save_program_state_(false);
@@ -1374,8 +1384,12 @@ void CookAssistant::resume_program() {
 void CookAssistant::skip_step() {
   this->mirror_out_("skip");
   this->prog_restored_ = false;  // (keep_restored_ stays: see pause_program)
+  const bool was_paused = this->runner_.state() == cook::ProgramRunner::State::PAUSED;
   auto o = this->runner_.skip(this->now_min_());
   this->apply_outputs_(o);
+  // As resume: a sear that goes on into the next step gets its Turbo back (the pause turned it off).
+  if (was_paused && this->runner_.state() == cook::ProgramRunner::State::RUNNING && o.turbo < 0)
+    this->restore_turbo_(true);
 }
 void CookAssistant::turbo_off_any_() {
   // After a restart turbo_commanded_ is false (RAM only) though the grill may still have the program's Turbo on.

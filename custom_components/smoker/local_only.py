@@ -6,7 +6,8 @@ uploads, withdrawals or community averages, and no AI photo reading. Home Assist
 
 from __future__ import annotations
 
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 NAME = "Local only (no internet)"
@@ -17,6 +18,24 @@ MESSAGE = ("Local only is on for the controller (or it hasn't been seen since Ho
 # entity id -> last known on/off. Kept in memory only, so after a Home Assistant restart a controller that is switched
 # off counts as local only until it's seen (fails closed: no upload goes out on a guess).
 _LAST: dict[str, bool] = {}
+
+
+def track(hass: HomeAssistant) -> CALLBACK_TYPE:
+    """Follow the switch as it changes, so what counts for a controller that goes offline is its last real setting, not
+    the one from the last time something asked. Returns the unsubscribe."""
+
+    @callback
+    def wanted(data) -> bool:
+        eid = data["entity_id"]
+        return eid in _LAST or eid.endswith("_local_only_no_internet")
+
+    @callback
+    def changed(event) -> None:
+        st = event.data.get("new_state")
+        if st is not None and st.state in ("on", "off"):
+            _LAST[event.data["entity_id"]] = st.state == "on"
+
+    return hass.bus.async_listen(EVENT_STATE_CHANGED, changed, event_filter=wanted)
 
 
 def local_only(hass: HomeAssistant) -> bool:
