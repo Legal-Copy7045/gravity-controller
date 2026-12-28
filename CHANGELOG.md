@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.13.2] - 2026-12-28
+
+### Fixed
+- **The smoker box starts properly.** On the first real board it ran out of internal memory: Bluetooth didn't
+  start, the screen froze on its first frame and stopped answering touches, its page and Home Assistant couldn't
+  reach it, and it kept restarting (which also closed Home Assistant's setup window). The box now keeps anything
+  large, Bluetooth, Wi-Fi and secure connections in its 8 MB of external memory. Install it again from the web
+  installer (**Install the smoker box**); your Wi-Fi and settings are kept.
+
 ## [1.13.1] - 2026-12-28
 
 ### Fixed

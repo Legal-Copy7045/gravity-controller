@@ -31,6 +31,26 @@ psram:
   mode: octal
   speed: 80MHz
 
+# Memory. The controller, Bluetooth, Wi-Fi, TLS, the screen and the speaker on one chip don't fit in its ~300 kB of
+# internal RAM: on the first real board Bluetooth failed to start, the screen's 4 kB DMA transfers failed and TLS
+# couldn't allocate, then it crashed and restarted. ESPHome puts only what asks for it in the 8 MB PSRAM, so here
+# any allocation over 4 kB goes there (plain malloc/new included) and 48 kB of internal RAM stays reserved for
+# DMA and the drivers that need it. Bluetooth, Wi-Fi/lwIP and mbedTLS use PSRAM too.
+esp32:
+  framework:
+    sdkconfig_options:
+      CONFIG_SPIRAM_USE_CAPS_ALLOC: n
+      CONFIG_SPIRAM_USE_MALLOC: y
+      CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL: "4096"
+      CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL: "49152"
+      CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: y
+
+esp32_ble:
+  use_psram: true
+
+wifi:
+  use_psram: true
+
 # ------------------------------------------------------------------ the screen (as ../display/smoker-display.yaml)
 
 spi:
