@@ -2,10 +2,12 @@
 """Assemble the GitHub Pages site: web installer page, firmware and manifest.
 
 Usage: make_site.py <output dir> <esphome build dir> <device yaml> [--display <display build dir>] [--onebox <one-box build dir>]
+       [--companion <companion build dir>]
        [--no-vendor]
 
 With --display, the smoker display's images and firmware/display-manifest.json are added the same way (its version is
-the same as the controller's). With --onebox, the one-box (controller + screen) and firmware/onebox-manifest.json.
+the same as the controller's). With --onebox, the Smoker Box (controller + screen) and firmware/onebox-manifest.json; with --companion, the
+Smoker Companion (the screen working through the garage controller) and firmware/companion-manifest.json.
 
 firmware/manifest.json serves two purposes:
   * ESP Web Tools reads `builds[].parts` to flash a new board from the browser.
@@ -72,7 +74,8 @@ def vendor_esp_web_tools(out: Path) -> None:
 
 EXTRAS = {  # option: (title, image name, manifest)
     "--display": ("Smoker display", "smoker-display", "display-manifest.json"),
-    "--onebox": ("Smoker box", "smoker-onebox", "onebox-manifest.json"),
+    "--onebox": ("Smoker Box", "smoker-onebox", "onebox-manifest.json"),
+    "--companion": ("Smoker Companion", "smoker-companion", "companion-manifest.json"),
 }
 
 

@@ -331,6 +331,8 @@ std::vector<uint8_t> frame(const std::vector<uint8_t> &body) {
 
 // ---------------------------------------------------------------- the grill link
 LinkAction link_action(const LinkInputs &in) {
+  if (in.i_companion)
+    return LinkAction::HOLD_OFF;  // no link of its own, ever: the paired controller is the brains
   if (!in.peer_online)
     return LinkAction::CONNECT;  // alone: this unit is the controller
   // Which of the two should hold the link when both could: the preferred one, else the lower id.

@@ -1247,6 +1247,7 @@ std::string Standalone::status_json_(bool authed) {
       o["lon"] = this->s_.lon;
     }
     o["tz"] = this->s_.tz_set != 0;
+    if (!this->s_.tz_set && this->tz_from_peer_) o["tz_peer"] = true;  // the clock uses the paired unit's zone
 #ifdef USE_TEXT
     if (authed || !this->req_pin_) {
       // Your grill photo's address (masked on the open event stream: it opens the photo without a login).

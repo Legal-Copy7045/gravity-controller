@@ -160,6 +160,14 @@ void PeerLink::sync_setup_() {
   }
   this->on_message('e', [this](const std::string &m) { this->sync_message_(m, false); });
   this->on_message('E', [this](const std::string &m) { this->sync_message_(m, true); });
+#ifdef USE_PEER_STANDALONE
+  // The time zone of the unit in charge, for one with no zone of its own (the box, when the controller's comes from
+  // Home Assistant).
+  this->on_message('z', [this](const std::string &m) {
+    if (this->standalone_ != nullptr && this->passive())
+      this->standalone_->tz_from_peer(m);
+  });
+#endif
   this->on_message('b', [this](const std::string &m) { this->rec_message_(m, false); });
   this->on_message('B', [this](const std::string &m) { this->rec_message_(m, true); });
 #ifdef USE_PEER_COOK
@@ -307,6 +315,7 @@ void PeerLink::sync_connected_() {
       sent++;
   }
   this->snapshot_at_ = 0;  // the cook's place goes next (sync_loop_)
+  this->tz_at_ = 0;  // and the time zone
 #ifdef USE_PEER_STANDALONE
   if (this->standalone_ != nullptr) {
     this->rec_out_.clear();
@@ -326,6 +335,16 @@ void PeerLink::sync_loop_(uint32_t now) {
       (this->snapshot_at_ == 0 || now - this->snapshot_at_ >= SNAPSHOT_EVERY_MS)) {
     this->snapshot_at_ = now ? now : 1;
     this->send('g', this->cook_->program_snapshot());
+  }
+#endif
+#ifdef USE_PEER_STANDALONE
+  // The time zone, every 15 s like the cook's place (30 bytes; the other unit takes it only when it differs).
+  if (this->standalone_ != nullptr && this->peer_online() && !this->passive() &&
+      (this->tz_at_ == 0 || now - this->tz_at_ >= SNAPSHOT_EVERY_MS)) {
+    this->tz_at_ = now ? now : 1;
+    const std::string z = this->standalone_->tz_record();
+    if (!z.empty())
+      this->send('z', z);
   }
 #endif
   if (this->epochs_dirty_ && now - this->epochs_saved_at_ > 30000) {

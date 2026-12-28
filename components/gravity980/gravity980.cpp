@@ -149,6 +149,11 @@ uint16_t Gravity980Component::from_unit_(float v) const {
 }
 
 void Gravity980Component::set_host(const std::string &host) {
+  if (this->companion_) {  // the paired controller holds the grill: an address saved by other firmware is ignored
+    if (!host.empty())
+      ESP_LOGI(TAG, "Grill IP address ignored: this unit reads the grill through the paired controller");
+    return;
+  }
   if (host == this->host_)
     return;
   this->host_ = host;
@@ -225,14 +230,16 @@ void Gravity980Component::dump_config() {
                 "  TCP host: %s:%u\n"
                 "  BLE: %s (writes %s)\n"
                 "  Unit: %s\n"
-                "  Read only: %s",
+                "  Read only: %s\n"
+                "  Companion (grill through the paired controller only): %s",
                 this->host_.empty() ? "(not set)" : this->host_.c_str(), this->port_,
 #ifdef USE_GRAVITY980_BLE
                 this->ble_ != nullptr ? "enabled" : "disabled",
 #else
                 "not compiled in",
 #endif
-                YESNO(this->ble_writes_), this->fahrenheit_ ? "°F" : "°C", YESNO(this->read_only_));
+                YESNO(this->ble_writes_), this->fahrenheit_ ? "°F" : "°C", YESNO(this->read_only_),
+                YESNO(this->companion_));
 }
 
 void Gravity980Component::set_enabled(bool enabled) {
@@ -409,6 +416,7 @@ void Gravity980Component::loop() {
     this->wifi_info_req_at_ = 0;
   if (this->power_armed_ != 0 && now - this->power_armed_ >= POWER_CONFIRM_MS) {
     this->power_armed_ = 0;
+    this->power_note_ = false;
     this->power_prompt_.clear();
   }
   if (this->enabled_ && !this->host_for_tcp_().empty()) {
@@ -870,7 +878,15 @@ void Gravity980Component::supervise_(uint32_t now) {
     this->down_since_ = 0;
     this->recover_stage_ = 0;
     this->set_link_status_(this->active_ == Transport::PEER ? "Reading the grill through " + this->hold_why_
-                                                            : "Waiting for " + this->hold_why_ + " to connect to the grill");
+                           : !this->hold_note_.empty()          ? this->hold_note_
+                                                                : "Waiting for " + this->hold_why_ + " to connect to the grill");
+    return;
+  }
+  if (this->companion_) {  // not held: no paired unit to read through (and nothing of its own to connect)
+    this->down_since_ = 0;
+    this->recover_stage_ = 0;
+    this->set_link_status_(!this->hold_note_.empty() ? this->hold_note_
+                                                     : "Reads the grill through the garage controller: pair with it");
     return;
   }
   const bool tcp_wanted = !this->host_for_tcp_().empty();
@@ -1227,6 +1243,22 @@ bool Gravity980Component::write_target_(Probe probe, uint16_t f) {
   return true;
 }
 
+std::string Gravity980Component::send_block_() const {
+  if (this->read_only_)
+    return "the bridge is read-only";
+  if (this->active_ == Transport::PEER || this->active_ == Transport::TCP)
+    return "";
+#ifdef USE_GRAVITY980_BLE
+  if (this->active_ == Transport::BLE && this->ble_writes_ && this->ble_ != nullptr && this->ble_->ready())
+    return "";
+#endif
+  if (this->companion_)
+    return "no grill readings through the garage controller";
+  if (this->active_ == Transport::BLE && !this->ble_writes_)
+    return "not connected (over Bluetooth, turn on \"Control over Bluetooth\")";
+  return "not connected to the grill";
+}
+
 std::string Gravity980Component::send_flags_(uint16_t flags, const char *what) {
   if (this->read_only_)
     return "the bridge is read-only";
@@ -1265,14 +1297,22 @@ std::string Gravity980Component::set_turbo(bool on) { return this->send_flags_(o
 // Bluetooth awake). Never on one press: the first press arms it for 10 s, a second press of the same one sends it.
 std::string Gravity980Component::power_press(bool on) {
   const uint32_t now = millis();
-  if (this->power_armed_ != 0 && this->power_armed_on_ == on && now - this->power_armed_ < POWER_CONFIRM_MS) {
+  if (this->power_armed_ != 0 && !this->power_note_ && this->power_armed_on_ == on &&
+      now - this->power_armed_ < POWER_CONFIRM_MS) {
     this->power_armed_ = 0;
     this->power_prompt_.clear();
     std::string why = this->send_flags_(on ? 0x1FFF : 0x0FFF, on ? "Power on" : "Power off");
     if (!why.empty())
-      this->power_prompt_ = std::string("Couldn't turn the grill ") + (on ? "on" : "off") + ": " + why;
+      this->power_note_failed_(on, why);
     return why;
   }
+  // Nothing to send it with: say so now rather than ask for a second press that can't work.
+  std::string why = this->send_block_();
+  if (!why.empty()) {
+    this->power_note_failed_(on, why);
+    return why;
+  }
+  this->power_note_ = false;
   this->power_armed_ = now ? now : 1;
   this->power_armed_on_ = on;
   this->power_prompt_ = std::string("Press again within 10 s to turn the grill ") + (on ? "on" : "off");
@@ -1280,9 +1320,25 @@ std::string Gravity980Component::power_press(bool on) {
   return "armed";
 }
 
+void Gravity980Component::power_note_failed_(bool on, const std::string &why) {
+  const uint32_t now = millis();
+  this->power_armed_ = now ? now : 1;  // only to clear the note after 10 s
+  this->power_armed_on_ = on;
+  this->power_note_ = true;
+  this->power_prompt_ = std::string("Couldn't turn the grill ") + (on ? "on" : "off") + ": " + why;
+  ESP_LOGW(TAG, "%s", this->power_prompt_.c_str());
+}
+
+void Gravity980Component::on_peer_answer(uint8_t kind, uint16_t a, const std::string &why) {
+  ESP_LOGW(TAG, "The paired unit couldn't send a command: %s", why.c_str());
+  if (kind == 2 && (a == 0x1FFF || a == 0x0FFF))
+    this->power_note_failed_(a == 0x1FFF, why);
+}
+
 const std::string &Gravity980Component::power_prompt() {
   if (this->power_armed_ != 0 && millis() - this->power_armed_ >= POWER_CONFIRM_MS) {
     this->power_armed_ = 0;
+    this->power_note_ = false;
     this->power_prompt_.clear();
   }
   return this->power_prompt_;

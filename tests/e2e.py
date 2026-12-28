@@ -196,6 +196,14 @@ async def main():
         check(await wait_for(lambda: val("grill_connected") is False, 25, "link lost"), "link loss detected")
         check(await wait_for(lambda: "Trying the grill over Wi-Fi" in (val("grill_link_status") or ""), 10, "status"),
               f"link status says what it's doing ({val('grill_link_status')!r})")
+        # Turning the grill on with no link: it says so at once, and isn't armed for a second press.
+        cli.button_command(by_id["turn_the_grill_on"].key)
+        check(await wait_for(lambda: (val("grill_power") or "").startswith("Couldn't turn the grill on: not connected"),
+                             5, "power prompt"), f"turn on with no link says it isn't connected ({val('grill_power')!r})")
+        cli.button_command(by_id["turn_the_grill_on"].key)
+        await asyncio.sleep(1)
+        check("Press again" not in (val("grill_power") or "") and "Power on via" not in glog(),
+              "a second press with no link sends nothing and doesn't ask for another")
         # The grill comes back: the bridge reconnects by itself.
         grill = subprocess.Popen(
             [sys.executable, "-u", os.path.join(ROOT, "tools/fake_grill.py"), "--port", GRILL_PORT, "--bind", "127.0.0.1",

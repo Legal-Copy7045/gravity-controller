@@ -53,8 +53,9 @@ static const size_t MAX_CONNS = 4;
 
 // Frame types before the channel is up: 'H' hello, 'A' pairing request (a commitment to the asking unit's key),
 // 'B' pairing answer (the asked unit's key), 'R' the asking unit's key, 'N' request not taken (busy), 'p' keep-alive.
-// Inside the channel (first byte): 'h' heartbeat, 's' grill status, 'c' grill command, 'r' releasing the grill,
-// 'k' pairing allowed, 'n' pairing refused, 'x' forget. Other types belong to the cook-state sync.
+// Inside the channel (first byte): 'h' heartbeat, 's' grill status, 'c' grill command, 'a' why a forwarded command
+// wasn't sent, 'r' releasing the grill, 'k' pairing allowed, 'n' pairing refused, 'x' forget. Other types belong to
+// the cook-state sync.
 // Pairing: the asked unit shows a six-digit code from the exchanged key and waits for a person to tap Allow there;
 // the asking unit shows the same code. The asking unit's key is committed before it sees the other's, so a unit in
 // between can't try keys until the codes match: the codes would differ. One request waits at a time, Allow and Refuse
@@ -715,8 +716,25 @@ void PeerLink::handle_sealed_(Conn &c, const std::string &m) {
         const uint8_t kind = uint8_t(m[1]);
         const uint16_t a = uint16_t(uint8_t(m[2]) | uint8_t(m[3]) << 8), b = uint16_t(uint8_t(m[4]) | uint8_t(m[5]) << 8);
         const std::string why = this->grill_->peer_command(kind, a, b);
-        if (!why.empty())
+        if (!why.empty()) {
           ESP_LOGW(TAG, "A command from %s wasn't sent: %s", c.peer_name.c_str(), why.c_str());
+          // Tell it why, so its screen and page say so (an older unit ignores the answer).
+          std::string ans(1, 'a');
+          ans.push_back(char(kind));
+          ans.push_back(char(a & 0xFF));
+          ans.push_back(char(a >> 8));
+          ans += (this->name_ + ": " + why).substr(0, 120);
+          this->send_sealed_(c, ans);
+        }
+      }
+      return;
+    case 'a':
+      if (m.size() > 4 && m.size() <= 4 + 120 && this->grill_ != nullptr && !this->grill_->has_own_link()) {
+        std::string why = m.substr(4);
+        for (char &ch : why)
+          if (uint8_t(ch) < 0x20 || ch == 0x7F)
+            ch = ' ';
+        this->grill_->on_peer_answer(uint8_t(m[1]), uint16_t(uint8_t(m[2]) | uint8_t(m[3]) << 8), why);
       }
       return;
     case 'r':
@@ -844,7 +862,13 @@ bool PeerLink::i_lead_ties_() const {
   return true;
 }
 
+bool PeerLink::companion_() const { return this->grill_ != nullptr && this->grill_->companion(); }
+
 bool PeerLink::passive() const {
+  // A companion is never in charge once paired: the controller it works through is, even while it can't be reached
+  // (then nobody here sends anything to the grill or to phones).
+  if (this->companion_())
+    return this->paired();
   if (!this->peer_online())
     return false;
   if (this->grill_ != nullptr && this->grill_->has_own_link())
@@ -972,7 +996,16 @@ void PeerLink::decide_(uint32_t now) {
   if (this->released_ && in.released_ms > 20 * 60000)
     this->released_ = false;  // long enough ago to forget (millis() wraps)
   in.cook_busy = this->busy_ && this->busy_();
+  in.i_companion = this->companion_();
   const std::string who = c != nullptr ? c->peer_name : this->paired_.peer_name;
+  if (in.i_companion) {
+    // What the companion's grill status says while it isn't reading the grill through the controller.
+    this->grill_->set_hold_note(
+        !this->paired()      ? std::string("Not paired: the Smoker Companion reads the grill through the garage controller (pair with it)")
+        : !in.peer_online    ? "Can't reach " + who + ": no grill readings until it's back"
+        : !in.peer_has_link  ? who + " isn't connected to the grill"
+                             : std::string());
+  }
   switch (link_action(in)) {
     case LinkAction::CONNECT:
       this->grill_->set_held_off(false);
@@ -1005,17 +1038,29 @@ void PeerLink::update_status_() {
   for (auto &c : this->conns_)
     if (c.stage == Stage::PAIR_SENT || c.stage == Stage::PAIR_KEYED || c.stage == Stage::PAIR_ANSWER)
       return;  // "Pairing with …" stays until it's done
+  const bool comp = this->companion_();
   if (!this->paired()) {
     auto f = this->found();
-    this->set_status_(f.empty() ? "Not paired" : "Not paired · " + f[0].name + " found on the network");
+    if (comp)
+      this->set_status_(f.empty() ? "Not paired: the Smoker Companion works through the garage controller"
+                                  : "Not paired · " + f[0].name + " found: pair with it to read the grill");
+    else
+      this->set_status_(f.empty() ? "Not paired" : "Not paired · " + f[0].name + " found on the network");
     return;
   }
   const std::string n = this->paired_.peer_name;
   if (!this->peer_online()) {
-    this->set_status_("Paired with " + n + " · not reachable: this unit runs on its own");
+    this->set_status_(comp ? "Works through " + n + " · not reachable: no grill readings"
+                           : "Paired with " + n + " · not reachable: this unit runs on its own");
     return;
   }
   Conn *c = this->ready_();
+  if (comp) {
+    this->set_status_("Works through " + n + " · connected · " +
+                      (c != nullptr && c->peer_has_link ? std::string("it holds the grill")
+                                                        : std::string("it isn't connected to the grill")));
+    return;
+  }
   const bool mine = this->grill_ != nullptr && this->grill_->has_own_link();
   this->set_status_("Paired with " + n + " · connected · " +
                     (mine ? std::string("this unit holds the grill")

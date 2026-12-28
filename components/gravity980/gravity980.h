@@ -137,6 +137,10 @@ class Gravity980Component : public Component {
   enum class Transport : uint8_t { NONE, TCP, BLE, PEER };  // PEER: the paired unit's link
 
   // --- configuration ---
+  /// A companion (the smoker box's companion firmware): never connects to the grill itself (no Bluetooth, no grill
+  /// IP link); the paired controller holds the grill and this unit reads and commands it through that one.
+  void set_companion(bool c) { this->companion_ = c; }
+  bool companion() const { return this->companion_; }
   void set_host(const std::string &host);
   const std::string &get_host() const { return this->host_; }
   void set_port(uint16_t port) { this->port_ = port; }
@@ -216,6 +220,8 @@ class Gravity980Component : public Component {
   /// Stay off the grill (the paired unit holds its one connection), with the reason for the status line.
   void set_held_off(bool held, const std::string &why = "");
   bool held_off() const { return this->held_off_; }
+  /// What the link status says while held off and not reading through the paired unit ("" = the usual wording).
+  void set_hold_note(const std::string &n) { this->hold_note_ = n; }
   /// This unit itself is connected to the grill (Bluetooth or Wi-Fi), not reading it through the paired unit.
   bool has_own_link() const { return this->active_ == Transport::TCP || this->active_ == Transport::BLE; }
   /// The grill advertised within the last minute (it's in this unit's Bluetooth range and free).
@@ -227,6 +233,8 @@ class Gravity980Component : public Component {
   void set_peer_forward(std::function<bool(uint8_t kind, uint16_t a, uint16_t b)> f) { this->peer_fwd_ = std::move(f); }
   /// A command the paired unit forwarded: run it on this unit's own link. "" when sent, else why not.
   std::string peer_command(uint8_t kind, uint16_t a, uint16_t b);
+  /// The paired unit's answer to a command this unit forwarded that it couldn't send (why, from its name).
+  void on_peer_answer(uint8_t kind, uint16_t a, const std::string &why);
 
   // Called by the BLE client.
   void on_ble_data(const uint8_t *data, size_t len);
@@ -314,7 +322,8 @@ class Gravity980Component : public Component {
 
   Transport active_{Transport::NONE};
   bool held_off_{false};
-  std::string hold_why_;
+  bool companion_{false};
+  std::string hold_why_, hold_note_;
   uint32_t peer_last_frame_{0};
   bool peer_got_frame_{false};
   std::function<bool(uint8_t, uint16_t, uint16_t)> peer_fwd_;
@@ -331,9 +340,13 @@ class Gravity980Component : public Component {
   void old_boost_done_();
   bool write_target_(Probe probe, uint16_t f);
   std::string send_flags_(uint16_t flags, const char *what);
+  /// Why a grill command couldn't go out now ("" when it could): no link, read-only, Bluetooth writes off.
+  std::string send_block_() const;
+  void power_note_failed_(bool on, const std::string &why);
   static constexpr uint32_t POWER_CONFIRM_MS = 10000;
   uint32_t power_armed_{0};
   bool power_armed_on_{false};
+  bool power_note_{false};  // power_prompt_ says why it didn't happen (cleared with it, after 10 s): not armed
   std::string power_prompt_;
   uint32_t pending_since_[PROBE_COUNT]{0, 0, 0};
   std::string last_raw_;

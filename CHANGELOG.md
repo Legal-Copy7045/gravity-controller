@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.14.0] - 2026-12-28
+
+### Added
+- **Two choices for the 3.5" touch screen: the Smoker Box and the Smoker Companion.** The **Smoker Box** is the one
+  you have now (the controller and the screen in one, own Bluetooth, works alone) and carries on updating as before.
+  The new **Smoker Companion** is the screen for your garage controller: it never connects to the grill itself (no
+  Bluetooth built in, and no grill IP link), so it never competes with the garage controller for the grill's one
+  Bluetooth connection. Paired with the garage controller, it shows and controls the cook through it, never takes the
+  grill over and sends no alerts of its own. Without Bluetooth the internal memory the Bluetooth stack takes while it
+  runs is free for the screen and Wi-Fi, so Wi-Fi's code runs from internal memory again and its page is quicker. Its Setup page says
+  "works through" the garage controller and drops the Bluetooth and grill Wi-Fi settings. Install either from the
+  web installer (**Install the Smoker Box** / **Install the Smoker Companion**); switching between the two without
+  "Erase device" keeps Wi-Fi, the PIN, the pairing, settings and the journal (only the name and address change:
+  smoker-box.local / smoker-companion.local). Govee H5198 readings reach it from the garage controller.
+
+### Changed
+- **Paired units share the time zone.** A unit with no time zone of its own (none from Home Assistant, none set on
+  its page) takes the one the unit holding the grill uses, so the box's clock no longer shows UTC (GMT) when the
+  garage controller knows the local time. Setup › Your time zone says "from the paired unit".
+
+### Fixed
+- **"Turn the grill on" says why it can't.** With no grill connection, each tap used to ask for "one more tap"
+  and the second tap then failed without a word on the screen, so it looked as if the taps weren't counting. Now
+  the first tap says at once that the grill isn't connected (on the button itself, and on the device page) and
+  nothing waits for a second tap. On the Smoker Companion, if the garage controller can't send it, the screen shows
+  the controller's reason.
+- **HTTPS requests on the Smoker Box no longer fail for want of internal memory** ("esp-aes: Failed to allocate
+  memory"): its encryption now runs in software, which needs no internal-memory buffer per request.
+
 ## [1.13.4] - 2026-12-28
 
 ### Fixed
