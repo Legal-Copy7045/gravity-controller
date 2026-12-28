@@ -399,6 +399,11 @@ def stage_firmware(st, args):
             ("one-box: built on the controller (base.yaml's hard lines) and the display's screens",
              "../gravity980-bridge.yaml" in box and "../display/screens.yaml" in box
              and not re.search(r"platform:\s*esphome", box)),
+            ("one-box: large allocations, Bluetooth, Wi-Fi and TLS in PSRAM (internal RAM kept for DMA)",
+             re.search(r"CONFIG_SPIRAM_USE_MALLOC:\s*y", box) and re.search(r"CONFIG_SPIRAM_USE_CAPS_ALLOC:\s*n", box)
+             and re.search(r"CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL:", box)
+             and re.search(r"CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC:\s*y", box)
+             and re.search(r"esp32_ble:\s*\n\s+use_psram:\s*true", box) and re.search(r"wifi:\s*\n\s+use_psram:\s*true", box)),
             ("paired units: the peer link is sealed and carries data only (no firmware over it)",
              "_smokerpeer" in (ROOT / "firmware/base.yaml").read_text()
              and not re.search(r"\bota\b|Update", (ROOT / "components/peer/peer_sync.cpp").read_text()))]:
