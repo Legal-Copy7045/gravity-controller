@@ -15,3 +15,6 @@ firmware/signing_key.pem
 firmware/display/signing_key.pem
 *.pem
 regression/out/
+
+# Claude Code worktrees (local only)
+.claude/worktrees/

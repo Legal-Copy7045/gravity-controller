@@ -45,6 +45,8 @@
 #include <lwip/sockets.h>
 #include <esp_random.h>
 #include <esp_system.h>
+#include <esp_event.h>
+#include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
@@ -374,8 +376,63 @@ static void fill_random(uint8_t *b, size_t n) {
 #endif
 }
 
+#ifdef USE_ESP32
+// Wi-Fi drops: counted from ESP-IDF's own disconnect event (ESPHome only logs them), the last reason kept.
+static std::atomic<uint32_t> wifi_drop_count{0};
+static std::atomic<uint32_t> wifi_drop_reason{0};
+static std::atomic<uint32_t> wifi_drop_at{0};
+static const char *wifi_reason_words(uint32_t r) {
+  switch (r) {
+    case WIFI_REASON_AUTH_EXPIRE: return "sign-in expired";
+    case WIFI_REASON_AUTH_LEAVE: return "the router signed it off";
+    case WIFI_REASON_ASSOC_LEAVE: return "it left (restart or roaming)";
+    case WIFI_REASON_DISASSOC_DUE_TO_INACTIVITY: return "the router dropped it as inactive";
+    case WIFI_REASON_ASSOC_TOOMANY: return "the access point is full";
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT: return "password handshake timed out (often a weak signal)";
+    case WIFI_REASON_BEACON_TIMEOUT: return "lost the access point's signal (beacon timeout)";
+    case WIFI_REASON_NO_AP_FOUND: return "access point not found";
+    case WIFI_REASON_AUTH_FAIL: return "sign-in failed";
+    case WIFI_REASON_ASSOC_FAIL: return "joining failed";
+    case WIFI_REASON_HANDSHAKE_TIMEOUT: return "handshake timed out";
+    case WIFI_REASON_CONNECTION_FAIL: return "connection failed";
+    case WIFI_REASON_ROAMING: return "roaming to another access point";
+    default: return nullptr;
+  }
+}
+static std::atomic<bool> wifi_joined{false};
+static void on_wifi_drop(void *, esp_event_base_t, int32_t ev, void *data) {
+  if (ev == WIFI_EVENT_STA_CONNECTED) { wifi_joined = true; return; }
+  // A drop of a working connection (not the failed tries while it looks for the network).
+  if (data == nullptr || !wifi_joined.exchange(false)) return;
+  wifi_drop_count++;
+  wifi_drop_reason = static_cast<wifi_event_sta_disconnected_t *>(data)->reason;
+  wifi_drop_at = millis() / 1000;
+  const char *w = wifi_reason_words(wifi_drop_reason);
+  ESP_LOGW("wifi_drops", "Wi-Fi dropped (%u since the start): %s (reason %u)", unsigned(wifi_drop_count.load()),
+           w != nullptr ? w : "other", unsigned(wifi_drop_reason.load()));
+}
+#endif
+
+std::string Standalone::wifi_drops() {
+#ifdef USE_ESP32
+  const uint32_t n = wifi_drop_count;
+  if (n == 0) return "none since the start";
+  const uint32_t r = wifi_drop_reason, ago = millis() / 1000 - wifi_drop_at;
+  const char *w = wifi_reason_words(r);
+  char b[160];
+  std::snprintf(b, sizeof(b), "%u since the start · last %u min ago: %s (reason %u)", unsigned(n), unsigned(ago / 60),
+                w != nullptr ? w : "other", unsigned(r));
+  return b;
+#else
+  return "";
+#endif
+}
+
 void Standalone::setup() {
 #ifdef USE_ESP32
+  esp_event_loop_create_default();  // (made already by the network component; "already there" is fine)
+  esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, on_wifi_drop, nullptr);
+  esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_CONNECTED, on_wifi_drop, nullptr);
   // First of all: allocations of 16 KB and more (the grill photo loaded just below, a label photo, an AI request or
   // answer, the chart's history) go to the 8 MB PSRAM, not the internal RAM that Wi-Fi and Bluetooth need: ESP-IDF's
   // own default for PSRAM-backed malloc. (ESPHome's psram component only makes PSRAM available to explicit requests.)
@@ -1500,7 +1557,8 @@ std::string Standalone::api(const std::string &method, const std::string &path, 
   if (path == "peer") {  // pair with a unit found on the network, or forget the pairing (components/peer)
     if (!this->peer_hooks_.request) { status = 404; return err_json("not found"); }
     auto str = [&](const char *k) { return in[k].is<const char *>() ? std::string(in[k].as<const char *>()) : std::string(); };
-    std::string why = this->peer_hooks_.request(str("action"), str("id"), str("req"));
+    const std::string action = str("action");  // "look": where to look for the other unit (its typed address)
+    std::string why = this->peer_hooks_.request(action, action == "look" ? str("address") : str("id"), str("req"));
     if (!why.empty()) { status = 400; return err_json(why); }
     return this->peer_hooks_.status();
   }

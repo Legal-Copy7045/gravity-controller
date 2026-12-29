@@ -34,6 +34,13 @@ class CookAssistant;
 class EntityBase;
 namespace peer {
 
+/// Where the other unit was, or where to look for it (kept in flash).
+struct Addresses {
+  uint32_t version{1};
+  char typed[16]{};  // typed on the page: "" = none
+  char last[16]{};   // the paired unit's last working address
+};
+
 struct Paired {
   uint32_t version{1};
   uint64_t peer_id{0};  // 0 = not paired
@@ -69,6 +76,10 @@ class PeerLink : public Component {
   void set_prefer_grill_link(bool p) { this->prefer_ = p; }
   void set_port(uint16_t p) { this->port_ = p; }
   void add_peer_host(const std::string &h, uint16_t port) { this->static_hosts_.push_back({h, port}); }
+  /// The port a typed or remembered address is tried on (the other unit's peer port: 6981 on every board).
+  void set_address_port(uint16_t p) { this->address_port_ = p; }
+  /// Tests: forget the configured addresses (peer_hosts), as if only mDNS and a typed address were there.
+  void clear_peer_hosts() { this->static_hosts_.clear(); }
 #ifdef USE_TEXT_SENSOR
   void set_status_text_sensor(text_sensor::TextSensor *t) { this->status_ts_ = t; }
 #endif
@@ -109,6 +120,12 @@ class PeerLink : public Component {
   void forget();
   /// The last pairing's outcome ("" while none): for the screen's prompt.
   const std::string &pair_result() const { return this->pair_result_; }
+  /// Where to look for the other unit when mDNS finds nothing (Setup > Second unit): a home-network IPv4 address,
+  /// kept in flash and tried every round; "" stops looking there. Returns why it wasn't taken, or "".
+  std::string set_typed_address(const std::string &a);
+  const char *typed_address() const { return this->addr_.typed; }
+  /// The paired unit's last working address (kept in flash, tried every round while it's away).
+  const char *last_address() const { return this->addr_.last; }
 
   // --- messages for the cook-state sync (sync.h) ---
   /// Send to the paired unit (false when it isn't connected). type: one byte, not one of the link's own.
@@ -125,6 +142,7 @@ class PeerLink : public Component {
     int fd{-1};
     bool dialed{false};
     std::string addr;  // "ip:port" for dialed connections
+    std::string ip;    // the other end's address (either way)
     Stage stage{Stage::CONNECTING};
     uint32_t since{0}, last_rx{0}, last_tx{0};
     uint32_t last_auth{0};  // the last frame that checked out under the channel's key (READY: what keeps it online)
@@ -173,6 +191,10 @@ class PeerLink : public Component {
     uint16_t port;
   };
   std::vector<Host> static_hosts_;
+  uint16_t address_port_{6981};
+  Addresses addr_{};
+  ESPPreferenceObject addr_pref_;
+  void remember_address_(Conn &c);
   std::map<std::string, uint32_t> dial_at_;  // when each address was last tried
   std::function<bool()> busy_;
 

@@ -41,6 +41,8 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional("port", default=6981): cv.port,
         # Addresses to try besides what mDNS finds (tests; networks without mDNS).
         cv.Optional("peer_hosts", default=[]): cv.ensure_list(_host),
+        # The port an address typed on the page (or remembered from the paired unit) is tried on: the other unit's.
+        cv.Optional("address_port", default=6981): cv.port,
         cv.Optional("status"): text_sensor.text_sensor_schema(icon="mdi:link-variant"),
     }
 ).extend(cv.COMPONENT_SCHEMA)
@@ -61,6 +63,7 @@ async def to_code(config):
     cg.add(var.set_unit_name(config["name"]))
     cg.add(var.set_prefer_grill_link(config["prefer_grill_link"]))
     cg.add(var.set_port(config["port"]))
+    cg.add(var.set_address_port(config["address_port"]))
     for h in config["peer_hosts"]:
         cg.add(var.add_peer_host(h["host"], h["port"]))
     if "status" in config:

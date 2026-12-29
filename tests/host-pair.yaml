@@ -10,6 +10,14 @@ substitutions:
   prefer: "true"
 esphome:
   name: pair-${unit}
+  # PAIR_NO_FIXED=1: no configured address, as on a network where mDNS finds nothing (the host build has no mDNS):
+  # only an address typed with typed_address (or remembered from the paired unit) is tried.
+  on_boot:
+    priority: 800
+    then:
+      - lambda: |-
+          const char *v = getenv("PAIR_NO_FIXED");
+          if (v != nullptr && v[0] == '1') { id(pair_link).clear_peer_hosts(); ESP_LOGI("pairtest", "no fixed hosts"); }
 host:
 logger:
   level: INFO
@@ -31,6 +39,15 @@ api:
             if (r.empty()) { ESP_LOGW("pairtest", "no request"); return; }
             std::string why = id(pair_link).answer(r[0].id, r[0].req, allow);
             ESP_LOGI("pairtest", "answer -> [%s]", why.c_str());
+    - action: typed_address
+      variables: {address: string}
+      then:
+        - lambda: |-
+            std::string why = id(pair_link).set_typed_address(address);
+            ESP_LOGI("pairtest", "typed -> [%s]", why.c_str());
+    - action: log_status
+      then:
+        - lambda: ESP_LOGI("pairtest", "status [%s]", id(pair_link).status().c_str());
     - action: forget
       then:
         - lambda: id(pair_link).forget();
@@ -119,5 +136,6 @@ peer:
   prefer_grill_link: ${prefer}
   port: ${peer_port}
   peer_hosts: ["127.0.0.1:${other_port}"]
+  address_port: ${other_port}
   status:
     name: Paired unit

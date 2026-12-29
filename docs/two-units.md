@@ -59,6 +59,27 @@ recognise: if the other unit's page never showed your request and its code, what
 
 **Forget** (two taps) unpairs both.
 
+## When the units don't see each other
+
+Neither unit lists the other under **Setup › Second unit** (the status says "no other unit found"):
+
+1. **Both on?** Each page should open, and both must be on the same home network (the same Wi-Fi, or a wired
+   network bridged to it): a guest network keeps devices apart.
+2. **Type the address.** The units find each other with mDNS, which some routers and mesh systems don't pass between
+   access points. Find the other unit's IP address (its page's address bar, the Smoker Box's Setup screen, or your
+   router's device list), type it under **Setup › Second unit › Other unit's address** on this unit and tap
+   **Look**. Within a few seconds it shows up in the list: tap **Pair**, then **Allow** on the other unit as above.
+   The address is kept through restarts; clear the field and tap **Look** to stop looking there. Only an address on
+   a home network is taken (10.x, 172.16–31.x, 192.168.x, 169.254.x), and the page's PIN is needed.
+3. **Give it a fixed address.** If the router hands the other unit a new address now and then, reserve one for it in
+   the router (a "DHCP reservation"). A paired unit also remembers where the other last answered and looks there
+   every round, so after pairing it doesn't need discovery again unless the address changes.
+4. **Still nothing?** Check the units' **Wi-Fi drops** and **Last restart** rows (Setup › This controller): a unit
+   that keeps dropping off the Wi-Fi, or restarting, can't be seen for long. Move it nearer the access point, or
+   check the router's logs for the reason shown.
+
+The typed address only says where to look: pairing still needs the code and **Allow** on the other unit.
+
 ## Home Assistant
 
 Home Assistant still has **one smoker**: the garage controller ("Smoker", entities `sensor.smoker_*`). The box shows
@@ -69,7 +90,8 @@ garage controller only.
 
 ## How it works (and what it can't do)
 
-- The units find each other with mDNS (`_smokerpeer._tcp`, TCP port 6981). Pairing exchanges keys (X25519); from
+- The units find each other with mDNS (`_smokerpeer._tcp`, TCP port 6981), or at an address typed on the page, or
+  at the paired unit's last working address (home-network addresses only, port 6981). Pairing exchanges keys (X25519); from
   then on every message is encrypted and authenticated (ChaCha20 + HMAC-SHA256) with that pair's key. A unit
   answers only the unit it's paired with.
 - Nothing is shared until a person taps **Allow** on the unit that was asked, after checking both units show the

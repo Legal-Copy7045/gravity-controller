@@ -1731,6 +1731,18 @@ static void test_peer() {
   // Addresses found over mDNS: home-network ones only.
   CHECK(P::home_v4(192, 168) && P::home_v4(10, 0) && P::home_v4(172, 16) && P::home_v4(172, 31) && P::home_v4(169, 254));
   CHECK(!P::home_v4(8, 8) && !P::home_v4(172, 15) && !P::home_v4(172, 32) && !P::home_v4(192, 169) && !P::home_v4(127, 0));
+  // An address typed on the page (Setup > Second unit) when mDNS finds nothing: home-network IPv4 only.
+  {
+    unsigned v[4];
+    CHECK(P::parse_v4("192.168.1.20", v) && v[0] == 192 && v[1] == 168 && v[2] == 1 && v[3] == 20);
+    CHECK(P::parse_v4("10.0.0.1", v) && P::parse_v4("0.0.0.0", v));
+    CHECK(!P::parse_v4("", v) && !P::parse_v4("192.168.1", v) && !P::parse_v4("192.168.1.2.3", v));
+    CHECK(!P::parse_v4("192.168.1.256", v) && !P::parse_v4("192.168..1", v) && !P::parse_v4(".192.168.1.1", v));
+    CHECK(!P::parse_v4("192.168.1.1.", v) && !P::parse_v4("192.168.1.1:6981", v) && !P::parse_v4(" 192.168.1.1", v));
+    CHECK(!P::parse_v4("192.168.1.0001", v) && !P::parse_v4("smoker.local", v) && !P::parse_v4("1.2.3.4x", v));
+    CHECK(P::typed_home_v4("192.168.1.20") && P::typed_home_v4("172.20.0.5") && P::typed_home_v4("10.1.2.3"));
+    CHECK(!P::typed_home_v4("8.8.8.8") && !P::typed_home_v4("127.0.0.1") && !P::typed_home_v4("192.169.1.1"));
+  }
   // X25519, RFC 7748 section 5.2 and 6.1
   {
     auto k = unhex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4");

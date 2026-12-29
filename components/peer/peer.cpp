@@ -74,6 +74,12 @@ void PeerLink::setup() {
   if (this->pref_.load(&p) && p.version == 1)
     this->paired_ = p;
   this->paired_.peer_name[sizeof(this->paired_.peer_name) - 1] = 0;
+  this->addr_pref_ = global_preferences->make_preference<Addresses>(fnv1_hash("peer_addresses_v1"), true);
+  Addresses ad{};
+  if (this->addr_pref_.load(&ad) && ad.version == 1) {
+    ad.typed[sizeof(ad.typed) - 1] = ad.last[sizeof(ad.last) - 1] = 0;
+    this->addr_ = ad;
+  }
   this->web_setup_();
   if (this->grill_ != nullptr) {
     // The unit holding the grill passes every status on; commands from this unit go to the one holding it.
@@ -118,7 +124,8 @@ void PeerLink::dump_config() {
 #ifdef USE_ESP32
 void PeerLink::worker_(void *arg) {
   auto *self = static_cast<PeerLink *>(arg);
-  uint32_t looked = 0;
+  uint32_t looked = 0, said = 0;
+  std::string last_seen = "-";
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
 #ifdef USE_MDNS
@@ -128,8 +135,11 @@ void PeerLink::worker_(void *arg) {
       looked = millis();
       mdns_result_t *res = nullptr;
       std::vector<Host> hosts;
-      if (mdns_query_ptr("_smokerpeer", "_tcp", 2500, 6, &res) == ESP_OK) {
+      int answers = 0;
+      const esp_err_t q = mdns_query_ptr("_smokerpeer", "_tcp", 2500, 6, &res);
+      if (q == ESP_OK) {
         for (mdns_result_t *r = res; r != nullptr; r = r->next) {
+          answers++;
           for (mdns_ip_addr_t *a = r->addr; a != nullptr; a = a->next) {
             if (a->addr.type != ESP_IPADDR_TYPE_V4)
               continue;
@@ -144,6 +154,20 @@ void PeerLink::worker_(void *arg) {
           }
         }
         mdns_query_results_free(res);
+      }
+      // What discovery saw (for a USB log): when it changes, else once a minute.
+      std::string seen;
+      for (auto &h : hosts)
+        seen += (seen.empty() ? "" : ", ") + h.host + ":" + std::to_string(h.port);
+      if (seen != last_seen || millis() - said >= 60000) {
+        said = millis();
+        last_seen = seen;
+        if (q != ESP_OK)
+          ESP_LOGI(TAG, "mDNS lookup failed: %s", esp_err_to_name(q));
+        else if (hosts.empty())
+          ESP_LOGI(TAG, "mDNS: no other unit answered (%d answer%s)", answers, answers == 1 ? "" : "s");
+        else
+          ESP_LOGI(TAG, "mDNS: found %s", seen.c_str());
       }
       std::lock_guard<std::mutex> g(self->work_lock_);
       self->discovered_ = hosts;
@@ -192,6 +216,9 @@ void PeerLink::accept_() {
   setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
   Conn c;
   c.fd = fd;
+  char ip[INET_ADDRSTRLEN] = {0};
+  if (inet_ntop(AF_INET, &a.sin_addr, ip, sizeof(ip)) != nullptr)
+    c.ip = ip;
   c.stage = Stage::HELLO;
   c.since = c.last_rx = millis();
   this->conns_.push_back(std::move(c));
@@ -244,6 +271,7 @@ void PeerLink::dial_(const std::string &ip, uint16_t port) {
   c.fd = fd;
   c.dialed = true;
   c.addr = ip + ":" + std::to_string(port);
+  c.ip = ip;
   c.stage = Stage::CONNECTING;
   c.since = c.last_rx = millis();
   this->conns_.push_back(std::move(c));
@@ -257,8 +285,11 @@ void PeerLink::close_(Conn &c, const char *why) {
     ::close(c.fd);
     c.fd = -1;
   }
+  const bool looked_here = c.dialed && !c.ip.empty() && (c.ip == this->addr_.typed || c.ip == this->addr_.last);
   if (c.stage == Stage::READY)
     ESP_LOGI(TAG, "Link to %s closed: %s", c.peer_name.c_str(), why);
+  else if (looked_here && (c.stage == Stage::CONNECTING || c.stage == Stage::HELLO))
+    ESP_LOGI(TAG, "Nothing at %s: %s", c.addr.c_str(), why);  // a typed or remembered address that didn't answer
   else
     ESP_LOGD(TAG, "Connection closed: %s", why);
   std::memset(c.eph_priv, 0, sizeof(c.eph_priv));
@@ -330,8 +361,13 @@ void PeerLink::loop() {
   if (this->listen_fd_ >= 0)
     this->accept_();
 
-  // Addresses to try: the configured ones and what mDNS found. Not one we're already talking to.
+  // Addresses to try: the configured ones, the one typed on the page, the paired unit's last working one and what
+  // mDNS found. Not one we're already talking to.
   std::vector<Host> hosts = this->static_hosts_;
+  if (this->addr_.typed[0])
+    hosts.push_back({this->addr_.typed, this->address_port_});
+  if (this->addr_.last[0] && this->paired() && std::strcmp(this->addr_.last, this->addr_.typed) != 0)
+    hosts.push_back({this->addr_.last, this->address_port_});
   {
     std::unique_lock<std::mutex> g(this->work_lock_, std::try_to_lock);
     if (g.owns_lock())
@@ -682,6 +718,7 @@ void PeerLink::handle_sealed_(Conn &c, const std::string &m) {
     c.last_auth = millis();
     this->sync_joined_();  // this unit joins the other: its cook and settings are taken over (peer_sync.cpp)
     this->save_paired_(c.peer_id, c.pair_key, c.peer_name);
+    this->remember_address_(c);
     this->pair_result_ = "Paired with " + c.peer_name;
     this->heartbeat_(c);
     this->authed_(c);
@@ -788,6 +825,7 @@ std::string PeerLink::answer(uint64_t id, uint32_t req, bool allow) {
   c->req = 0;
   c->last_auth = millis();
   this->save_paired_(id, c->pair_key, c->peer_name);
+  this->remember_address_(*c);
   this->pair_result_ = "Paired with " + c->peer_name;
   this->heartbeat_(*c);
   this->authed_(*c);
@@ -800,6 +838,7 @@ void PeerLink::authed_(Conn &c) {
   if (c.stage == Stage::AUTH) {
     c.stage = Stage::READY;
     ESP_LOGI(TAG, "Connected to %s", c.peer_name.c_str());
+    this->remember_address_(c);
   }
   for (auto &o : this->conns_) {
     if (&o == &c || o.peer_id != c.peer_id || o.stage == Stage::CLOSED)
@@ -822,6 +861,45 @@ void PeerLink::authed_(Conn &c) {
     }
   }
   this->update_status_();
+}
+
+// Where an address may point: a home network (the rule mDNS results follow). The host build (tests) runs both units
+// on one machine, so it takes loopback too; a board has none to reach.
+static bool address_ok(const std::string &a) {
+  if (typed_home_v4(a))
+    return true;
+#ifndef USE_ESP32
+  unsigned v[4];
+  return parse_v4(a, v) && v[0] == 127;
+#else
+  return false;
+#endif
+}
+
+// The paired unit answered here: try this address first next time it's away (mDNS may not find it again).
+void PeerLink::remember_address_(Conn &c) {
+  if (c.ip.empty() || c.ip.size() >= sizeof(this->addr_.last) || !address_ok(c.ip) || c.ip == this->addr_.last)
+    return;
+  std::strncpy(this->addr_.last, c.ip.c_str(), sizeof(this->addr_.last) - 1);
+  this->addr_pref_.save(&this->addr_);
+  ESP_LOGI(TAG, "%s is at %s", c.peer_name.c_str(), c.ip.c_str());
+}
+
+std::string PeerLink::set_typed_address(const std::string &a) {
+  if (!a.empty() && !address_ok(a))
+    return "type the other unit's IPv4 address on your home network, like 192.168.1.20";
+  if (a == this->addr_.typed)
+    return "";
+  std::memset(this->addr_.typed, 0, sizeof(this->addr_.typed));
+  std::strncpy(this->addr_.typed, a.c_str(), sizeof(this->addr_.typed) - 1);
+  this->addr_pref_.save(&this->addr_);
+  this->dial_at_.erase(a + ":" + std::to_string(this->address_port_));  // look now, not in 10 s
+  if (a.empty())
+    ESP_LOGI(TAG, "No typed address: looking with mDNS only");
+  else
+    ESP_LOGI(TAG, "Looking for the other unit at %s", a.c_str());
+  this->update_status_();
+  return "";
 }
 
 void PeerLink::save_paired_(uint64_t id, const Key &k, const std::string &name) {
@@ -920,6 +998,10 @@ void PeerLink::forget() {
     }
   this->paired_ = Paired{};
   this->pref_.save(&this->paired_);
+  if (this->addr_.last[0]) {  // where the forgotten unit was (a typed address stays: it's this page's setting)
+    std::memset(this->addr_.last, 0, sizeof(this->addr_.last));
+    this->addr_pref_.save(&this->addr_);
+  }
   this->pair_result_.clear();
   if (this->grill_ != nullptr)
     this->grill_->set_held_off(false);
@@ -1041,11 +1123,19 @@ void PeerLink::update_status_() {
   const bool comp = this->companion_();
   if (!this->paired()) {
     auto f = this->found();
-    if (comp)
-      this->set_status_(f.empty() ? "Not paired: the Smoker Companion works through the garage controller"
-                                  : "Not paired · " + f[0].name + " found: pair with it to read the grill");
+    if (!f.empty()) {
+      this->set_status_(comp ? "Not paired · " + f[0].name + " found: pair with it to read the grill"
+                             : "Not paired · " + f[0].name + " found on the network");
+      return;
+    }
+    // Nothing found: mDNS may not get through this network. Say what to do about it.
+    const std::string other = comp ? "garage controller" : "other unit";
+    if (this->addr_.typed[0])
+      this->set_status_("Not paired · nothing answers at " + std::string(this->addr_.typed) + ": check the " + other +
+                        " is on and its address (on its screen or your router)");
     else
-      this->set_status_(f.empty() ? "Not paired" : "Not paired · " + f[0].name + " found on the network");
+      this->set_status_("Not paired · no " + other + " found. If it's on, type its address on this unit's page under "
+                        "Setup › Second unit");
     return;
   }
   const std::string n = this->paired_.peer_name;
