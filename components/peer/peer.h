@@ -217,6 +217,8 @@ class PeerLink : public Component {
   void sync_apply_(SyncEnt &se, const std::string &v);
   void sync_message_(const std::string &m, bool snapshot);
   bool i_lead_ties_() const;
+  /// This unit is a companion: it never holds the grill link (gravity980 companion: true).
+  bool companion_() const;
   void sync_save_epochs_();
   void sync_joined_();
   // The device page's Setup > Second unit card (peer_web.cpp): a copy of the state for the page's task, and the
@@ -254,7 +256,7 @@ class PeerLink : public Component {
   std::vector<SyncEnt> sync_ents_;
   bool applying_remote_{false};
   bool epochs_dirty_{false};
-  uint32_t epochs_saved_at_{0}, snapshot_at_{0};
+  uint32_t epochs_saved_at_{0}, snapshot_at_{0}, tz_at_{0};
   ESPPreferenceObject epochs_pref_;
 };
 

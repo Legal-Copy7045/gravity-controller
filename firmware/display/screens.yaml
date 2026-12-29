@@ -505,6 +505,15 @@ script:
             set_text(id(i_timer), timers);
             int32_t left = int32_t(id(power_on_until) - now);
             if (id(power_on_until) != 0 && left <= 0) id(power_on_until) = 0;
+            // The controller couldn't do it (no grill link, or the garage controller said why): say that, plainly,
+            // instead of asking for another tap. "Couldn't turn the grill on: <why>" -> "<Why>".
+            std::string onp = id(d_power_prompt).state;
+            if (onp.rfind("Couldn't turn the grill on: ", 0) == 0) {
+              id(power_on_until) = 0;
+              std::string why = onp.substr(28);
+              if (!why.empty() && why[0] >= 'a' && why[0] <= 'z') why[0] = char(why[0] - 'a' + 'A');
+              set_text(id(i_on_lbl), why);
+            } else
             set_text(id(i_on_lbl), id(power_on_until) != 0 ? "Tap again to turn it on (" + std::to_string(int((left + 999) / 1000)) + " s)"
                                                        : "\uF011  Turn the grill on");
           } else if (page == 5) {  // ---------------- turning the grill off
@@ -1057,7 +1066,7 @@ lvgl:
                     id(power_on_until) = now + 9500;
               - script.execute: draw
             widgets:
-              - label: {id: i_on_lbl, text: "\uF011  Turn the grill on", align: CENTER}
+              - label: {id: i_on_lbl, text: "\uF011  Turn the grill on", align: CENTER, width: 288, long_mode: WRAP, text_align: CENTER}
         - button:
             x: 316
             y: 254

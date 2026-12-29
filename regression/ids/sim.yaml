@@ -1,7 +1,7 @@
 # Stable check IDs for the sim stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: SIM-176
+# highest issued: SIM-178
 SIM-001: "e2e › bridge connects to grill"
 SIM-002: "e2e › pit temperature published"
 SIM-003: "e2e › food 1 temperature published"
@@ -173,3 +173,5 @@ SIM-173: "scenarios › scenario 3b › the pit is still the hand-set 300"
 SIM-174: "scenarios › scenario 3b › the program is still paused"
 SIM-175: "scenarios › scenario 3b › no 'the grill lost power' notification"
 SIM-176: "scenarios › scenario 3b › resume re-applied 260"
+SIM-177: "e2e › turn on with no link says it isn't connected"
+SIM-178: "e2e › a second press with no link sends nothing and doesn't ask for another"

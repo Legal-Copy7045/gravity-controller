@@ -248,6 +248,15 @@ async def test_point_and_restore(hass: HomeAssistant, tmp_path, local_test_grill
     er.async_get(hass).async_get_or_create("text", "esphome", "grill_host-other", suggested_object_id="other_grill_ip_address",
                                            device_id=other_device_id, original_name="Grill IP address")
     hass.states.async_set("text.other_grill_ip_address", "192.0.2.77")
+    # Nor the Smoker Companion's (it ignores it: it reads the grill through its paired controller).
+    from homeassistant.helpers import device_registry as dr
+    centry = MockConfigEntry(domain="esphome", data={"host": "192.0.2.12"})
+    centry.add_to_hass(hass)
+    comp = dr.async_get(hass).async_get_or_create(config_entry_id=centry.entry_id, identifiers={("esphome", "companion")},
+                                                  manufacturer="Espressif", model="legal-copy7045.smoker-onebox-companion")
+    er.async_get(hass).async_get_or_create("text", "esphome", "grill_host-companion", suggested_object_id="companion_grill_ip_address",
+                                           device_id=comp.id, original_name="Grill IP address")
+    hass.states.async_set("text.companion_grill_ip_address", "")
     await _setup(hass, tmp_path)
     hass.services.async_register("text", "set_value", set_value)
     admin = Context(user_id=hass_admin_user.id)
@@ -257,6 +266,7 @@ async def test_point_and_restore(hass: HomeAssistant, tmp_path, local_test_grill
     await hass.services.async_call(DOMAIN, "test_grill", {"action": "start", "point": True}, blocking=True, context=admin)
     assert calls == ["127.0.0.1"] and hass.states.get("text.smoker_grill_ip_address").state == "127.0.0.1"
     assert hass.states.get("text.other_grill_ip_address").state == "192.0.2.77"
+    assert hass.states.get("text.companion_grill_ip_address").state == ""
     assert hass.states.get(tgm.SWITCH_ID).attributes["pointed"] == ["text.smoker_grill_ip_address"]
     # Pointing again keeps the first recorded address (not its own).
     await hass.services.async_call("button", "press", {"entity_id": tgm.BUTTON_ID}, blocking=True, context=admin)

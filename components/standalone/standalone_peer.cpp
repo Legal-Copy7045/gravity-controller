@@ -5,9 +5,13 @@
 
 #include "standalone.h"
 
+#include <cstdlib>
 #include <cstring>
 
 #include "esphome/core/log.h"
+#ifdef USE_TIME_TIMEZONE
+#include "esphome/components/time/posix_tz.h"
+#endif
 
 namespace esphome {
 namespace standalone {
@@ -178,6 +182,84 @@ void Standalone::sync_apply(char kind, uint32_t key, const std::string &b) {
     default:
       return;
   }
+}
+
+// ---------------------------------------------------------------- the time zone (record 'z' on the link)
+// Explicit fields, not ESPHome's struct: the two units may run different firmware. 1 byte version, then the two
+// offsets and each DST rule (time, day, type, month, week, day of week).
+
+#ifdef USE_TIME_TIMEZONE
+static void put_i32(std::string &s, int32_t v) {
+  for (int i = 0; i < 4; i++) s.push_back(char(uint32_t(v) >> (8 * i)));
+}
+static int32_t get_i32(const char *p) {
+  uint32_t v = 0;
+  for (int i = 0; i < 4; i++) v |= uint32_t(uint8_t(p[i])) << (8 * i);
+  return int32_t(v);
+}
+static void put_rule(std::string &s, const time::DSTRule &r) {
+  put_i32(s, r.time_seconds);
+  s.push_back(char(r.day & 0xFF));
+  s.push_back(char(r.day >> 8));
+  s.push_back(char(r.type));
+  s.push_back(char(r.month));
+  s.push_back(char(r.week));
+  s.push_back(char(r.day_of_week));
+}
+static bool get_rule(const char *p, time::DSTRule &r) {
+  r.time_seconds = get_i32(p);
+  r.day = uint16_t(uint8_t(p[4]) | (uint8_t(p[5]) << 8));
+  const uint8_t type = uint8_t(p[6]);
+  r.month = uint8_t(p[7]);
+  r.week = uint8_t(p[8]);
+  r.day_of_week = uint8_t(p[9]);
+  if (type > uint8_t(time::DSTRuleType::DAY_OF_YEAR)) return false;
+  r.type = time::DSTRuleType(type);
+  if (r.time_seconds < -86400 * 7 || r.time_seconds > 86400 * 7) return false;
+  switch (r.type) {
+    case time::DSTRuleType::NONE: return true;
+    case time::DSTRuleType::MONTH_WEEK_DAY:
+      return r.month >= 1 && r.month <= 12 && r.week >= 1 && r.week <= 5 && r.day_of_week <= 6;
+    case time::DSTRuleType::JULIAN_NO_LEAP: return r.day >= 1 && r.day <= 365;
+    default: return r.day <= 365;
+  }
+}
+static const size_t TZ_REC = 1 + 8 + 2 * 10;
+#endif
+
+std::string Standalone::tz_record() const {
+#ifdef USE_TIME_TIMEZONE
+  const time::ParsedTimezone &tz = time::get_global_tz();
+  // All zero: no zone known here (UTC), nothing worth sending.
+  if (tz.std_offset_seconds == 0 && tz.dst_offset_seconds == 0 && !tz.has_dst()) return "";
+  std::string s(1, char(1));
+  put_i32(s, tz.std_offset_seconds);
+  put_i32(s, tz.dst_offset_seconds);
+  put_rule(s, tz.dst_start);
+  put_rule(s, tz.dst_end);
+  return s;
+#else
+  return "";
+#endif
+}
+
+void Standalone::tz_from_peer(const std::string &b) {
+#ifdef USE_TIME_TIMEZONE
+  std::lock_guard<std::recursive_mutex> g(this->lock_);
+  if (this->s_.tz_set) return;  // a zone set on the device page (shared with the settings) wins
+  if (b.size() != TZ_REC || b[0] != 1) return;
+  time::ParsedTimezone tz{};
+  tz.std_offset_seconds = get_i32(b.data() + 1);
+  tz.dst_offset_seconds = get_i32(b.data() + 5);
+  if (std::abs(tz.std_offset_seconds) > 15 * 3600 || std::abs(tz.dst_offset_seconds) > 15 * 3600) return;
+  if (!get_rule(b.data() + 9, tz.dst_start) || !get_rule(b.data() + 19, tz.dst_end)) return;
+  if ((tz.dst_start.type == time::DSTRuleType::NONE) != (tz.dst_end.type == time::DSTRuleType::NONE)) return;
+  const time::ParsedTimezone &now = time::get_global_tz();
+  if (this->tz_from_peer_ && std::memcmp(&now, &tz, sizeof(tz)) == 0) return;
+  time::set_global_tz(tz);
+  if (!this->tz_from_peer_) ESP_LOGI(TAG, "Time zone taken from the paired unit (UTC%+d)", int(-tz.std_offset_seconds / 3600));
+  this->tz_from_peer_ = true;
+#endif
 }
 
 void Standalone::sync_loop_() {

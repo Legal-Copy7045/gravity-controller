@@ -111,7 +111,8 @@ Pick one or more services:
 - **Time:**
   - The controller sets its clock from internet time servers (and from Home Assistant when it's there).
   - **Use this phone's time zone** sends the zone's offsets and daylight-saving rules, worked out by your browser.
-    Without it, and without Home Assistant, clock times show in UTC.
+    Without it, and without Home Assistant, clock times show in UTC. A paired unit with no zone of its own takes the
+    one the unit holding the grill uses ([two units](two-units.md)).
 
 ## On the device page (no Home Assistant needed)
 

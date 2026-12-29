@@ -1478,7 +1478,7 @@ function renderLocal() {
       <div class="row"><span>${L.location ? 'Move to' : 'Your area'}</span><span class="entry"><input id="geoq" type="search" placeholder="Town or postcode" autocomplete="off" style="width:100%;min-width:0;flex:1" aria-label="Town or postcode"><button class="btn" data-a="geo">Find</button></span></div>
       ${geoHits.map(h => `<div class="row"><span class="small">${esc(h.n)}</span><button class="btn" data-a="place" data-lat="${esc(h.lat)}" data-lon="${esc(h.lon)}" data-n="${esc(h.n)}">Use</button></div>`).join('')}
       <p class="note">Stored on the controller, rounded to about 1 km, and only sent to Open-Meteo for the forecast. Searching asks Open-Meteo from this phone.</p>
-      <div class="row"><span>Time zone<br><span class="muted small">${L.tz ? 'set' : L.ha ? 'from Home Assistant' : 'not set: clock times are UTC'}</span></span><button class="btn" data-a="tz">Use this browser's time zone (${esc((Intl.DateTimeFormat().resolvedOptions().timeZone || '').replace(/_/g, ' '))})</button></div>`
+      <div class="row"><span>Time zone<br><span class="muted small">${L.tz ? 'set' : L.ha ? 'from Home Assistant' : L.tz_peer ? 'from the paired unit' : 'not set: clock times are UTC'}</span></span><button class="btn" data-a="tz">Use this browser's time zone (${esc((Intl.DateTimeFormat().resolvedOptions().timeZone || '').replace(/_/g, ' '))})</button></div>`
     : '<p class="note">Unlock this page to set your area (for the weather) and time zone. <button class="btn" data-a="unlock">Unlock</button></p>'}`);
 }
 
@@ -2234,6 +2234,14 @@ function renderSetup(u) {
     if (ph && photoOk(ph)) { try { const x = new URL(ph, location.href); if (x.origin !== location.origin) ha = x.origin + '/smoker-dashboard'; } catch (e) { /* no link */ } }
     put('hapage', ha ? ` <a href="${esc(ha)}" target="_blank" rel="noopener">Open the Smoker dashboard</a>` : ''); }
   const wifi = T('Grill Wi-Fi'), ip = E('text', 'Grill IP address');
+  if (COMP()) {
+    // The Smoker Companion: no grill link of its own (no Bluetooth, no grill IP address); the controller's page has those.
+    const via = PEER.paired_name || 'the garage controller', conn = on(E('binary_sensor', 'Grill connected'));
+    put('conn', `<h3><span>Grill link</span><span class="chip ${conn ? 'ok' : 'bad'}">${conn ? 'through ' + esc(via) : 'no readings'}</span></h3>
+    ${T('Grill link status') ? `<p class="linkstatus">${esc(T('Grill link status'))}</p>` : ''}
+    <p class="note">This Smoker Companion works through ${esc(via)}: it reads and controls the grill only through it, never by itself (the grill takes one Bluetooth connection at a time). The grill's Bluetooth, Wi-Fi and IP address are set on ${esc(via)}'s page. For one that connects to the grill itself, install the Smoker Box firmware.</p>
+    ${tog('Alerts enabled', 'Alerts')}`);
+  } else {
   put('conn', `<h3><span>Grill link</span><span class="chip ${on(E('binary_sensor', 'Grill connected')) ? 'ok' : 'bad'}">${on(E('binary_sensor', 'Grill connected')) ? (bothLinks() ? 'Wi-Fi + Bluetooth' : esc({ wifi: 'Wi-Fi', bluetooth: 'Bluetooth' }[T('Grill link')] || 'connected')) : 'not connected'}</span></h3>
     ${T('Grill link status') ? `<p class="linkstatus">${esc(T('Grill link status'))}</p>` : ''}
     ${(() => { const w = d => d >= -60 ? 'strong' : d >= -72 ? 'good' : d >= -82 ? 'weak' : 'very weak';
@@ -2247,17 +2255,19 @@ function renderSetup(u) {
     ${ip ? `<div class="row"><span>Grill IP address</span><span class="entry"><input id="ipin" type="text" inputmode="decimal" autocomplete="off" value="${esc(str(ip))}" placeholder="automatic" style="width:140px" aria-label="Grill IP address"><button class="btn" data-a="ip">Save</button></span></div>` : ''}
     ${E('text_sensor', 'Grill Wi-Fi') ? row('Grill\'s Wi-Fi', esc(wifi && wifi !== 'unknown' ? wifi : 'not reported yet')) : ''}
     ${wifiSetup()}`);
+  }
   const h5 = E('binary_sensor', 'H5198 connected'), rssi = S('H5198 signal');
   // (Which probe each food reads is set in Plan › Foods, "Edit" on its Food card: one place for it, not here as well.)
   const perFood = [1, 2, 3, 4, 5, 6].some(i => E('select', 'Food ' + i + ' probe'));
   put('sources', `<h3>Thermometers</h3>
     <p class="note" style="margin-top:0">${perFood ? 'Which probe each food reads: "Edit food" on its Food card, or in Plan › Foods<span class="sbasic">, under Advanced</span>.' : 'This controller has fixed probes.'}</p>
     ${perFood ? '<div class="btns adv"><button type="button" class="btn" data-a="tofood">Go to Foods</button></div>' : ''}
+    ${COMP() ? '<p class="note">An H5198 thermometer is read by the garage controller; the Smoker Companion shows its probes from there.</p>' : ''}
     ${h5 ? row('H5198 thermometer', on(h5) ? 'receiving' + (rssi != null ? ' · ' + fmt(rssi) + ' dBm' : '') : 'not heard') + `<p class="note">${EXP('Direct H5198 readings follow Home Assistant\'s Govee decoder but haven\'t been checked against its display on a real cook yet.')} "Home Assistant" sources need Home Assistant running; the rest work without it.</p>` : ''}`);
   const ver = T('Firmware version'), rel = T('Release'), sig = S('Wi-Fi signal'), up = S('Uptime');
   const dur = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
     return d ? `${d} d ${h % 24} h` : h ? `${h} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
-  put('dev', `<h3>This controller</h3>${rel ? row('Release', esc(rel)) : ''}${ver ? row('Built with', 'ESPHome ' + esc(String(ver).split(' ')[0])) : ''}${sig != null ? row('Its Wi-Fi <span class="muted small">(to your router, not the grill)</span>', fmt(sig) + ' dBm') : ''}${up != null ? row('Running for', dur(up)) : ''}
+  put('dev', `<h3>${COMP() ? 'This Smoker Companion' : 'This controller'}</h3>${rel ? row('Release', esc(rel)) : ''}${ver ? row('Built with', 'ESPHome ' + esc(String(ver).split(' ')[0])) : ''}${sig != null ? row('Its Wi-Fi <span class="muted small">(to your router, not the grill)</span>', fmt(sig) + ' dBm') : ''}${up != null ? row('Running for', dur(up)) : ''}
     ${row('Cooks learned', fmt(S('Cooks learned')))}
     ${fwRow()}
     ${tog('Automatic updates', 'Automatic updates', 'Installs a new release only while the grill is off and no cook or program is running (idle for an hour).')}
@@ -2294,11 +2304,15 @@ function renderPhotoSetup() {
 // pairs them. Firmware with
 // /local/peer only: the card stays hidden on older firmware and on Home Assistant's copy of the page.
 let PEER = null, peerAt = 0, forgetArm = 0;
+// The Smoker Companion: it reads and controls the grill only through the paired controller.
+const COMP = () => !!(PEER && PEER.companion);
 async function loadPeer(force) {
   if (!force && Date.now() - peerAt < 3000) return;
   peerAt = Date.now();
+  const was = COMP();
   try { PEER = await local('peer'); } catch (e) { PEER = null; }
   renderPeer();
+  if (COMP() !== was) renderSetup();
 }
 async function peerPost(body) {
   try { PEER = await local('peer', body); renderPeer(); setTimeout(() => loadPeer(true), 1500); setTimeout(() => loadPeer(true), 5000); return true; }
@@ -2320,12 +2334,14 @@ function renderPeer() {
     const asked = new Set((P.requests || []).map(r => r.id));
     body += found.length ? found.filter(f => !asked.has(f.id)).map(f => `<div class="row"><span>${esc(f.name)}${f.paired_elsewhere ? '<br><span class="muted small">Paired with another unit: allowing this replaces that pairing there.</span>' : ''}</span>
         <button class="btn pri" data-a="pairto" data-id="${esc(f.id)}" data-n="${esc(f.name)}"${P.asking ? ' disabled' : ''}>Pair</button></div>`).join('')
-      : '<p class="note">No other unit found on this network yet. Turn the other one on (the garage controller, or a one-box); it shows here within a minute.</p>';
+      : (P.companion ? '<p class="note">No garage controller found on this network yet. Turn it on; it shows here within a minute.</p>'
+        : '<p class="note">No other unit found on this network yet. Turn the other one on (the garage controller, or a one-box); it shows here within a minute.</p>');
     if (P.result) body += `<p class="note">${esc(P.result)}</p>`;
-    body += '<p class="note">This unit takes the other one\'s cook and settings when it pairs. After that they stay the same: either one carries on by itself when the other is away.</p>';
+    body += P.companion ? '<p class="note">The Smoker Companion works through the garage controller: pair it, and it takes the controller\'s cook, settings and time zone and reads and controls the grill through it. Without a pairing it has no grill readings.</p>'
+      : '<p class="note">This unit takes the other one\'s cook and settings when it pairs. After that they stay the same: either one carries on by itself when the other is away.</p>';
   } else {
     const on = forgetArm && Date.now() - forgetArm < 10000;
-    body += `<div class="row"><span>Forget ${esc(P.paired_name)}<br><span class="muted small">Both units forget it; each then runs on its own.</span></span>
+    body += `<div class="row"><span>Forget ${esc(P.paired_name)}<br><span class="muted small">${P.companion ? 'Both forget it; the Smoker Companion then has no grill readings until it pairs again.' : 'Both units forget it; each then runs on its own.'}</span></span>
       <button class="btn${on ? ' arm' : ''}" data-a="forgetpair">${on ? 'Tap again to forget' : 'Forget'}</button></div>`;
   }
   if (locked) body += '<p class="note">Needs the PIN.</p>';
@@ -2377,7 +2393,7 @@ function renderStart() {
     ['pin', 'Protect this page with a PIN (optional)', !!L.pin, 'Anyone on your Wi-Fi can open this page; a PIN stops them changing anything.', 'lock'],
     ['grill', 'Find the grill', grill, grill ? '' : 'Turn the grill on: the controller finds it over Bluetooth by itself. On Wi-Fi? Enter its IP address under Grill link.', 'conn'],
     ['notify', 'Alerts on your phone', !!(L.set && (L.set.ntfy || L.set.pushover || L.set.telegram)), 'Fire out, too hot, food done: straight to your phone with ntfy (free), Pushover or Telegram.', 'notif'],
-    ['time', 'Your time zone and weather', !!(L.tz && L.location), 'Clock times in your zone, and the weather for finish-time estimates.', 'place'],
+    ['time', 'Your time zone and weather', !!((L.tz || L.tz_peer) && L.location), 'Clock times in your zone, and the weather for finish-time estimates.', 'place'],
     ['ai', 'AI pitmaster (optional)', !!(L.set && L.set.ai), 'Advice during a cook, Plan with AI and label reading, with your own Gemini, Claude or OpenAI key.', 'aisetup'],
   ] : [];
   const need = items.filter(i => i[0] !== 'ai' && i[0] !== 'pin'), done = need.filter(i => i[2]).length;

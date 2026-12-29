@@ -44,6 +44,8 @@ std::string PeerLink::web_json_() const {
   o += this->peer_online() ? "true" : "false";
   o += ",\"following\":";
   o += this->following() ? "true" : "false";
+  o += ",\"companion\":";  // the companion box: the grill only through the paired controller
+  o += this->companion_() ? "true" : "false";
   o += ",\"status\":";
   json_str(o, this->status_);
   o += ",\"result\":";

@@ -528,6 +528,17 @@ interval:
           call.set_value(0);
           call.perform();
           id(smoker).notify("Timer finished", "Your smoker timer is done.", 1, "timer");
+  # The H5198's readings for a paired companion box (it has no Bluetooth: firmware/one-box/companion.yaml), from the
+  # unit in charge: probes 1-4, then their alarms, in this unit's temperature unit ("nan" = none).
+  - interval: 5s
+    then:
+      - lambda: |-
+          if (!id(pair_link).peer_online() || id(pair_link).passive()) return;
+          char b[120];
+          std::snprintf(b, sizeof(b), "%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", id(h5198_p1).state, id(h5198_p2).state,
+                        id(h5198_p3).state, id(h5198_p4).state, id(h5198_a1).state, id(h5198_a2).state,
+                        id(h5198_a3).state, id(h5198_a4).state);
+          id(pair_link).send('p', b);
 
 number:
   # A kitchen timer, like the Char-Griller app's: set minutes to start (0 stops), "Timer remaining" counts down and
@@ -596,6 +607,7 @@ button:
       - lambda: id(local).clear_pin_from_ha();
   # Use a different Govee H5198: the controller remembers the first one it hears, so a neighbour's isn't picked up.
   - platform: template
+    id: forget_h5198
     name: Forget the thermometer
     icon: mdi:bluetooth-off
     entity_category: config
@@ -603,6 +615,7 @@ button:
       - lambda: id(h5198_hub).forget();
   # A different grill (or a new one): forget the remembered one and pick up the next Gravity 980 heard.
   - platform: template
+    id: forget_grill
     name: Forget the grill
     icon: mdi:grill-outline
     entity_category: config
@@ -641,18 +654,21 @@ button:
     icon: mdi:restart
   # Grill Wi-Fi setup over Bluetooth (what the Char-Griller app does): needs the grill connected over Bluetooth.
   - platform: template
+    id: grill_wifi_rejoin
     name: "Grill Wi-Fi: join saved network"
     icon: mdi:wifi-refresh
     entity_category: config
     on_press:
       - lambda: id(grill).wifi_rejoin();
   - platform: template
+    id: grill_wifi_scan
     name: "Grill Wi-Fi: scan"
     icon: mdi:wifi-star
     entity_category: config
     on_press:
       - lambda: id(grill).wifi_scan();
   - platform: template
+    id: grill_wifi_setup
     name: "Grill Wi-Fi: set up"
     icon: mdi:wifi-plus
     entity_category: config

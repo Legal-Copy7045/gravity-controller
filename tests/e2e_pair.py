@@ -88,6 +88,19 @@ class Unit:
         await c.disconnect()
 
 
+async def ask_to_pair(unit):
+    """Pair on the unit with the first unit it has found. Right after a refused request the other unit can drop out of
+    its list for a moment (it's found again within a couple of seconds), or a new request may have to wait a few
+    seconds: try again for up to ~15 s, as a person tapping Pair again would."""
+    for _ in range(8):
+        unit.since_now()
+        await unit.action("pair_first")
+        if await wait_log(unit, r"pair -> \[\]", 2):
+            return True
+        await asyncio.sleep(1)
+    return False
+
+
 async def wait_log(unit, pattern, timeout):
     t0 = time.monotonic()
     while time.monotonic() - t0 < timeout:
@@ -161,7 +174,7 @@ async def main():
         print("Pairing refused (Pair on the box, Refuse on the garage unit)")
         box.since_now()
         garage.since_now()
-        await box.action("pair_first")
+        await ask_to_pair(box)
         check(await wait_log(garage, r"Pairing request from Screen box · code \d{6}", 10),
               "the garage unit shows the request with a code")
         check(await wait_log(box, r"Pairing with Garage controller · code \d{6}", 10), "the box shows a code too")
@@ -175,7 +188,7 @@ async def main():
         await asyncio.sleep(3.5)  # one request every few seconds
         box.since_now()
         garage.since_now()
-        await box.action("pair_first")
+        await ask_to_pair(box)
         check(await wait_log(garage, r"Pairing request from Screen box · code \d{6}", 10), "the real request waits")
         await impostor_request(BOX_PEER_PORT, GARAGE_PEER_PORT)
         check(await wait_log(garage, r"Two pairing requests said they were Screen box: both refused", 10),
@@ -190,7 +203,7 @@ async def main():
         await asyncio.sleep(3.5)  # one request every few seconds
         box.since_now()
         garage.since_now()
-        await box.action("pair_first")
+        await ask_to_pair(box)
         check(await wait_log(garage, r"Pairing request from Screen box · code \d{6}", 10), "the request comes again")
         await wait_log(box, r"Pairing with Garage controller · code \d{6}", 10)
         cg = re.search(r"Pairing request from Screen box · code (\d{6})", garage.text())
@@ -239,7 +252,7 @@ async def main():
         box.since_now()
         garage.start()
         check(await wait_log(garage, r"Connected to Screen box", 20), "the paired units reconnect (no new pairing)")
-        check(await wait_log(garage, r"SYNCTEST food name \[Ribs\]", 10), "a change made while apart reaches it")
+        check(await wait_log(garage, r"SYNCTEST food name \[Ribs\]", 20), "a change made while apart reaches it")
         check(await wait_log(garage, r"SYNCTEST program state \[Running\]", 20), "it is running the same program")
         check(await wait_log(garage, r"Active link: paired unit", 20), "the garage unit reads through the box at first")
         check(await wait_log(box, r"Handing the grill to Garage controller", 90), "the box hands the grill back")

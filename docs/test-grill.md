@@ -50,7 +50,9 @@ data: {action: start, point: true, minutes: 60, scenario: brisket}
   To keep its history clean, stop a test before a food reaches its target, or turn its own notifications off for the
   test. **Clear cook history** on the controller clears all of its history, real cooks too.
 - The smoker box and the display read the controller (or Home Assistant): they show the test grill's readings like
-  real ones. The page's card and the "TEST:" notifications are the reminders.
+  real ones. The **Smoker Companion** needs nothing: it reads the grill through its paired garage controller, so it
+  follows the test grill as soon as the controller does (its own Grill IP address is ignored, and left alone). A
+  Smoker Box has its own grill link, so its Grill IP address is pointed too. The page's card and the "TEST:" notifications are the reminders.
 
 ## Cautions
 

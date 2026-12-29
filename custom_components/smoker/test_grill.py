@@ -122,7 +122,10 @@ def controller_ip_texts(hass: HomeAssistant) -> list[str]:
             continue
         dev = devs.async_get(ent.device_id) if ent.device_id else None
         st = hass.states.get(ent.entity_id)
-        if dev is not None and is_smoker_device(dev) and st is not None and st.state != "unavailable":
+        # (The Smoker Companion ignores its Grill IP address: it reads the grill through its paired controller, so it
+        # follows the test grill when the controller does.)
+        companion = dev is not None and "companion" in (dev.model or "").lower()
+        if dev is not None and is_smoker_device(dev) and not companion and st is not None and st.state != "unavailable":
             out.append(ent.entity_id)
     return sorted(out)
 

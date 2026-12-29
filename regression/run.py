@@ -323,10 +323,10 @@ def stage_firmware(st, args):
     es = esphome_bin(args)
     st.env["esphome"] = run([es, "version"])[1].strip()
     for f in ["firmware/gravity980-bridge.yaml", "tests/configs/no-ha.yaml", "tests/host-bridge.yaml",
-              "firmware/display/smoker-display.yaml", "firmware/one-box/one-box.yaml"]:
+              "firmware/display/smoker-display.yaml", "firmware/one-box/one-box.yaml", "firmware/one-box/companion.yaml"]:
         key = f"config valid: {f}"
         tmpkey = None
-        signed = f.endswith(("gravity980-bridge.yaml", "smoker-display.yaml", "one-box.yaml"))
+        signed = f.endswith(("gravity980-bridge.yaml", "smoker-display.yaml", "one-box.yaml", "companion.yaml"))
         if signed and not (ROOT / Path(f).parent / "signing_key.pem").exists():
             tmpkey = ROOT / Path(f).parent / "signing_key.pem"  # throwaway key, removed after: the real one never lives here
             run([str(Path(es).parent / "espsecure"), "generate-signing-key", "--version", "2", "--scheme", "rsa3072", str(tmpkey)])
@@ -348,7 +348,7 @@ def stage_firmware(st, args):
                 tmpkey.unlink()
     if not args.compile:
         for f in ["firmware/gravity980-bridge.yaml", "tests/host-bridge.yaml", "firmware/display/smoker-display.yaml",
-                  "firmware/one-box/one-box.yaml"]:
+                  "firmware/one-box/one-box.yaml", "firmware/one-box/companion.yaml"]:
             k = f"compiles: {f}"
             st.add(k, k, "skip", "run with --compile")
     base = (ROOT / "firmware/base.yaml").read_text() + (ROOT / "firmware/gravity980-bridge.yaml").read_text()
@@ -392,6 +392,7 @@ def stage_firmware(st, args):
     # The one-box (firmware/one-box: the controller's base.yaml plus the display's screens): the same hard lines.
     box = (ROOT / "firmware/one-box/one-box.yaml").read_text()
     with_ctl = box + (ROOT / "firmware/gravity980-bridge.yaml").read_text()  # its controller package
+    comp = (ROOT / "firmware/one-box/companion.yaml").read_text()
     for key, ok in [
             ("one-box: signed OTA verification and downgrade protection on",
              re.search(r"signed_ota_verification:", with_ctl)
@@ -407,6 +408,24 @@ def stage_firmware(st, args):
             ("one-box: screen DMA straight from PSRAM, Wi-Fi code out of internal RAM, memory logged",
              re.search(r"psram_dma:\s*true", box) and re.search(r"data_rate:\s*20MHz", box) and re.search(r"CONFIG_ESP_WIFI_RX_IRAM_OPT:\s*n", box)
              and "heap_caps_get_largest_free_block(MALLOC_CAP_DMA)" in box),
+            # 1.14.0: the Smoker Companion (the same board, the other choice). The grill takes one Bluetooth
+            # connection: the companion has no Bluetooth built in and no grill link of its own; it reads and commands
+            # the grill only through the paired controller, and Wi-Fi runs from internal RAM again.
+            ("one-box: software AES (no internal-RAM DMA buffer per HTTPS read)",
+             re.search(r"CONFIG_MBEDTLS_HARDWARE_AES:\s*n\b", box)),
+            ("companion: no Bluetooth, no grill link of its own (the grill only through the paired controller)",
+             "box: !include one-box.yaml" in comp
+             and all(re.search(rf"^{k}:\s*!remove\s*$", comp, re.M)
+                     for k in ("esp32_ble", "esp32_ble_tracker", "bluetooth_proxy", "improv_ble", "govee_h5198"))
+             and re.search(r"^gravity980:\s*\n\s+companion:\s*true.*\n\s+bluetooth:\s*!remove", comp, re.M)
+             and "if (this->companion_)" in (ROOT / "components/gravity980/gravity980.cpp").read_text()
+             and "return LinkAction::HOLD_OFF;  // no link of its own" in (ROOT / "components/peer/peer_core.cpp").read_text()
+             and "if (this->companion_())\n    return this->paired();" in (ROOT / "components/peer/peer.cpp").read_text()),
+            ("companion: its own name and update channel, signed like the Smoker Box",
+             re.search(r"name:\s*smoker-companion\b", comp) and "companion-manifest.json" in comp
+             and "legal-copy7045.smoker-onebox-companion" in comp
+             and "companion.yaml" in (ROOT / ".github/workflows/ci.yml").read_text()
+             and "smoker-companion-unsigned.bin" in (ROOT / ".github/workflows/ci.yml").read_text()),
             ("paired units: the peer link is sealed and carries data only (no firmware over it)",
              "_smokerpeer" in (ROOT / "firmware/base.yaml").read_text()
              and not re.search(r"\bota\b|Update", (ROOT / "components/peer/peer_sync.cpp").read_text()))]:
