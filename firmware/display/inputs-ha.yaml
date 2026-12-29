@@ -1,7 +1,7 @@
 # Smoker display: where its readings come from and where its buttons go, on the display itself: Home Assistant
 # (the Smoker integration). smoker-display.yaml includes this with screens.yaml; the one-box (firmware/one-box) uses
 # its inputs-local.yaml instead, which reads the controller on the same board.
-# Gives screens.yaml: the readings (pit, pit_target, ... and food.yaml's, six times), source_ok and source_info, and
+# Gives screens.yaml: the readings (pit, pit_target, ... and food.yaml's, six times), source_ok, source_info and pair_state, and
 # the scripts cmd_set_target, cmd_press, cmd_toggle, cmd_fuel_full and cmd_dismiss.
 
 packages:
@@ -107,6 +107,13 @@ text_sensor:
     lambda: |-
       return std::string("Home Assistant ") +
              (api::global_api_server != nullptr && api::global_api_server->is_connected(true) ? "connected" : "not connected");
+
+  # The paired-unit facts the one-box's screens use (inputs-local.yaml): none here, so the screens keep Home
+  # Assistant's wording.
+  - platform: template
+    id: pair_state
+    internal: true
+    update_interval: never
 
   # The no-connection screen's heading.
   - platform: template

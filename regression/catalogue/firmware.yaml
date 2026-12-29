@@ -96,6 +96,10 @@
   since: 1.14.0
   docs: docs/two-units.md
   match: ["^manual:smoker companion"]
+- feature: "Screens: Settings from the cooking screen, a no-food card, the Smoker Box's and the Smoker Companion's own wording (paired, not paired, through the garage controller); an unpaired Companion shows its Not paired screen"
+  since: 1.16.0
+  docs: docs/display.md
+  match: ["^core:core tests: display: Smoker Box and Smoker Companion", "^manual:smoker companion screens"]
 - feature: "Bridge status light: the board's RGB LED shows alarm (red), pairing or update (purple), no Wi-Fi (amber), no grill (blue), all fine (green); brightness, off at night, GPIO48 or GPIO38"
   since: 1.16.0
   docs: docs/status-light.md

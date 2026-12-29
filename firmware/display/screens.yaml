@@ -188,8 +188,11 @@ script:
           else {
             id(nav_page) = -1;
             // A minute without a touch during a cook: the glance screen (big pit and finish times), dimmed.
+            // A Smoker Companion that isn't paired has no grill: the idle screen says so, whatever cook or paused
+            // program it kept from before (a program restored after a restart stays "Paused" until someone acts).
             uint32_t idle = lv_display_get_inactive_time(id(ui).get_disp());
-            want = (id(cook_active).state == "on" || id(d_grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused") ? (idle >= 60000 || id(glance_hold) ? 8 : 0) : 4;
+            bool cooking = !lone_companion(id(pair_state).state) && (id(cook_active).state == "on" || id(d_grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused");
+            want = cooking ? (idle >= 60000 || id(glance_hold) ? 8 : 0) : 4;
           }
           if (id(power_until) != 0 && int32_t(id(power_until) - now) <= 0) id(power_until) = 0;
           if (int(id(ui).get_current_page()) != want) id(ui).show_page(want, LV_SCREEN_LOAD_ANIM_NONE, 0);
@@ -206,7 +209,8 @@ script:
           uint32_t idle = lv_display_get_inactive_time(id(ui).get_disp());
           auto t = id(${clock}).now();
           int base = t.is_valid() && night_hour(t.hour) ? id(bright_night) : id(bright_day);
-          int lvl = screen_level(idle, (id(cook_active).state == "on" || id(d_grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused"), !id(alert_text).empty(), base);
+          bool cooking = !lone_companion(id(pair_state).state) && (id(cook_active).state == "on" || id(d_grill_on).state == "on" || id(program_state).state == "Running" || id(program_state).state == "Paused");
+          int lvl = screen_level(idle, cooking, !id(alert_text).empty(), base);
           shown(id(wake_cover), lvl == 0);
           if (lvl == id(level_now)) return;
           id(level_now) = lvl;
@@ -354,23 +358,43 @@ script:
           auto use = foods_in_use({ftemp[0]->state, ftemp[1]->state, ftemp[2]->state, ftemp[3]->state, ftemp[4]->state, ftemp[5]->state},
                                   {fname[0]->state, fname[1]->state, fname[2]->state, fname[3]->state, fname[4]->state, fname[5]->state});
 
-          // The grill's link, for the headers.
-          std::string link;
+          // The grill's link, for the headers. The Smoker Box and the Smoker Companion say when it goes through the
+          // paired unit (the Companion always does), and the Companion why there is no grill.
+          const UnitPair unit = unit_pair(id(pair_state).state);
+          const std::string other = paired_unit(unit);
+          // (link_short: the main screen's, when the cook's time leaves too little room.)
+          const std::string other_short = other == "the garage controller" ? "controller" : unit.name;
+          std::string link, link_short;
           uint32_t dot;
           if (id(grill_link).state == "on") {
-            link = id(grill_wifi).state == "on" ? "Grill on Wi-Fi" : "Grill on Bluetooth";
+            link = unit.companion || unit.pair == 'f' ? "Grill through " + other
+                 : id(grill_wifi).state == "on"     ? "Grill on Wi-Fi" : "Grill on Bluetooth";
+            link_short = unit.companion || unit.pair == 'f' ? "Grill via " + other_short : link;
             dot = GOOD;
           } else {
-            link = "Grill not connected";
+            link = !unit.companion ? "Grill not connected"
+                 : unit.pair == 'n' ? "Not paired with the garage controller"
+                 : unit.pair == 'p' ? "Can't reach " + other
+                                    : "Grill not connected to " + other;
+            link_short = !unit.companion ? link : unit.pair == 'n' ? "Not paired" : unit.pair == 'p' ? "Can't reach " + other_short
+                                                                                           : "Grill not connected";
             dot = EMBER;
           }
 
           if (page == 0) {  // ---------------- cooking
-            set_text(id(m_link), link);
             fill(id(m_dot), dot);
             float el = id(cook_elapsed).state;
             set_text(id(m_cook), !timers.empty() ? timers : id(cook_active).state == "on" && !std::isnan(el) ? "Cooking " + duration(el) : "");
             ink(id(m_cook), timers.empty() ? MUTED : EMBER);
+            // The link's words stop short of the cook's time (right of them): cut with "..." when both are long.
+            lv_obj_update_layout(obj(id(m_cook)));
+            const int cook_w = lv_label_get_text(obj(id(m_cook)))[0] ? lv_obj_get_width(obj(id(m_cook))) + 12 : 0;
+            const int link_w = std::max(60, 480 - 140 - cook_w - 96);
+            lv_point_t sz;
+            lv_text_get_size(&sz, link.c_str(), lv_obj_get_style_text_font(obj(id(m_link)), LV_PART_MAIN), 0, 0,
+                             LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            lv_obj_set_width(obj(id(m_link)), link_w);
+            set_text(id(m_link), sz.x <= link_w ? link : link_short);
             set_text(id(m_clock), clock_now());
             set_text(id(m_pit), temp(p));
             set_text(id(m_fuel), coal_txt.empty() ? "" : "Charcoal " + coal_txt);
@@ -390,7 +414,10 @@ script:
               bool pulled = fpulled[i]->state == "on";
               set_text(rname[r], label_of(i));
               set_text(rtemps[r], temp(ftemp[i]->state) + " / " + temp(ftarget[i]->state));
-              set_text(rline[r], food_line(fphase[i]->state, frate[i]->state, pulled));
+              // A named food with no reading (its probe out, or none set): say so, not an empty line.
+              std::string fl = food_line(fphase[i]->state, frate[i]->state, pulled);
+              if (!pulled && std::isnan(ftemp[i]->state) && (fl.empty() || fl == "Waiting")) fl = "No probe reading";
+              set_text(rline[r], fl);
               ink(rline[r], pulled ? GOOD : MUTED);
               std::string f = pulled ? "" : finish(ffinish[i]->state, h24);
               set_text(rdone[r], f.empty() ? "" : "Done " + f);
@@ -495,8 +522,18 @@ script:
             set_text(id(i_link), link);
             fill(id(i_dot), dot);
             set_text(id(i_clock), clock_now());
-            set_text(id(i_big), id(grill_link).state == "on" ? "Grill off" : "Grill not connected");
-            set_text(id(i_pit), std::isnan(p) ? "" : "Pit " + temp(p));
+            const bool grill_ok = id(grill_link).state == "on";
+            set_text(id(i_big), grill_ok                              ? "Grill off"
+                                : unit.companion && unit.pair == 'n' ? "Not paired yet"
+                                : unit.companion && unit.pair == 'p' ? "Can't reach " + other
+                                                                     : "Grill not connected");
+            // The Companion reads the grill only through the garage controller: what to do about it.
+            std::string under = std::isnan(p) ? "" : "Pit " + temp(p);
+            if (unit.companion && !grill_ok)
+              under = unit.pair == 'n' ? "Pair it on its page: Setup > Second unit"
+                    : unit.pair == 'p' ? "No grill readings until it's back"
+                                       : "It isn't connected to the grill";
+            set_text(id(i_pit), under);
             std::string pname = program_name(id(program_text).state);
             set_text(id(i_prog), pname.empty() ? (blank(id(program_text).state) ? "No cook program loaded" : "A cook program is loaded")
                                            : "Program loaded: " + pname);
@@ -538,7 +575,10 @@ script:
           } else if (page == 7) {  // ---------------- settings
             std::string info = "Version ${project_version}";
             if (id(ip).state.size()) info += "\nAddress " + id(ip).state;
-            if (id(source_info).state.size()) info += "\n" + id(source_info).state;
+            if (unit.companion)
+              info += std::string("\nGarage controller: ") + (unit.pair == 'n' ? "not paired"
+                      : "paired" + (other == "the garage controller" ? std::string() : " (" + unit.name + ")"));
+            if (id(source_info).state.size()) info += "\n" + screen_text(id(source_info).state);
             set_text(id(s_info), info);
             if (!lv_obj_has_state(obj(id(s_bright)), LV_STATE_PRESSED)) lv_slider_set_value(obj(id(s_bright)), id(bright_day), LV_ANIM_OFF);
             if (!lv_obj_has_state(obj(id(s_night)), LV_STATE_PRESSED)) lv_slider_set_value(obj(id(s_night)), id(bright_night), LV_ANIM_OFF);
@@ -649,16 +689,29 @@ lvgl:
     - id: pg_main
       bg_color: 0x16171A
       widgets:
-        - label: {text: "Smoker", x: 12, y: 8, text_font: montserrat_16}
-        - obj: {id: m_dot, x: 82, y: 14, width: 8, height: 8, radius: 4, bg_color: 0x5BC08A, styles: card}
-        - label: {id: m_link, text: "", x: 96, y: 10, styles: muted}
-        - label: {id: m_cook, text: "", align: TOP_RIGHT, x: -86, y: 10, styles: muted}
-        - label: {id: m_clock, text: "", align: TOP_RIGHT, x: -12, y: 10}
+        - label: {text: "Smoker", x: 12, y: 12, text_font: montserrat_16}
+        - obj: {id: m_dot, x: 82, y: 18, width: 8, height: 8, radius: 4, bg_color: 0x5BC08A, styles: card}
+        - label: {id: m_link, text: "", x: 96, y: 14, width: 240, height: 18, long_mode: DOT, styles: muted}
+        - label: {id: m_cook, text: "", align: TOP_RIGHT, x: -140, y: 14, styles: muted}
+        - label: {id: m_clock, text: "", align: TOP_RIGHT, x: -66, y: 14}
+        # Settings (brightness, the alarm sound, the version and the paired unit), from the cook too.
+        - button:
+            id: m_settings
+            align: TOP_RIGHT
+            x: -4
+            y: 0
+            width: 56
+            height: 44
+            styles: btn
+            on_click:
+              - script.execute: {id: open_page, page: 7}
+            widgets:
+              - label: {text: "\uF013", align: CENTER, text_font: montserrat_20}
         - obj:
             x: 8
-            y: 36
+            y: 48
             width: 196
-            height: 236
+            height: 224
             styles: card
             widgets:
               - button:
@@ -700,13 +753,49 @@ lvgl:
                     - script.execute: {id: nudge_target, steps: 1}
                   widgets:
                     - label: {text: "+", align: CENTER, text_font: montserrat_28}
-        - label: {id: m_nofood, text: "No food probes in use", x: 228, y: 140, styles: muted}
+        # No food in use: say so, and the two other places to go (instead of an empty half of the screen).
+        - obj:
+            id: m_nofood
+            x: 212
+            y: 48
+            width: 260
+            height: 224
+            styles: card
+            widgets:
+              - label: {text: "No food probes in use", x: 16, y: 16, text_font: montserrat_16}
+              - label:
+                  x: 16
+                  y: 46
+                  width: 228
+                  long_mode: WRAP
+                  styles: muted
+                  text: "Put a probe in the food (on the grill or a Govee H5198) and name it on the device page: it shows here with its finish time."
+              - button:
+                  x: 12
+                  y: 160
+                  width: 114
+                  height: 52
+                  styles: btn
+                  on_click:
+                    - script.execute: {id: open_page, page: 2}
+                  widgets:
+                    - label: {text: "Pit history", align: CENTER}
+              - button:
+                  x: 134
+                  y: 160
+                  width: 114
+                  height: 52
+                  styles: btn
+                  on_click:
+                    - script.execute: {id: open_page, page: 7}
+                  widgets:
+                    - label: {text: "Settings", align: CENTER}
         - button:
             id: m_f0
             x: 212
-            y: 36
+            y: 48
             width: 260
-            height: 74
+            height: 72
             styles: card
             on_click:
               - lambda: id(sel_food) = std::max(0, id(rows)[0]);
@@ -719,9 +808,9 @@ lvgl:
         - button:
             id: m_f1
             x: 212
-            y: 116
+            y: 124
             width: 260
-            height: 74
+            height: 72
             styles: card
             on_click:
               - lambda: id(sel_food) = std::max(0, id(rows)[1]);
@@ -734,9 +823,9 @@ lvgl:
         - button:
             id: m_f2
             x: 212
-            y: 196
+            y: 200
             width: 260
-            height: 74
+            height: 72
             styles: card
             on_click:
               - lambda: id(sel_food) = std::max(0, id(rows)[2]);
@@ -1035,7 +1124,7 @@ lvgl:
             styles: card
             widgets:
               - label: {id: i_big, text: "Grill off", x: 16, y: 16, text_font: montserrat_28}
-              - label: {id: i_pit, text: "", x: 16, y: 58, text_font: montserrat_16, styles: muted}
+              - label: {id: i_pit, text: "", x: 16, y: 58, width: 432, long_mode: DOT, text_font: montserrat_16, styles: muted}
               - label: {id: i_prog, text: "", x: 16, y: 96, width: 432, long_mode: WRAP, text_font: montserrat_16, styles: ember}
               - label: {id: i_fuel, text: "", x: 16, y: 150, width: 270, long_mode: DOT, styles: muted}
               - label: {id: i_timer, text: "", x: 16, y: 176, width: 270, long_mode: DOT, styles: ember}

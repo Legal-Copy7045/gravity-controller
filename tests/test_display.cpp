@@ -175,6 +175,24 @@ static void foods() {
   CHECK(foods_in_use({NAN, NAN}, {"unknown", "unavailable"}).empty());
 }
 
+static void units() {
+  auto ha = unit_pair("");
+  CHECK(!ha.local && !ha.companion && !lone_companion(""));
+  auto lone = unit_pair("cn");
+  CHECK(lone.local && lone.companion && lone.pair == 'n' && lone_companion("cn"));
+  auto via = unit_pair("cfGarage controller");
+  CHECK(via.companion && via.pair == 'f' && !lone_companion("cfGarage controller"));
+  EQ(paired_unit(via), "the garage controller");
+  EQ(paired_unit(unit_pair("cp")), "the garage controller");
+  EQ(paired_unit(unit_pair("boShed unit")), "Shed unit");
+  CHECK(!lone_companion("bn") && !unit_pair("bn").companion);
+  CHECK(unit_pair("cx").pair == 'n' && !unit_pair("xn").local);
+  EQ(screen_text("Works through Garage controller \xC2\xB7 connected \xC2\xB7 it holds the grill"),
+     "Works through Garage controller - connected - it holds the grill");
+  EQ(screen_text("Setup \xE2\x80\xBA Second unit"), "Setup > Second unit");
+  EQ(screen_text("Pairing with \xE2\x80\xA6"), "Pairing with ...");
+}
+
 // Section names as regression/run.py reads them (stage core): a name line, then any "  FAIL" lines under it.
 static void section(const char *name, void (*fn)()) {
   std::printf("display: %s\n", name);
@@ -187,6 +205,7 @@ int main() {
   section("alarm, brightness and timers", alarm_and_screen);
   section("pit history, graph and numbers", history);
   section("which foods the main screen shows", foods);
+  section("Smoker Box and Smoker Companion wording", units);
   std::printf("  %d display checks, %d failed\n", checks, failures);
   return failures ? 1 : 0;
 }

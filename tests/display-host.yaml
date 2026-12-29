@@ -16,7 +16,10 @@ esphome:
     priority: -200
     then:
       - lambda: |-
-          // Which screen to show: SMOKER_DEMO = main, food, pit, alert, idle, power, offline, settings.
+          // Which screen to show: SMOKER_DEMO = main, nofood, food, pit, alert, idle, power, offline, settings, and the
+          // Smoker Companion's: companion (paired, reading the grill through the garage controller), companion-idle
+          // (not paired, with a cook and a paused program kept from before: the idle screen all the same),
+          // companion-settings.
           const char *d = getenv("SMOKER_DEMO");
           id(demo) = d ? d : "main";
           // Six hours of a cook: 225 for four hours, then 250, with a lid opening at two hours.
@@ -33,16 +36,20 @@ esphome:
           id(pit_target).publish_state(250);
           id(cook_elapsed).publish_state(362);
           id(charcoal).publish_state(70);
-          id(grill_link).publish_state("on");
+          const bool comp = id(demo).rfind("companion", 0) == 0;
+          id(pair_state).publish_state(id(demo) == "companion-idle" ? "cn" : comp ? "cfGarage controller" : "");
+          id(grill_link).publish_state(id(demo) == "companion-idle" ? "off" : "on");
           id(grill_wifi).publish_state("off");
-          bool idle = id(demo) == "idle" || id(demo) == "settings";
-          id(d_grill_on).publish_state(idle ? "off" : "on");
+          bool idle = id(demo) == "idle" || id(demo) == "settings" || id(demo) == "companion-settings";
+          id(d_grill_on).publish_state(idle || id(demo) == "companion-idle" ? "off" : "on");
           id(cook_active).publish_state(idle ? "off" : "on");
-          id(program_state).publish_state(idle ? "Idle" : "Running");
+          id(program_state).publish_state(idle ? "Idle" : id(demo) == "companion-idle" ? "Paused" : "Running");
           id(program_status).publish_state(idle ? "" : "Step 2 of 3: pit 250 until Brisket reaches 203\xC2\xB0" "F");
           id(program_text).publish_state("name: Brisket; pit 225 until food1 >= 165; pit 250 until food1 >= 203; hold 200");
           id(d_power_prompt).publish_state("Press again within 10 s to turn the grill off");
           id(d_timer_left).publish_state(725);
+          if (id(demo) == "companion-idle") { id(pit).publish_state(NAN); id(pit_target).publish_state(NAN); }
+          if (id(demo) == "nofood" || id(demo) == "companion-idle") return;  // no food probes in use
           id(food1_name).publish_state("Brisket");
           id(food1_temp).publish_state(178);
           id(food1_target).publish_state(203);
@@ -133,6 +140,13 @@ interval:
           else if (d == "pit") { id(nav_page) = 2; id(pit_window) = 0; id(nav_since) = now; }
           else if (d == "pit3h") { id(nav_page) = 2; id(pit_window) = 10800; id(nav_since) = now; }
           else if (d == "settings") { id(nav_page) = 7; id(nav_since) = now; }
+          else if (d == "companion-settings") {
+            id(nav_page) = 7;
+            id(nav_since) = now;
+            // (the controller's own status line, as the Companion's inputs give it; this build's is Home Assistant's)
+            const char *st = "Works through Garage controller \xC2\xB7 connected \xC2\xB7 it holds the grill";
+            if (id(source_info).state != st) id(source_info).publish_state(st);
+          }
           else if (d == "glance") { id(glance_hold) = true; }
           else if (d == "alert") id(alert_text) = "2 14:47 fire_dying\nThe fire may be out\nPit has dropped to 188\xC2\xB0" "F (target 250\xC2\xB0" "F) and is still falling after 20 minutes. Check the hopper and the chute for a hang-up.";
           else if (d == "power") id(power_until) = now + 8200;
