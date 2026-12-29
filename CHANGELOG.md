@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.16.0] - 2026-12-29
+
+### Added
+- **The bridge's RGB light is now a status light.** The small light on the ESP32-S3-DevKitC-1 shows how the
+  controller is doing: **red, flashing** for an alarm (fire out, the pit running away, a food done or due off, a
+  probe check, the grill lost mid-cook, the grill's own alarm), **purple, pulsing** while a pairing waits for Allow or
+  an update installs, **amber** with no Wi-Fi, **blue** when the grill isn't connected and **green, breathing slowly**
+  when all is fine. It is dim to start with (15 %). Setup › Maintenance on the device page (and Home Assistant) turns
+  it off, sets the brightness, turns it off at night (alarms still show) and picks the pin it is on: GPIO48 on most
+  boards, GPIO38 on v1.1 boards, so either board works with the same firmware. Bridge only: the Smoker Box, the
+  Smoker Companion and the smoker display are unchanged. [docs/status-light.md](docs/status-light.md)
+
+### Changed
+- The prebuilt firmware's shared part moved from `firmware/gravity980-bridge.yaml` to `firmware/controller.yaml`
+  (the bridge, the Smoker Box and the Smoker Companion build on it); `gravity980-bridge.yaml` adds the status light.
+  Your own ESPHome configuration keeps including `core.yaml` as before.
+
 ## [1.15.0] - 2026-12-28
 
 ### Added

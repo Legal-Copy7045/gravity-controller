@@ -88,3 +88,7 @@
   since: 1.14.0
   docs: docs/two-units.md
   match: ["^manual:smoker companion"]
+- feature: "Bridge status light: the board's RGB LED shows alarm (red), pairing or update (purple), no Wi-Fi (amber), no grill (blue), all fine (green); brightness, off at night, GPIO48 or GPIO38"
+  since: 1.16.0
+  docs: docs/status-light.md
+  match: ["^core:core tests: status light:", "^firmware:firmware config: bridge: status light", "^manual:status light"]

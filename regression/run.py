@@ -351,7 +351,7 @@ def stage_firmware(st, args):
                   "firmware/one-box/one-box.yaml", "firmware/one-box/companion.yaml"]:
             k = f"compiles: {f}"
             st.add(k, k, "skip", "run with --compile")
-    base = (ROOT / "firmware/base.yaml").read_text() + (ROOT / "firmware/gravity980-bridge.yaml").read_text()
+    base = "".join((ROOT / "firmware" / f).read_text() for f in ("base.yaml", "controller.yaml", "gravity980-bridge.yaml"))
     for key, pat in [("signed OTA verification on", r"signed_ota_verification:"),
                      ("OTA downgrade protection on", r"enable_ota_downgrade_protection:\s*true"),
                      ("safe mode confirms a new image only after it has run", r"boot_is_good_after:"),
@@ -391,14 +391,15 @@ def stage_firmware(st, args):
         st.add(key, f"firmware config: {key}", "pass" if ok else "fail", "" if ok else "not as the display's claims say")
     # The one-box (firmware/one-box: the controller's base.yaml plus the display's screens): the same hard lines.
     box = (ROOT / "firmware/one-box/one-box.yaml").read_text()
-    with_ctl = box + (ROOT / "firmware/gravity980-bridge.yaml").read_text()  # its controller package
+    with_ctl = box + (ROOT / "firmware/controller.yaml").read_text()  # its controller package
     comp = (ROOT / "firmware/one-box/companion.yaml").read_text()
+    light = (ROOT / "firmware/status-light.yaml").read_text()
     for key, ok in [
             ("one-box: signed OTA verification and downgrade protection on",
              re.search(r"signed_ota_verification:", with_ctl)
              and re.search(r"enable_ota_downgrade_protection:\s*true", with_ctl)),
             ("one-box: built on the controller (base.yaml's hard lines) and the display's screens",
-             "../gravity980-bridge.yaml" in box and "../display/screens.yaml" in box
+             "../controller.yaml" in box and "../display/screens.yaml" in box
              and not re.search(r"platform:\s*esphome", box)),
             ("one-box: large allocations, Bluetooth, Wi-Fi and TLS in PSRAM (internal RAM kept for DMA)",
              re.search(r"CONFIG_SPIRAM_USE_MALLOC:\s*y", box) and re.search(r"CONFIG_SPIRAM_USE_CAPS_ALLOC:\s*n", box)
@@ -426,6 +427,19 @@ def stage_firmware(st, args):
              and "legal-copy7045.smoker-onebox-companion" in comp
              and "companion.yaml" in (ROOT / ".github/workflows/ci.yml").read_text()
              and "smoker-companion-unsigned.bin" in (ROOT / ".github/workflows/ci.yml").read_text()),
+            # 1.16.0: the bridge's onboard RGB LED as a status light. The bridge only: the Smoker Box/Companion board
+            # uses GPIO48 for its screen, so the light is in the bridge's own file, never in what the boxes share.
+            ("bridge: status light on the board's RGB LED (GPIO48 or GPIO38), bridge only, its settings kept per unit",
+             re.search(r"^\s+status_light: !include status-light\.yaml\s*$", (ROOT / "firmware/gravity980-bridge.yaml").read_text(), re.M)
+             and "status-light" not in with_ctl + comp + (ROOT / "firmware/base.yaml").read_text()
+             + (ROOT / "firmware/core.yaml").read_text() + (ROOT / "firmware/display/smoker-display.yaml").read_text()
+             and all(re.search(rf"platform: esp32_rmt_led_strip\s*\n\s+id: status_led_{n}\s*\n(\s+.*\n)*?\s+pin: GPIO{n}\b", light)
+                     for n in (48, 38))
+             and len(re.findall(r"chipset: WS2812", light)) == 2 and light.count("internal: true") == 2
+             and re.search(r"initial_value: 15\b", light) and re.search(r"interval: 100ms", light)
+             and all(re.search(rf"sync_exclude:[\s\S]*- {k}\b", light) for k in
+                     ("status_light_on", "status_light_night", "status_light_brightness", "status_light_night_from",
+                      "status_light_night_until", "status_light_pin"))),
             ("paired units: the peer link is sealed and carries data only (no firmware over it)",
              "_smokerpeer" in (ROOT / "firmware/base.yaml").read_text()
              and not re.search(r"\bota\b|Update", (ROOT / "components/peer/peer_sync.cpp").read_text()))]:
