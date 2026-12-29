@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.16.0] - 2026-12-29
+
+### Added
+- **The bridge's RGB light is now a status light.** The small light on the ESP32-S3-DevKitC-1 shows how the
+  controller is doing: **red, flashing** for an alarm (fire out, the pit running away, a food done or due off, a
+  probe check, the grill lost mid-cook, the grill's own alarm), **purple, pulsing** while a pairing waits for Allow or
+  an update installs, **amber** with no Wi-Fi, **blue** when the grill isn't connected and **green, breathing slowly**
+  when all is fine. It is dim to start with (15 %). Setup › Maintenance on the device page (and Home Assistant) turns
+  it off, sets the brightness, turns it off at night (alarms still show) and picks the pin it is on: GPIO48 on most
+  boards, GPIO38 on v1.1 boards, so either board works with the same firmware. Bridge only: the Smoker Box, the
+  Smoker Companion and the smoker display have no status light. [docs/status-light.md](docs/status-light.md)
+- **Settings from the cooking screen.** The touch screens (the smoker display, the Smoker Box, the Smoker Companion)
+  have a gear button at the top right of the cooking screen: Settings was only reachable from the Grill off screen,
+  so during a cook there was no way to it. Its back arrow returns to the screen that fits.
+- **A cook with no food probes** shows "No food probes in use" with **Pit history** and **Settings** buttons in place
+  of an empty half screen; a named food without a reading says "No probe reading". [docs/display.md](docs/display.md)
+
+### Fixed
+- **An unpaired Smoker Companion showed the cooking screen** with no grill behind it (only the pit could be opened):
+  the screen treats a cook as running while the program is Paused, and a program kept in the Companion's memory
+  from an earlier cook comes back Paused after a restart and stays so. An unpaired Companion now always shows the
+  Grill off screen, which says "Not paired yet" and where to pair it.
+- **The Smoker Box's and the Smoker Companion's screens say what's true.** The header says "Grill through the
+  garage controller" when the grill is read through the paired unit (it said "Grill on Bluetooth"), and on the
+  Companion "Not paired with the garage controller", "Can't reach the garage controller" or "Grill not connected to
+  the garage controller" in place of "Grill not connected". Its Settings screen shows "Garage controller: paired" or
+  "not paired" with the paired unit's status line (drawn without the characters the screen's font lacks). The smoker
+  display keeps its Home Assistant wording.
+
+### Changed
+- The prebuilt firmware's shared part moved from `firmware/gravity980-bridge.yaml` to `firmware/controller.yaml`
+  (the bridge, the Smoker Box and the Smoker Companion build on it); `gravity980-bridge.yaml` adds the status light.
+  Your own ESPHome configuration keeps including `core.yaml` as before.
 ## [1.15.1] - 2026-12-29
 
 ### Added

@@ -1,7 +1,7 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: MAN-022
+# highest issued: MAN-024
 MAN-001: "power cut at the grill (unlit)"
 MAN-002: "controller power cut during a cook"
 MAN-003: "OTA rollback of a bad image"
@@ -25,3 +25,5 @@ MAN-020: "controller restarts with a grill photo stored"
 MAN-021: "smoker companion on the real board"
 MAN-022: "test grill against the real controller"
 MAN-023: "pair by address on the real network"
+MAN-024: "status light on the real bridge"
+MAN-025: "smoker companion screens and settings"

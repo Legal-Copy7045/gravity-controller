@@ -17,7 +17,7 @@ substitutions:
   update_manifest: https://smoker.suspicious-goose.com/firmware/onebox-manifest.json
 
 packages:
-  controller: !include ../gravity980-bridge.yaml
+  controller: !include ../controller.yaml
   inputs: !include inputs-local.yaml
   screens: !include ../display/screens.yaml
 

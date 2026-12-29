@@ -2276,6 +2276,7 @@ function renderSetup(u) {
     ${row('Cooks learned', fmt(S('Cooks learned')))}
     ${fwRow()}
     ${tog('Automatic updates', 'Automatic updates', 'Installs a new release only while the grill is off and no cook or program is running (idle for an hour).')}
+    ${statusLightRows()}
     ${tog('Resume after a power cut', 'Resume after a power cut', 'After a cut during a cook (up to an hour): turns the grill back on if it was on, sends the targets again and resumes the program, then tells you.')}
     ${tog('Local only (no internet)', 'Local only (no internet)', 'No internet connections at all: no weather, AI, sharing, phone notifications (ntfy, Pushover, Telegram) or update checks. Alerts then reach you only through Home Assistant.')}
     ${T('Connectivity') ? row('Connectivity', esc(T('Connectivity'))) : ''}
@@ -2384,6 +2385,21 @@ function fwRow() {
   const L = LOCAL, locked = L && L.pin && !L.authed;
   return `<div class="row fwrow">${GOOSE_HEAD}<span>Update available: ${esc(latest)}${curv ? ` <span class="muted small">(now ${esc(curv)})</span>` : ''}<br><span class="muted small">From this project's GitHub release; the controller restarts to finish.${locked ? ' Needs the PIN.' : ''}</span></span>
       <button class="btn${armed.fw ? ' arm' : ' pri'}" data-a="fwinstall">${armed.fw ? 'Tap again to install' : 'Install'}</button></div>`;
+}
+
+// The bridge's onboard RGB LED as a status light (firmware/status-light.yaml, docs/status-light.md): only the bridge
+// firmware has these entities, so the rows show only there.
+function statusLightRows() {
+  const sw = E('switch', 'Status light'); if (!sw) return '';
+  const lit = on(sw), night = on(E('switch', 'Status light off at night')), shows = T('Status light shows');
+  const box = (id, n, lo, hi, st, w) => { const e = E('number', n); return e ? `<input id="${id}" type="number" inputmode="numeric" data-c="number" data-n="${esc(n)}" min="${lo}" max="${hi}" step="${st}" value="${num(e) != null ? fmt(num(e)) : ''}" style="width:${w}px" aria-label="${esc(n)}">` : ''; };
+  const b = box('slbright', 'Status light brightness', 5, 100, 5, 72), from = box('slfrom', 'Status light night from', 0, 23, 1, 60), until = box('sluntil', 'Status light night until', 0, 23, 1, 60);
+  return `${tog('Status light', 'Status light', 'The board\'s RGB light: red flashing = an alarm, purple = a pairing to allow or an update installing, amber = no Wi-Fi, blue = the grill not connected, green = all fine.')}
+    ${lit && shows ? row('Showing now', esc(shows)) : ''}
+    ${lit && b ? `<div class="row"><span>Brightness</span><span class="entry">${b}<span>%</span></span></div>` : ''}
+    ${lit ? tog('Status light off at night', 'Off at night', 'Alarms still show.') : ''}
+    ${lit && night && from && until ? `<div class="row"><span>Night<br><span class="muted small">Hours in the controller\'s time zone</span></span><span class="entry">from ${from} until ${until}</span></div>` : ''}
+    ${lit && E('select', 'Status light pin') ? `<div class="row"><span>Light on<br><span class="muted small">GPIO48 on most boards, GPIO38 on v1.1 boards: pick the other if the light stays dark.</span></span>${sel('select', 'Status light pin')}</div>` : ''}`;
 }
 
 // ---------------------------------------------------------------- first run (no Home Assistant)

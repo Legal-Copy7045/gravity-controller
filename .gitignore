@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 tests/test_core
 tests/test_display
+tests/test_status_light
 secrets.yaml
 /build/
 tests/screens/

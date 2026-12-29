@@ -1,7 +1,7 @@
 # Stable check IDs for the firmware stage (regression/run.py). Append-only: never renumber or reuse
 # an ID. Renamed a check? Edit its key here to keep its ID. A key no longer produced shows as skipped;
 # one replaced by a check with its own ID: prefix its key with 'retired › '.
-# highest issued: FW-035
+# highest issued: FW-036
 FW-001: "config valid: firmware/gravity980-bridge.yaml"
 FW-002: "compiles: firmware/gravity980-bridge.yaml"
 FW-003: "config valid: tests/configs/no-ha.yaml"
@@ -36,3 +36,4 @@ FW-032: "compiles: firmware/one-box/companion.yaml"
 FW-033: "companion: no Bluetooth, no grill link of its own (the grill only through the paired controller)"
 FW-034: "companion: its own name and update channel, signed like the Smoker Box"
 FW-035: "one-box: software AES (no internal-RAM DMA buffer per HTTPS read)"
+FW-036: "bridge: status light on the board's RGB LED (GPIO48 or GPIO38), bridge only, its settings kept per unit"

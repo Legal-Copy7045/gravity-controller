@@ -104,6 +104,15 @@ text_sensor:
     id: source_info
     source_id: pair_status
     internal: true
+  # Which unit the screens are on and its pairing (smoker_display.h unit_pair): the Companion's and the box's wording.
+  - platform: template
+    id: pair_state
+    internal: true
+    update_interval: 2s
+    lambda: |-
+      std::string s(1, id(grill).companion() ? 'c' : 'b');
+      s += !id(pair_link).paired() ? 'n' : id(pair_link).following() ? 'f' : id(pair_link).peer_online() ? 'o' : 'p';
+      return s + id(pair_link).paired_name();
   - platform: template
     id: source_problem
     internal: true

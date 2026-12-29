@@ -1,0 +1,214 @@
+# The bridge's status light: the ESP32-S3-DevKitC-1's onboard RGB LED (a WS2812) shows how the controller is doing
+# (docs/status-light.md). Included by gravity980-bridge.yaml only: the Smoker Box and Companion boards have no such
+# LED (and use GPIO48 for their screen), the smoker display has a screen.
+#
+#   red, flashing        an alarm: fire out, runaway pit, food done or time to pull, a probe check, the grill's own
+#                        alarm, the grill lost mid-cook (for 10 minutes after the alert, or while the grill alarms)
+#   purple, pulsing      a pairing request waiting for Allow on this unit, or a firmware update installing
+#   amber                no Wi-Fi
+#   blue                 on the Wi-Fi, the grill not connected
+#   green, breathing     the grill connected, all fine
+#
+# Dim by default (15 %). Settings (device page Setup > Maintenance, and Home Assistant): Status light on/off,
+# brightness, off at night (a window in the controller's time zone; alarms still show) and which pin the LED is on.
+# The LED is on GPIO48 on most DevKitC-1 boards and on GPIO38 on v1.1 boards: both pins drive a light here and the
+# "Status light pin" select says which one is used (the other stays dark), so either board works without another
+# build. Neither pin is used for anything else on this board (octal PSRAM takes GPIO33-37; the BOOT button is GPIO0).
+#
+# The light never waits on anything: the logic is a small function (status_light.h, tested by `make -C tests`) run
+# every 100 ms from the main loop, and the LED is written only when its colour changes (an RMT transmit, ~30 us).
+
+esphome:
+  includes:
+    - status_light.h
+
+light:
+  # Driven by the interval below, not as lights: internal (not in Home Assistant), off until the first tick.
+  - platform: esp32_rmt_led_strip
+    id: status_led_48
+    name: Status light LED (GPIO48)
+    internal: true
+    pin: GPIO48
+    num_leds: 1
+    chipset: WS2812
+    channel_colors: GRB
+    gamma_correct: 1.0            # the brightness setting is linear; status_light.h does the dimming
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+  - platform: esp32_rmt_led_strip
+    id: status_led_38
+    name: Status light LED (GPIO38)
+    internal: true
+    pin: GPIO38
+    num_leds: 1
+    chipset: WS2812
+    channel_colors: GRB
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+
+switch:
+  - platform: template
+    id: status_light_on
+    name: Status light
+    icon: mdi:led-on
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: template
+    id: status_light_night
+    name: Status light off at night
+    icon: mdi:weather-night
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+number:
+  - platform: template
+    id: status_light_brightness
+    name: Status light brightness
+    icon: mdi:brightness-6
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 5
+    max_value: 100
+    step: 5
+    mode: slider
+    initial_value: 15
+    optimistic: true
+    restore_value: true
+  # The night window, as hours of the day in the controller's time zone (Setup > Time zone, or Home Assistant's).
+  - platform: template
+    id: status_light_night_from
+    name: Status light night from
+    icon: mdi:weather-sunset-down
+    entity_category: config
+    unit_of_measurement: h
+    min_value: 0
+    max_value: 23
+    step: 1
+    mode: box
+    initial_value: 22
+    optimistic: true
+    restore_value: true
+  - platform: template
+    id: status_light_night_until
+    name: Status light night until
+    icon: mdi:weather-sunset-up
+    entity_category: config
+    unit_of_measurement: h
+    min_value: 0
+    max_value: 23
+    step: 1
+    mode: box
+    initial_value: 7
+    optimistic: true
+    restore_value: true
+
+select:
+  - platform: template
+    id: status_light_pin
+    name: Status light pin
+    icon: mdi:chip
+    entity_category: config
+    options:
+      - "GPIO48 (most boards)"
+      - "GPIO38 (board v1.1)"
+    initial_option: "GPIO48 (most boards)"
+    optimistic: true
+    restore_value: true
+
+text_sensor:
+  # What the light shows right now, in words ("blue: grill not connected"), for Home Assistant and the device page.
+  - platform: template
+    id: status_light_shows
+    name: Status light shows
+    icon: mdi:led-variant-on
+    entity_category: diagnostic
+    update_interval: never
+
+# This board's own: a paired unit (another bridge) keeps its own status light settings.
+peer:
+  sync_exclude:
+    - status_light_on
+    - status_light_night
+    - status_light_brightness
+    - status_light_night_from
+    - status_light_night_until
+    - status_light_pin
+
+interval:
+  - interval: 100ms
+    then:
+      - lambda: |-
+          using namespace status_light;
+          static bool started = false, alert_is_alarm = false;
+          static uint32_t alert_ms = 0, tick = 0;
+          static Mode mode = Mode::OFF;
+          static bool have_mode = false;
+          static Rgb shown{};
+          static int shown_pin = 0;
+          static auto bright = []() {
+            const float b = id(status_light_brightness).state;
+            return std::isnan(b) ? 15 : int(b);
+          };
+          // The light's inputs, every 500 ms (the animation runs every 100 ms).
+          static auto inputs = []() {
+            Inputs in;
+            in.enabled = id(status_light_on).state;
+            if (id(status_light_night).state) {
+              auto t = id(sntp_time).now();
+              if (!t.is_valid()) t = id(ha_time).now();
+              in.night = t.is_valid() && in_window(t.hour * 60 + t.minute, int(id(status_light_night_from).state) * 60,
+                                                   int(id(status_light_night_until).state) * 60);
+            }
+            const bool alarming = id(grill_alarm).has_state() && id(grill_alarm).state;
+            in.alarm = alarm_active(alarming, alert_is_alarm, millis() - alert_ms);
+            in.pairing = !id(pair_link).requests().empty();
+            in.updating = id(firmware_update).state == update::UPDATE_STATE_INSTALLING;
+            in.wifi = wifi::global_wifi_component->is_connected();
+            in.grill = id(grill_connected).has_state() && id(grill_connected).state;
+            return pick(in);
+          };
+          // Show a colour on the chosen pin's LED (the other kept dark). now: write it at once (an update is about to
+          // keep the main loop busy flashing).
+          static auto show = [](Rgb c, bool now) {
+            const int pin = pin_from_option(id(status_light_pin).current_option().str());
+            light::LightState *use = pin == 38 ? id(status_led_38) : id(status_led_48);
+            light::LightState *other = pin == 38 ? id(status_led_48) : id(status_led_38);
+            if (other->current_values.is_on())
+              other->turn_off().set_transition_length(0).perform();
+            if (c == shown && pin == shown_pin && use->current_values.is_on() && !now)
+              return;
+            if (!use->current_values.is_on())
+              use->turn_on().set_brightness(1.0f).set_rgb(1.0f, 1.0f, 1.0f).set_transition_length(0).perform();
+            auto *out = static_cast<light::AddressableLight *>(use->get_output());
+            (*out)[0] = Color(c.r, c.g, c.b);
+            if (now) out->write_state(use); else out->schedule_show();
+            shown = c;
+            shown_pin = pin;
+          };
+          if (!started) {
+            started = true;
+            id(last_alert).add_on_state_callback([](const std::string &s) {
+              int p = 0;
+              std::string tag;
+              alert_is_alarm = parse_alert(s, p, tag) && alarm_alert(p, tag);
+              alert_ms = millis();
+            });
+            // A firmware update installing: purple now, before the flashing keeps the main loop busy.
+            id(firmware_update).add_on_state_callback([]() {
+              if (id(firmware_update).state != update::UPDATE_STATE_INSTALLING) return;
+              mode = inputs();
+              show(colour(mode, millis(), bright()), true);
+            });
+          }
+          if (tick++ % 5 == 0) {
+            const Mode m = inputs();
+            if (!have_mode || m != mode) {
+              have_mode = true;
+              mode = m;
+              id(status_light_shows).publish_state(describe(m));
+            }
+          }
+          show(colour(mode, millis(), bright()), false);

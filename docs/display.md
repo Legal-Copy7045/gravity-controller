@@ -57,10 +57,11 @@ The display picks the screen that fits: the cook while the grill is on, a cook i
 "Grill off" otherwise; an alert as soon as the controller sends one; the last readings when the connection drops. A
 screen you opened (a food, the pit history, settings) goes back to the cook after 3 minutes without a touch.
 
-- **Cooking:** the grill's link and how long the cook has run; the pit temperature and how it's doing against the
-  target; the target with **-** and **+** (5 °F or 2 °C a tap, sent to Home Assistant at once); up to three foods in
-  use (temperature, target, stall or rate, estimated finish); the program's step and **Pause**/**Resume**; the power
-  button.
+- **Cooking:** the grill's link and how long the cook has run, and the **Settings** button (the gear, top right);
+  the pit temperature and how it's doing against the target; the target with **-** and **+** (5 °F or 2 °C a tap,
+  sent to Home Assistant at once); up to three foods in use (temperature, target, stall or rate, estimated finish; "No
+  probe reading" for a named food without one); the program's step and **Pause**/**Resume**; the power button. With
+  no food in use the right half says so, with **Pit history** and **Settings** buttons.
 - **Tap the pit:** the pit temperature as a graph against the target (dashed) for the last hour, three hours or the
   whole cook, with the average, low and high and the share of time within 10 °F (5 °C) of the target. The display
   records this itself, a reading every 30 seconds for up to 24 hours: it starts afresh when the display restarts.
@@ -80,14 +81,22 @@ screen you opened (a food, the pit history, settings) goes back to the cook afte
 - **Turning the grill off:** the controller turns the grill off only on a second press within 10 seconds. The power
   button is the first press; this screen's **Turn off** is the second. **Keep it on**, or waiting, does nothing.
 - **Grill off:** the pit reading, the program loaded, the charcoal level with **Topped up** (tap twice: the hopper is
-  full again), **Turn the grill on** (tap twice, the same way) and **Settings**: brightness by day and from 10 PM to
-  6 AM, the alarm sound on or off, version and address. The pit history's **Charcoal** box has the same Topped up.
+  full again), **Turn the grill on** (tap twice, the same way) and **Settings** (also on the cooking screen): brightness
+  by day and from 10 PM to 6 AM, the alarm sound on or off, version and address. Its back arrow returns to the screen
+  that fits. The pit history's **Charcoal** box has the same Topped up.
 - **Brightness:** full while you use it or an alert is up, a quarter after a minute without a touch, off after 5
   minutes when nothing is cooking. A touch on the dark screen only wakes it (it doesn't press what's under your
   finger). The display sets its own backlight, so the **Screen** light in Home Assistant is overridden at the next
   change.
 - **No connection:** when Home Assistant, or the controller, goes away: the last readings and when they were taken.
   The controls come back with the connection.
+- **On the Smoker Box and the Smoker Companion** (the same screens, reading the controller on the board): the header
+  says "Grill through the garage controller" when the grill is read through the paired unit (shortened to "Grill via
+  controller" next to a timer). The Companion says what's true when there is no grill: "Not paired with the garage
+  controller" (the Grill off screen then reads "Not paired yet" and says where to pair it), "Can't reach the garage
+  controller", or "Grill not connected to the garage controller"; an unpaired Companion always shows that screen, even
+  with a cook or a paused program kept from before. Its Settings screen shows "Garage controller: paired" or "not
+  paired" and the paired unit's status line.
 
 The mock-ups the screens were built from are in the project's design notes (not in the repository).
 

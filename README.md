@@ -53,7 +53,8 @@ Estimates that need history (finish times, pull-at, the charcoal gauge) and anyt
 
 - **An ESP32-S3 N16R8 board**: 16 MB flash, 8 MB octal PSRAM, ESP32-S3-DevKitC-1 style, with a **BOOT button
   (GPIO0)** you can still reach once it's in its box (it's used for Bluetooth Wi-Fi setup and to clear a forgotten
-  PIN). Boards with an IPEX/U.FL antenna socket work too.
+  PIN). Boards with an IPEX/U.FL antenna socket work too. Its onboard RGB light becomes a
+  [status light](docs/status-light.md) (green = all fine, blue = grill not connected, red flashing = an alarm).
 - A **USB-C data cable** (some cables only charge) for the first flash, and a **5 V USB power supply** near the grill.
 - A **plastic weatherproof box**: keep it away from the firebox; plastic lets Bluetooth and Wi-Fi through.
 - **2.4 GHz Wi-Fi** within reach of the grill (the controller doesn't use 5 GHz).
@@ -86,7 +87,7 @@ Problems, or grill data to share (another model, odd readings): [open an issue](
 |---|---|
 | `components/gravity980/` | ESPHome component: stock-controller protocol over TCP and BLE |
 | `components/cook_assistant/` | ESPHome component: predictor, cook history, programs, alerts (pure C++ core + glue) |
-| `firmware/` | Device configuration (`core.yaml`) and the prebuilt firmware entry point |
+| `firmware/` | Device configuration (`core.yaml`), the prebuilt firmware's shared part (`controller.yaml`) and the bridge's entry point (`gravity980-bridge.yaml`, with its [status light](docs/status-light.md)) |
 | `firmware/display/` | The optional smoker display (Guition JC3248W535 touch screen): [docs/display.md](docs/display.md) |
 | `firmware/one-box/` | That screen as the Smoker Box (`one-box.yaml`: the controller and the screen in one) or the Smoker Companion (`companion.yaml`: no Bluetooth, works through the garage controller): [docs/two-units.md](docs/two-units.md) |
 | `custom_components/smoker/` | Home Assistant integration: the Smoker sidebar dashboard |

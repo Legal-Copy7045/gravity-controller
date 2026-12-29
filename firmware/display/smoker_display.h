@@ -7,7 +7,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -378,6 +380,46 @@ inline std::vector<int> foods_in_use(const std::vector<float> &reading, const st
   for (size_t i = 0; i < reading.size() && out.size() < show; i++)
     if (!std::isnan(reading[i]) || (i < name.size() && !blank(name[i]))) out.push_back(int(i));
   return out;
+}
+
+// ------------------------------------------------------------------ which unit the screens are on
+
+// The paired-unit facts the screens use, from the inputs' pair_state text: "" on the smoker display (Home Assistant),
+// else the unit ('b' Smoker Box, 'c' Smoker Companion), the pairing ('n' not paired, 'p' paired but not reachable,
+// 'o' connected, 'f' reading the grill through it) and the paired unit's name.
+struct UnitPair {
+  bool local{false}, companion{false};
+  char pair{'n'};
+  std::string name;
+};
+inline UnitPair unit_pair(const std::string &s) {
+  UnitPair p;
+  if (s.size() < 2 || (s[0] != 'b' && s[0] != 'c')) return p;
+  p.local = true;
+  p.companion = s[0] == 'c';
+  p.pair = (s[1] == 'p' || s[1] == 'o' || s[1] == 'f') ? s[1] : 'n';
+  p.name = s.substr(2);
+  return p;
+}
+// A Smoker Companion that isn't paired: it has no grill to show, whatever cook or program it kept from before.
+inline bool lone_companion(const std::string &s) {
+  UnitPair p = unit_pair(s);
+  return p.companion && p.pair == 'n';
+}
+// What the screens call the paired unit: "the garage controller" (its default name, or none), else its name.
+inline std::string paired_unit(const UnitPair &p) {
+  std::string n = p.name;
+  for (auto &c : n) c = char(std::tolower(static_cast<unsigned char>(c)));
+  return n.empty() || n == "garage controller" ? std::string("the garage controller") : p.name;
+}
+
+// The built-in screen fonts have no "·" or "›": a status line from the controller is drawn with "-" and ">".
+inline std::string screen_text(std::string s) {
+  const struct { const char *from, *to; } swaps[] = {{"\xC2\xB7", "-"}, {"\xE2\x80\xBA", ">"}, {"\xE2\x80\xA6", "..."}};
+  for (const auto &w : swaps)
+    for (size_t at = s.find(w.from); at != std::string::npos; at = s.find(w.from, at + std::strlen(w.to)))
+      s.replace(at, std::strlen(w.from), w.to);
+  return s;
 }
 
 }  // namespace smoker_display

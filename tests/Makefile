@@ -9,9 +9,13 @@ test_core: $(SRC) $(wildcard ../components/*/*.h)
 test_display: test_display.cpp ../firmware/display/smoker_display.h
 	$(CXX) $(CXXFLAGS) -o $@ test_display.cpp
 
-run: test_core test_display
+test_status_light: test_status_light.cpp ../firmware/status_light.h
+	$(CXX) $(CXXFLAGS) -o $@ test_status_light.cpp
+
+run: test_core test_display test_status_light
 	./test_core
 	./test_display
+	./test_status_light
 
 .PHONY: run
 .DEFAULT_GOAL := run
