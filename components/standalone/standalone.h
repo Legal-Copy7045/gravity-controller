@@ -209,6 +209,11 @@ class Standalone : public Component {
   std::vector<SyncKey> sync_all();           // everything held (journal entries before their replays)
   bool sync_record(char kind, uint32_t key, std::string &out);  // false: no longer here (a deleted cook)
   void sync_apply(char kind, uint32_t key, const std::string &bytes);  // empty bytes: deleted there
+  /// The time zone this unit is using right now (from the device page or Home Assistant), for a paired unit that
+  /// has none of its own; "" when it has none (UTC). tz_from_peer: the other unit's, taken only when no zone was
+  /// set on the device page (that one is shared by both units with the settings).
+  std::string tz_record() const;
+  void tz_from_peer(const std::string &b);
 
   // --- notifications (called from the cook assistant's on_notify) ---
   /// Should this notification also go out as a Home Assistant event?
@@ -270,6 +275,7 @@ class Standalone : public Component {
  protected:
   void save_();
   void apply_tz_();
+  bool tz_from_peer_{false};  // the clock's time zone came from the paired unit
   void queue_(Job j);
   bool refuse_local_only_(const Job &j);  // local only: a request off the home network is answered "not sent"
   void worker_();

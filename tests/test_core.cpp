@@ -1858,6 +1858,16 @@ static void test_peer() {
     both.peer_prefers = false;
     both.i_win_tie = true;
     CHECK(P::link_action(both) == LinkAction::CONNECT);
+    // A companion never takes the grill: alone, with the controller down, or with neither connected.
+    P::LinkInputs comp;
+    comp.i_companion = true;
+    CHECK(P::link_action(comp) == LinkAction::HOLD_OFF);
+    comp.peer_online = true;
+    comp.neither_ms = 10 * P::PEER_GRACE_MS;
+    comp.i_win_tie = comp.i_prefer = true;
+    CHECK(P::link_action(comp) == LinkAction::HOLD_OFF);
+    comp.peer_has_link = true;
+    CHECK(P::link_action(comp) == LinkAction::HOLD_OFF);
   }
   {
     // Which record wins when the two units meet again.

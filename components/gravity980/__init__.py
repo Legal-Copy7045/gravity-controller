@@ -18,6 +18,9 @@ CONF_STALE_TIMEOUT = "stale_timeout"
 CONF_BLUETOOTH = "bluetooth"
 CONF_NAME_PREFIX = "name_prefix"
 CONF_WRITES = "writes"
+# A companion (the smoker box's companion firmware) never talks to the grill itself: it reads and commands it through
+# the paired controller (components/peer). No Bluetooth, no grill Wi-Fi/IP link.
+CONF_COMPANION = "companion"
 
 
 def AUTO_LOAD(config=None):
@@ -54,6 +57,12 @@ def _ble_schema(value):
     return schema(value)
 
 
+def _no_ble_on_companion(config):
+    if config.get(CONF_COMPANION) and CONF_BLUETOOTH in config:
+        raise cv.Invalid("a companion reads the grill through the paired controller: remove 'bluetooth:'")
+    return config
+
+
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
@@ -66,9 +75,11 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_RECONNECT_INTERVAL, default="10s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_STALE_TIMEOUT, default="15s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_BLUETOOTH): _ble_schema,
+            cv.Optional(CONF_COMPANION, default=False): cv.boolean,
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on(["esp32", "host"]),
+    lambda c: _no_ble_on_companion(c),
 )
 
 GRAVITY980_CHILD_SCHEMA = cv.Schema({cv.GenerateID(CONF_GRAVITY980_ID): cv.use_id(Gravity980Component)})
@@ -77,6 +88,7 @@ GRAVITY980_CHILD_SCHEMA = cv.Schema({cv.GenerateID(CONF_GRAVITY980_ID): cv.use_i
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
+    cg.add(var.set_companion(config[CONF_COMPANION]))
     cg.add(var.set_host(config[CONF_HOST]))
     cg.add(var.set_port(config[CONF_PORT]))
     cg.add(var.set_fahrenheit(config[CONF_TEMPERATURE_UNIT] == "F"))

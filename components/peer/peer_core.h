@@ -105,6 +105,7 @@ struct LinkInputs {
   uint32_t peer_up_ms{0};     // the peer has been online without a break for this long
   uint32_t released_ms{UINT32_MAX};  // since this unit last let go for the peer (UINT32_MAX = never)
   bool cook_busy{false};      // a program step is changing the pit right now: don't hand over mid-change
+  bool i_companion{false};    // this unit never holds the link (the companion box): it always reads through the peer
 };
 static constexpr uint32_t PEER_GRACE_MS = 30000;      // the other unit's turn to connect before this one tries
 static constexpr uint32_t HANDBACK_AFTER_MS = 60000;  // the preferred unit online this long before it gets the link

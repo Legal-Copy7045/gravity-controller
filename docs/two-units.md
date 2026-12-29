@@ -1,8 +1,17 @@
 # Two units on one grill
 
-From 1.10.0 you can run two units on the same grill: typically the **garage controller** (left near the grill, in
-Bluetooth range) and the **smoker box** (the controller and the 3.5" screen in one, which you can carry into the
-house). Each is a whole controller on its own; together they keep the same cook.
+From 1.10.0 you can run two units on the same grill: typically the **garage controller** (the bridge, left near the
+grill, in Bluetooth range) and a 3.5" touch screen (Guition JC3248W535) you can carry into the house. From 1.14.0 the
+screen comes in two choices; install either from the [web installer](https://smoker.suspicious-goose.com/):
+
+- **Smoker Box**: the whole controller and the screen in one (`http://smoker-box.local`). It connects to the grill
+  itself over Bluetooth when it's in range, or reads it through the paired garage controller, and works alone. The
+  rest of this page is mostly about it.
+- **Smoker Companion**: the screen for your garage controller (`http://smoker-companion.local`). It never connects to
+  the grill itself: no Bluetooth is built in (the grill takes one Bluetooth connection at a time, and the garage
+  controller holds it) and a saved grill IP address is ignored. It shows and controls the cook through the paired
+  controller, from anywhere on the home Wi-Fi. Without Bluetooth it has more memory free for the screen and its page
+  is quicker. See [the Smoker Companion](#the-smoker-companion) below.
 
 ## What you get
 
@@ -16,8 +25,27 @@ house). Each is a whole controller on its own; together they keep the same cook.
   anywhere on the home Wi-Fi. If the holder goes away, the other takes the grill over within about half a minute.
 - **One set of alerts.** Only the unit holding the grill sends phone alerts, files the cook in the journal and asks
   the AI advisor, so nothing arrives twice. (A unit still tells you about its own firmware update rolling back.)
-- **The same page.** Open either unit's page (`http://gravity980.local` or `http://smoker-box.local`): they show the
+- **The same page.** Open either unit's page (`http://gravity980.local`, `http://smoker-box.local` or `http://smoker-companion.local`): they show the
   same cook.
+
+- **One time zone.** A unit with no time zone of its own (none from Home Assistant, none set on its page) takes the
+  one the unit holding the grill uses, so both clocks agree. A zone set on either page is shared with the other.
+
+## The Smoker Companion
+
+- It is always the one following: it never takes the grill over, even while the garage controller is away (it then
+  says it can't reach it, shows no grill readings, and the grill carries on as it was). It sends no phone alerts,
+  files no cooks and never asks the AI advisor while paired: the garage controller does.
+- Until it's paired it has no grill readings: pair it with the garage controller first (below).
+- Readings from a Govee H5198 come from the garage controller, so a food slot set to an H5198 probe reads the same on
+  both.
+- Its Grill link settings (Bluetooth, the grill's Wi-Fi and IP address) are gone from its page; its Setup page says it
+  works through the garage controller.
+- **Switching** between the Smoker Box and the Smoker Companion: install the other one from the web installer
+  *without* ticking "Erase device". The board keeps its Wi-Fi, Home Assistant's key, the PIN, the pairing, settings,
+  the journal and its switch and number values; only its name and address change (smoker-box ⇄ smoker-companion), so
+  Home Assistant finds it again as a new device (remove the old one). The companion ignores the grill it remembered
+  as a Smoker Box; switching back finds it again. Updates then come from the firmware you installed.
 
 ## Pairing (once)
 
@@ -34,7 +62,7 @@ recognise: if the other unit's page never showed your request and its code, what
 ## Home Assistant
 
 Home Assistant still has **one smoker**: the garage controller ("Smoker", entities `sensor.smoker_*`). The box shows
-up as its own device ("Smoker box"), and the controller gets a **Paired unit** status line. Alerts and cook events
+up as its own device ("Smoker Box" or "Smoker Companion"), and the controller gets a **Paired unit** status line. Alerts and cook events
 come from whichever unit holds the grill, so the package's notifications work as before. The Smoker dashboard reads
 the box's entities while the garage controller is offline; the package's automations and template sensors follow the
 garage controller only.

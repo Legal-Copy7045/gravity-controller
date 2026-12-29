@@ -822,12 +822,15 @@ async def test_one_box_is_the_same_smoker(hass: HomeAssistant, fake_esphome):
     box = fake_esphome("legal-copy7045.smoker-onebox", {"set_event_secret": ["secret"],
                                                         "fuel_refilled": ["percent"]}, host="192.0.2.41")
     gadget = fake_esphome("acme.gadget", {"set_event_secret": ["secret"]}, host="192.0.2.42")
-    assert await async_run_action(hass, CONTROLLER_PROJECT, "set_event_secret", [{"secret": "s"}]) == 2
-    assert garage.sent and box.sent and gadget.sent == []
+    companion = fake_esphome("legal-copy7045.smoker-onebox-companion", {"set_event_secret": ["secret"]},
+                             host="192.0.2.43")
+    assert await async_run_action(hass, CONTROLLER_PROJECT, "set_event_secret", [{"secret": "s"}]) == 3
+    assert garage.sent and box.sent and companion.sent and gadget.sent == []
     assert await async_run_action(hass, CONTROLLER_PROJECT, "fuel_refilled", [{"percent": 100.0}],
                                   first_only=True) == 1
     assert len([1 for u in (garage, box) for a, _ in u.sent if a == "fuel_refilled"]) == 1
     assert is_smoker_device(SimpleNamespace(model="smoker-onebox"))
+    assert is_smoker_device(SimpleNamespace(model="smoker-onebox-companion"))
     assert is_smoker_device(SimpleNamespace(model="gravity980-bridge"))
     assert not is_smoker_device(SimpleNamespace(model="smoker-display"))
 

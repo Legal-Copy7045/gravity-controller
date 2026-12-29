@@ -85,10 +85,17 @@
   </section>
 
   <section class="card">
-    <h2>Optional: the smoker box (controller and screen in one)</h2>
-    <p style="margin:0 0 12px">The same touch screen running the whole controller itself: it reaches the grill over Bluetooth, or through a paired garage controller when it's out of range, and keeps working without it or Home Assistant. See <a href="https://github.com/suspicious-goose/gravity-controller/blob/HEAD/docs/two-units.md">two units on one grill</a>.</p>
+    <h2>Optional: the Smoker Box or the Smoker Companion (the touch screen)</h2>
+    <p style="margin:0 0 12px">Two choices for the same 3.5" touch screen (Guition JC3248W535). Install one; you can switch later by installing the other without ticking “Erase device” (Wi-Fi, the PIN, the pairing, settings and the journal are kept). See <a href="https://github.com/suspicious-goose/gravity-controller/blob/HEAD/docs/two-units.md">two units on one grill</a>.</p>
+    <p style="margin:0 0 8px"><strong>Smoker Box</strong>: the whole controller and the screen in one. It reaches the grill over Bluetooth itself, or through a paired garage controller when it's out of range, and keeps working without it or Home Assistant.</p>
     <esp-web-install-button manifest="firmware/onebox-manifest.json">
-      <button slot="activate">Install the smoker box</button>
+      <button slot="activate">Install the Smoker Box</button>
+      <span slot="unsupported" class="warn">Your browser can't flash boards. Open this page in Chrome or Edge on a computer.</span>
+      <span slot="not-allowed" class="warn">This page must be opened over HTTPS.</span>
+    </esp-web-install-button>
+    <p style="margin:16px 0 8px"><strong>Smoker Companion</strong>: the screen for your garage controller (the bridge). It never connects to the grill itself (no Bluetooth: a quicker page and more memory for the screen) and reads and controls the grill through the paired controller, from anywhere on your Wi-Fi.</p>
+    <esp-web-install-button manifest="firmware/companion-manifest.json">
+      <button slot="activate">Install the Smoker Companion</button>
       <span slot="unsupported" class="warn">Your browser can't flash boards. Open this page in Chrome or Edge on a computer.</span>
       <span slot="not-allowed" class="warn">This page must be opened over HTTPS.</span>
     </esp-web-install-button>

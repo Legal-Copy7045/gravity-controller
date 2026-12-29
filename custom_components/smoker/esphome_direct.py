@@ -24,8 +24,9 @@ from homeassistant.helpers import entity_registry as er
 
 _LOGGER = logging.getLogger(__name__)
 
-# The controller is either the garage bridge or the one-box (controller + screen); paired units both answer.
-CONTROLLER_PROJECT = ("legal-copy7045.gravity980-bridge", "legal-copy7045.smoker-onebox")
+# The controller is the garage bridge or the smoker box (all-in-one or companion); paired units both answer.
+CONTROLLER_PROJECT = ("legal-copy7045.gravity980-bridge", "legal-copy7045.smoker-onebox",
+                      "legal-copy7045.smoker-onebox-companion")
 DISPLAY_PROJECT = "legal-copy7045.smoker-display"
 _warned: set[str] = set()
 

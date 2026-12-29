@@ -11,7 +11,7 @@
 - feature: "Control: pit target, Turbo, power on/off with two taps"
   since: 0.1.0
   docs: docs/features.md
-  match: ["^sim:e2e: (pit target|out-of-range|Turbo|one press|a second press|two presses|quick target)", "^sim:.*no dangerous command ids"]
+  match: ["^sim:e2e: (pit target|out-of-range|Turbo|one press|a second press|two presses|quick target|turn on with no link)", "^sim:.*no dangerous command ids"]
 - feature: "Cook programs: steps, conditions, presets, manual override and resume, restore after a restart"
   since: 0.2.0
   docs: docs/cook-programs.md
@@ -80,3 +80,11 @@
   since: 1.10.0
   docs: docs/two-units.md
   match: ["one-box", "^manual:smoker box"]
+- feature: "Smoker Companion: the touch screen working through the garage controller (no Bluetooth, never the grill's own link)"
+  since: 1.14.0
+  docs: docs/two-units.md
+  match: ["companion", "^core:core tests: peer", "^manual:smoker companion"]
+- feature: "Paired units: the clock takes the paired unit's time zone when none is set here"
+  since: 1.14.0
+  docs: docs/two-units.md
+  match: ["^manual:smoker companion"]

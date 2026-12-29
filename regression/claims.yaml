@@ -76,3 +76,7 @@
   claim: The controller fetches a grill photo only from Home Assistant's own grill photo address (/api/smoker/grill_photo/image/) on a home-network host, over its capped, no-redirect request path (at most 128 KB, kept only if the bytes are an image); a paired unit's photo arrives in size-checked pieces over the sealed peer link and is kept only if the whole matches its checksum and is an image.
   where: [docs/security.md, docs/two-units.md, docs/standalone.md]
   code: ["components/standalone/photo_core.h", "components/standalone/standalone_photo.cpp", "components/standalone/standalone.cpp", "components/standalone/standalone_peer.cpp", "custom_components/smoker/journal.py"]
+- id: CLM-020
+  claim: The Smoker Companion (from 1.14.0) never connects to the grill itself - no Bluetooth is built in and a saved grill IP address is ignored - so it reads and commands the grill only through its paired controller over the sealed peer link, never takes the grill over and, once paired, never sends phone alerts; it is signed like the other firmware and updates only from its own manifest. The time zone and H5198 readings a unit takes from the unit it follows are checked for range before use.
+  where: [docs/two-units.md, docs/security.md]
+  code: ["firmware/one-box/*", "components/gravity980/*", "components/peer/*", "components/standalone/standalone_peer.cpp", "firmware/base.yaml", ".github/workflows/ci.yml"]

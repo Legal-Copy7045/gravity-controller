@@ -1,0 +1,103 @@
+# The Smoker Companion: the same Guition JC3248W535 board, screens and device page as the Smoker Box (the all-in-one,
+# one-box.yaml, included below), but it never talks to the grill itself. No Bluetooth (the grill takes one Bluetooth
+# connection at a time, and the garage controller holds it) and no grill Wi-Fi/IP link: paired with the garage
+# controller, it reads and commands the grill, keeps the cook the same and takes the time zone through that one
+# (docs/two-units.md), and never takes the grill over, even while the controller is away.
+#
+# Its own name (smoker-companion, http://smoker-companion.local) and update channel. Switching a board between the
+# Smoker Box and the Smoker Companion in the web installer (without "erase") keeps its Wi-Fi, Home Assistant's key,
+# the PIN, the pairing, settings, the journal and switch/number values; only the name and address change.
+# Prebuilt and signed like the others.
+
+substitutions:
+  name: smoker-companion
+  friendly_name: Smoker Companion
+  unit_name: Smoker Companion        # what the paired controller calls this one
+  update_manifest: https://smoker.suspicious-goose.com/firmware/companion-manifest.json
+
+packages:
+  box: !include one-box.yaml
+
+esphome:
+  project:
+    name: legal-copy7045.smoker-onebox-companion
+  on_boot:
+    priority: -100   # the same as base.yaml's on_boot (the two are merged into one: its steps run first)
+    then:
+      # The H5198's probes as the controller reads them (base.yaml sends them every 5 s over the paired link), so a
+      # food slot set to an H5198 probe reads the same here. Eight numbers, comma separated ("nan": none); anything
+      # else is dropped whole.
+      - lambda: |-
+          id(pair_link).on_message('p', [](const std::string &m) {
+            if (!id(pair_link).passive() || m.size() > 120) return;
+            float v[8];
+            const char *p = m.c_str();
+            for (int i = 0; i < 8; i++) {
+              char *end = nullptr;
+              const float x = std::strtof(p, &end);
+              if (end == p || (*end != (i < 7 ? ',' : '\0'))) return;
+              v[i] = std::isfinite(x) && x > -100 && x < 1000 ? x : NAN;
+              p = end + (i < 7 ? 1 : 0);
+            }
+            sensor::Sensor *s[8] = {id(h5198_p1), id(h5198_p2), id(h5198_p3), id(h5198_p4),
+                                    id(h5198_a1), id(h5198_a2), id(h5198_a3), id(h5198_a4)};
+            for (int i = 0; i < 8; i++) s[i]->publish_state(v[i]);
+            id(h5198_at) = millis() | 1;
+          });
+
+# Without Bluetooth the board's internal RAM has room again, so Wi-Fi's code runs from internal RAM at full speed
+# (the all-in-one moves it to flash to make room for Bluetooth: a slower page). The rest of one-box.yaml's memory
+# settings stay.
+esp32:
+  framework:
+    sdkconfig_options:
+      CONFIG_ESP_WIFI_IRAM_OPT: !remove
+      CONFIG_ESP_WIFI_RX_IRAM_OPT: !remove
+      CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM: !remove
+
+# Bluetooth off altogether (its controller and host stack are not built in): the grill's link, the Govee H5198, the
+# Home Assistant Bluetooth proxy and Wi-Fi setup over Bluetooth (Improv) are the garage controller's. Wi-Fi setup:
+# the setup hotspot, or the web installer over USB.
+esp32_ble: !remove
+esp32_ble_tracker: !remove
+bluetooth_proxy: !remove
+improv_ble: !remove
+govee_h5198: !remove
+
+gravity980:
+  companion: true        # the grill only through the paired controller (a saved grill IP address is ignored)
+  bluetooth: !remove
+
+button:
+  - id: !remove forget_h5198
+  - id: !remove forget_grill
+  - id: !remove grill_wifi_rejoin
+  - id: !remove grill_wifi_scan
+  - id: !remove grill_wifi_setup
+
+globals:
+  - id: h5198_at
+    type: uint32_t
+    initial_value: "0"
+
+# The H5198 probes the cook's food slots can read: filled from the controller (on_boot above).
+sensor:
+  - {platform: template, id: h5198_p1, internal: true, update_interval: never}
+  - {platform: template, id: h5198_p2, internal: true, update_interval: never}
+  - {platform: template, id: h5198_p3, internal: true, update_interval: never}
+  - {platform: template, id: h5198_p4, internal: true, update_interval: never}
+  - {platform: template, id: h5198_a1, internal: true, update_interval: never}
+  - {platform: template, id: h5198_a2, internal: true, update_interval: never}
+  - {platform: template, id: h5198_a3, internal: true, update_interval: never}
+  - {platform: template, id: h5198_a4, internal: true, update_interval: never}
+
+interval:
+  # Nothing from the controller for 30 s (it's away): no H5198 readings.
+  - interval: 10s
+    then:
+      - lambda: |-
+          if (id(h5198_at) == 0 || millis() - id(h5198_at) < 30000) return;
+          id(h5198_at) = 0;
+          for (auto *s : {id(h5198_p1), id(h5198_p2), id(h5198_p3), id(h5198_p4), id(h5198_a1), id(h5198_a2),
+                          id(h5198_a3), id(h5198_a4)})
+            s->publish_state(NAN);
