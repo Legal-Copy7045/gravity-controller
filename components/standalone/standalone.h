@@ -247,6 +247,9 @@ class Standalone : public Component {
   void factory_reset_now(const char *why);
   /// For the "Factory reset status" sensor: "Press again...", "Erasing..." or why the last press was refused.
   std::string factory_reset_prompt();
+  /// For the "Wi-Fi drops" sensor: how often the Wi-Fi dropped since the start and why it last did (the router's
+  /// or the chip's reason), so a unit that keeps falling off the network shows why.
+  std::string wifi_drops();
 
   // --- the secret Home Assistant's Smoker integration sets (action set_event_secret) and checks on every event the
   // controller fires (smoker_notify, smoker_context, smoker_cook_complete): so a forged event is told apart. Stored

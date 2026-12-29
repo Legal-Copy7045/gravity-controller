@@ -5,7 +5,9 @@ A "garage controller" (prefers to hold the grill) and a "screen box", each a nat
 with tools/fake_grill.py as the grill (it serves one connection at a time, like the real grill's Bluetooth):
 they find each other, pair with one action on the box, the box reads the grill through the garage unit and its
 commands reach the grill; the garage unit dies and the box takes the grill over; it comes back and gets the grill
-back; then the box forgets the pairing.
+back; then the box forgets the pairing. Last, with nothing found on the network (as when mDNS doesn't get through),
+the box is given the garage unit's address, pairs with it, and finds it again after a restart from the address it
+remembers.
 
     esphome -s unit garage compile tests/host-pair.yaml
     esphome -s unit box -s unit_name "Screen box" -s api_port 6262 -s peer_port 16982 -s other_port 16981 \
@@ -51,10 +53,12 @@ class Unit:
         self.proc = None
         self.mark = 0
 
-    def start(self):
+    def start(self, no_fixed=False):
         self.mark = self.size()
         log = open(self.log_path, "a")
         env = dict(os.environ, ESPHOME_PREFDIR=self.prefs)
+        if no_fixed:  # nothing to find but a typed address (as with mDNS blocked on the network)
+            env["PAIR_NO_FIXED"] = "1"
         self.proc = subprocess.Popen([self.cfg["program"]], stdout=log, stderr=subprocess.STDOUT, env=env)
 
     def stop(self):
@@ -269,6 +273,52 @@ async def main():
         await box.action("forget")
         check(await wait_log(garage, r"Screen box forgot the pairing", 10), "the garage unit forgets it too")
         check(await wait_log(box, r"Pairing forgotten", 5), "the box forgot it")
+
+        print("Nothing found on the network: the garage unit's address typed on the box")
+        garage.stop()
+        box.stop()
+        await asyncio.sleep(1)
+        garage.start(no_fixed=True)
+        box.start(no_fixed=True)
+        check(await wait_log(box, r"no fixed hosts", 10), "the box starts with nothing to look at")
+        await asyncio.sleep(12)
+        box.since_now()
+        await box.action("log_status")
+        check(await wait_log(box, r"status \[Not paired · no other unit found\. If it's on, type its address", 5),
+              "the box says nothing was found and what to do")
+        check("Found Garage controller" not in box.text(), "and finds nothing by itself")
+        box.since_now()
+        await box.action("typed_address", address="8.8.8.8")
+        check(await wait_log(box, r"typed -> \[type the other unit's IPv4 address", 5),
+              "an address outside the home network is refused")
+        await box.action("typed_address", address="garage.example")
+        check(await wait_log(box, r"typed -> \[type the other unit's IPv4", 5), "so is a name")
+        box.since_now()
+        await box.action("typed_address", address="127.0.0.1")
+        check(await wait_log(box, r"typed -> \[\]", 5), "the garage unit's address is taken")
+        check(await wait_log(box, r"Found Garage controller on the network", 15), "the box finds it there")
+        check(await wait_log(garage, r"Found Screen box on the network", 15), "and the garage unit sees the box")
+        await asyncio.sleep(3.5)
+        box.since_now()
+        garage.since_now()
+        await ask_to_pair(box)
+        check(await wait_log(garage, r"Pairing request from Screen box · code \d{6}", 10),
+              "Pair works the same (code and Allow on the garage unit)")
+        await garage.action("answer_first", allow=True)
+        check(await wait_log(box, r"Paired with Garage controller", 10), "the box is paired by address")
+        check(await wait_log(box, r"Garage controller is at 127\.0\.0\.1", 10), "and remembers where it was")
+
+        print("The box restarts: it looks at the address it remembers")
+        box.since_now()
+        await box.action("typed_address", address="")
+        check(await wait_log(box, r"No typed address", 5), "the typed address can be cleared")
+        box.stop()
+        await asyncio.sleep(1)
+        box.start(no_fixed=True)
+        check(await wait_log(box, r"Connected to Garage controller", 25), "the box reconnects with no discovery")
+        box.since_now()
+        await box.action("forget")
+        check(await wait_log(box, r"Pairing forgotten", 5), "and forgets it again")
     finally:
         garage.stop()
         box.stop()

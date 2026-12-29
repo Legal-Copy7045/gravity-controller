@@ -1,6 +1,6 @@
 // The device page's Setup > Second unit card: what this unit is, what it's paired with, what it found on the
 // network, Pair (the other unit then shows a code and asks for Allow there), the Allow / Refuse for a request from
-// another unit (with the code both show), and Forget.
+// another unit (with the code both show), Forget, and Look (an address to try when mDNS finds nothing).
 
 #include "peer.h"
 
@@ -46,6 +46,10 @@ std::string PeerLink::web_json_() const {
   o += this->following() ? "true" : "false";
   o += ",\"companion\":";  // the companion box: the grill only through the paired controller
   o += this->companion_() ? "true" : "false";
+  o += ",\"address\":";  // typed under Setup > Second unit ("" = none)
+  json_str(o, this->addr_.typed);
+  o += ",\"last_address\":";  // where the paired unit last answered
+  json_str(o, this->addr_.last);
   o += ",\"status\":";
   json_str(o, this->status_);
   o += ",\"result\":";
@@ -110,8 +114,12 @@ void PeerLink::web_setup_() {
     return this->web_status_;
   };
   h.request = [this](const std::string &action, const std::string &id, const std::string &req) -> std::string {
-    if (action != "pair" && action != "allow" && action != "refuse" && action != "forget") return "unknown action";
-    if (action != "forget" && (id.size() != 16 || id.find_first_not_of("0123456789abcdef") != std::string::npos))
+    if (action != "pair" && action != "allow" && action != "refuse" && action != "forget" && action != "look")
+      return "unknown action";
+    // Look: id carries the typed address (checked again by set_typed_address in loop()).
+    if (action == "look" && !id.empty() && !typed_home_v4(id))
+      return "type the other unit's IPv4 address on your home network, like 192.168.1.20";
+    if (action != "forget" && action != "look" && (id.size() != 16 || id.find_first_not_of("0123456789abcdef") != std::string::npos))
       return "pick a unit";
     // Allow and Refuse name the request by its number too: another request claiming the same unit can't take it.
     if ((action == "allow" || action == "refuse") &&
@@ -144,7 +152,7 @@ void PeerLink::web_loop_(uint32_t now) {
     }
   }
   bool changed = !action.empty();
-  const uint64_t who = id.empty() ? 0 : std::strtoull(id.c_str(), nullptr, 16);
+  const uint64_t who = id.empty() || action == "look" ? 0 : std::strtoull(id.c_str(), nullptr, 16);
   std::string why;
   if (action == "pair") {
     why = this->pair(who);
@@ -152,6 +160,8 @@ void PeerLink::web_loop_(uint32_t now) {
     why = this->answer(who, req, action == "allow");
   } else if (action == "forget") {
     this->forget();
+  } else if (action == "look") {
+    why = this->set_typed_address(id);
   }
   if (!why.empty()) this->pair_result_ = why;
   if (changed || this->web_at_ == 0 || now - this->web_at_ >= 1000) {

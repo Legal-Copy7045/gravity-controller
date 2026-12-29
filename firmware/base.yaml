@@ -4,7 +4,7 @@
 # that will never see Home Assistant can include this file alone. Override any substitution.
 
 substitutions:
-  project_version: "1.15.0"
+  project_version: "1.15.1"
   name: gravity980
   friendly_name: Smoker
   temperature_unit: "F"            # F or C: the controller's own unit (HA converts for display anyway)
@@ -447,6 +447,13 @@ text_sensor:
     reset_reason:
       name: Last restart reason
       entity_category: diagnostic
+  # How often the Wi-Fi dropped since the start, and the last reason (a unit that keeps falling off the network).
+  - platform: template
+    name: Wi-Fi drops
+    icon: mdi:wifi-alert
+    entity_category: diagnostic
+    update_interval: 30s
+    lambda: return id(local).wifi_drops();
   - platform: gravity980
     # For support (the "Grill data" issue form): enable it in Home Assistant when asked.
     raw_frame:

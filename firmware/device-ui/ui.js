@@ -419,6 +419,11 @@ const ACT = {
   async pairrefuse(el) {
     if (await peerPost({ action: 'refuse', id: el.dataset.id, req: el.dataset.req })) toast('Refused');
   },
+  async peerlook() {  // where to look for the other unit when it doesn't show up by itself (mDNS blocked)
+    const a = (($('peeraddr') || {}).value || '').trim();
+    if (a && !/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) return toast('Type its address like 192.168.1.20');
+    if (await peerPost({ action: 'look', address: a })) toast(a ? 'Looking at ' + a + '…' : 'Looking on the network only');
+  },
   async forgetpair() {
     if (!(forgetArm && Date.now() - forgetArm < 10000)) { forgetArm = Date.now(); renderPeer(); setTimeout(renderPeer, 10100); return; }
     forgetArm = 0;
@@ -519,7 +524,7 @@ function wire() {
     const t = e.target; if (t.id) t.dataset.dirty = '1';
     if (t.dataset && t.dataset.jn) { const st = $('jns-' + t.dataset.jn); if (st) st.textContent = 'Saving…'; clearTimeout(jnWait[t.dataset.jn]); jnWait[t.dataset.jn] = setTimeout(() => jnoteSave(t), 1500); }
   });
-  doc.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const k = { heropit: 'heroset', timerin: 'timer', ipin: 'ip', pinin: 'login', pin2: 'pinset', geoq: 'geo', aimodel: 'aimodel' }[e.target.id]; if (k) ACT[k](); });
+  doc.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const k = { heropit: 'heroset', timerin: 'timer', ipin: 'ip', pinin: 'login', pin2: 'pinset', geoq: 'geo', aimodel: 'aimodel', peeraddr: 'peerlook' }[e.target.id]; if (k) ACT[k](); });
   doc.addEventListener('focusout', () => setTimeout(render, 0));  // redraw what was held back while a field had focus
   // (the section bar marks the section in view: SECT)
 }
@@ -2267,7 +2272,7 @@ function renderSetup(u) {
   const ver = T('Firmware version'), rel = T('Release'), sig = S('Wi-Fi signal'), up = S('Uptime');
   const dur = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
     return d ? `${d} d ${h % 24} h` : h ? `${h} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
-  put('dev', `<h3>${COMP() ? 'This Smoker Companion' : 'This controller'}</h3>${rel ? row('Release', esc(rel)) : ''}${ver ? row('Built with', 'ESPHome ' + esc(String(ver).split(' ')[0])) : ''}${sig != null ? row('Its Wi-Fi <span class="muted small">(to your router, not the grill)</span>', fmt(sig) + ' dBm') : ''}${up != null ? row('Running for', dur(up)) : ''}
+  put('dev', `<h3>${COMP() ? 'This Smoker Companion' : 'This controller'}</h3>${rel ? row('Release', esc(rel)) : ''}${ver ? row('Built with', 'ESPHome ' + esc(String(ver).split(' ')[0])) : ''}${sig != null ? row('Its Wi-Fi <span class="muted small">(to your router, not the grill)</span>', fmt(sig) + ' dBm') : ''}${up != null ? row('Running for', dur(up)) : ''}${T('Last restart reason') ? row('Last restart', esc(T('Last restart reason'))) : ''}${T('Wi-Fi drops') ? row('Wi-Fi drops', esc(T('Wi-Fi drops'))) : ''}
     ${row('Cooks learned', fmt(S('Cooks learned')))}
     ${fwRow()}
     ${tog('Automatic updates', 'Automatic updates', 'Installs a new release only while the grill is off and no cook or program is running (idle for an hour).')}
@@ -2318,6 +2323,13 @@ async function peerPost(body) {
   try { PEER = await local('peer', body); renderPeer(); setTimeout(() => loadPeer(true), 1500); setTimeout(() => loadPeer(true), 5000); return true; }
   catch (e) { if (/PIN/.test(e.message) && !/other/.test(e.message)) needPin(); else toast(e.message); return false; }
 }
+// The other unit's address, for networks where the units can't find each other by themselves (mDNS blocked).
+function peerAddrRow(P) {
+  const other = P.companion ? 'the garage controller' : 'the other unit';
+  const last = P.paired && P.last_address ? ' Last seen at ' + esc(P.last_address) + '; it looks there too.' : '';
+  return `<div class="row"><span>Other unit's address<br><span class="muted small">If ${other} doesn't show up by itself, type its IP address (on its screen, its page or your router's device list).${last}</span></span>
+      <span class="entry"><input id="peeraddr" type="text" inputmode="decimal" enterkeyhint="go" autocomplete="off" maxlength="15" placeholder="192.168.1.20" value="${esc(P.address || '')}" aria-label="Other unit's address" style="width:9.5em"><button class="btn" data-a="peerlook">Look</button></span></div>`;
+}
 function renderPeer() {
   const box = $('pair'); if (!box) return;
   box.hidden = !PEER;
@@ -2344,6 +2356,7 @@ function renderPeer() {
     body += `<div class="row"><span>Forget ${esc(P.paired_name)}<br><span class="muted small">${P.companion ? 'Both forget it; the Smoker Companion then has no grill readings until it pairs again.' : 'Both units forget it; each then runs on its own.'}</span></span>
       <button class="btn${on ? ' arm' : ''}" data-a="forgetpair">${on ? 'Tap again to forget' : 'Forget'}</button></div>`;
   }
+  if (!P.paired || !P.online) body += peerAddrRow(P);
   if (locked) body += '<p class="note">Needs the PIN.</p>';
   put('pair', `<h3><span>Second unit${P.name ? ' <span class="muted small">(this one: ' + esc(P.name) + ')</span>' : ''}</span>${chip}</h3>${body}`);
 }
