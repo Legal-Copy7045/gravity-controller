@@ -201,6 +201,15 @@ class Journal:
         if not isinstance(s, dict):
             _LOGGER.warning("Unreadable cook summary: %.200s", event.data.get("summary"))
             return
+        from .test_grill import is_test_cook
+
+        tg = is_test_cook(self.hass)
+        if tg is not None:
+            # A cook on the test grill (docs/test-grill.md): kept on the test grill's card, never in the journal, its
+            # replay or sharing, and the next-cook draft is left alone.
+            tg.note_test_cook(s)
+            _LOGGER.info("Test grill cook summary kept out of the journal")
+            return
         now = time.time()
         total_h = _num(s.get("total_h"), 0, 72) or 0.0
         probe = s.get("probe") if isinstance(s.get("probe"), str) and re.fullmatch(r"[a-z0-9_]{1,16}", s["probe"]) else None

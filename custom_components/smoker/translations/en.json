@@ -6,7 +6,9 @@
         "description": "Add the ESPHome Smoker device first; then run Install the Smoker package (Developer tools > Actions, smoker.install_package). This adds the Smoker page to the sidebar; it reads the ESPHome smoker controller's entities."
       }
     },
-    "abort": {"single_instance_allowed": "The Smoker dashboard is already set up."}
+    "abort": {
+      "single_instance_allowed": "The Smoker dashboard is already set up."
+    }
   },
   "issues": {
     "package_not_installed": {
@@ -22,6 +24,72 @@
         "pin": {
           "name": "PIN",
           "description": "The new PIN (6 to 32 characters). Leave it empty to clear the PIN."
+        }
+      }
+    },
+    "test_grill": {
+      "name": "Test grill",
+      "description": "The simulated grill for trying the controller, the smoker box and Home Assistant without the real grill: start, stop (puts the controller's Grill IP address back), point, set, scenario, reset. Admin only.",
+      "fields": {
+        "action": {
+          "name": "Action",
+          "description": "start, stop, point, set, scenario or reset."
+        },
+        "minutes": {
+          "name": "Turn off after (minutes)",
+          "description": "The test grill turns itself off after this long (default 180, at most 720)."
+        },
+        "point": {
+          "name": "Point the controller at it",
+          "description": "With start, also set the controller's Grill IP address to Home Assistant's (put back when it stops)."
+        },
+        "speed": {
+          "name": "Speed",
+          "description": "Simulated minutes per real minute (1, 10, 30, 60 or 120)."
+        },
+        "scenario": {
+          "name": "Scenario",
+          "description": "brisket, hot_and_fast or fire_out."
+        },
+        "pit_f": {
+          "name": "Hold the pit at (°F)",
+          "description": "Empty lets the pit follow its target again."
+        },
+        "food1_f": {
+          "name": "Food 1 now (°F)",
+          "description": "Sets food 1's temperature (empty unplugs the probe)."
+        },
+        "food2_f": {
+          "name": "Food 2 now (°F)",
+          "description": "Sets food 2's temperature (empty unplugs the probe)."
+        },
+        "lid_open": {
+          "name": "Lid open",
+          "description": "The lid flag; the pit falls while it's up."
+        },
+        "fuel_out": {
+          "name": "Out of charcoal",
+          "description": "The pit falls slowly towards the air temperature."
+        },
+        "fire_out": {
+          "name": "Fire out",
+          "description": "The pit falls quickly towards the air temperature."
+        },
+        "silent": {
+          "name": "Silent",
+          "description": "Connected, but no readings."
+        },
+        "idle": {
+          "name": "Idle",
+          "description": "Ignores target changes, like an idle grill."
+        },
+        "drop": {
+          "name": "Drop the connection once",
+          "description": "Closes the controller's connection (it reconnects)."
+        },
+        "on": {
+          "name": "Grill on",
+          "description": "The grill's own power flag."
         }
       }
     }

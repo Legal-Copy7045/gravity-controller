@@ -410,6 +410,13 @@ html:not(.basic) .sbasic,.sbasic:empty{display:none}
 #progbtns .btns{gap:12px}
 #progbtns .btn{min-height:44px;padding:0 16px}
 #progbtns .btn:last-child:not(:first-child){margin-left:auto}
+/* Test grill (this page only, not the controller's: outside the shared blocks) */
+.testgrill{border:2px dashed var(--warn);margin:0 0 14px}
+.testgrill h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 6px}
+.testgrill .tgread{font:600 15px "JetBrains Mono",ui-monospace,monospace}
+.testgrill input{width:5.5em}
+.testgrill .seg button{min-height:32px}
+@media (max-width:560px){.testgrill .seg button{min-height:44px;min-width:48px}}
 </style>
 </head>
 <body>
@@ -418,6 +425,8 @@ html:not(.basic) .sbasic,.sbasic:empty{display:none}
 <div class="wrap">
   <!-- the important things first: is the grill connected, can the app control it, anything wrong -->
   <div class="topbar" id="topbar" role="status" aria-live="polite"><span class="conn"><span class="dot"></span>Connecting…</span></div>
+  <!-- the test grill (the Smoker integration's simulated grill, docs/test-grill.md): only while it's on -->
+  <section class="tc testgrill" id="testgrill" style="display:none" aria-label="Test grill"></section>
   <header class="hero wide" id="pit">
     <div>
       <div class="eyebrow">Smoker · live</div>
@@ -2344,7 +2353,10 @@ function renderDiag() {
     (c => c && !/^(unknown|unavailable)$/.test(c) ? `<div class="row"><span>Connectivity</span><span class="r" style="white-space:normal">${esc(c)}</span></div>` : '')(val(E('Connectivity', ['sensor']))) +
     // The controller's own automatic updates (firmware 1.2.0+): it installs a release only while idle.
     (au => au ? `<div class="row"><span>Automatic updates<br><span class="muted small">The controller installs a new release by itself, only while the grill is off and no cook or program is running (idle for an hour).</span></span>
-      <button class="tg ${val(au) === 'on' ? 'on' : ''}" role="switch" aria-checked="${val(au) === 'on'}" data-act="toggle" data-a="${esc(au)}" aria-label="Automatic updates"></button></div>` : '')(E('Automatic updates', ['switch'])));
+      <button class="tg ${val(au) === 'on' ? 'on' : ''}" role="switch" aria-checked="${val(au) === 'on'}" data-act="toggle" data-a="${esc(au)}" aria-label="Automatic updates"></button></div>` : '')(E('Automatic updates', ['switch'])) +
+    // The test grill (the Smoker integration's): start it here; its card at the top of the page while it runs.
+    (t => t ? `<div class="row"><span>Test grill<br><span class="muted small">A simulated grill in Home Assistant, to try the controller, the smoker box and Home Assistant without the real grill. Points the controller at it and puts the address back when it stops (off by itself after ${esc(String((S(t).attributes || {}).minutes || 180))} min). The real grill should be off.</span></span>
+      ${val(t) === 'on' ? '<span class="chip warn">on</span>' : '<button type="button" class="btn" data-act="tg" data-a="start">Start the test grill</button>'}</div>` : '')(tgEntity()));
   put('foot', 'Smoker' + (ok(ctl) ? ' · controller ' + esc(ctl) : '') + (integ ? ' · integration ' + esc(integ) : ''));
   // Basic's Setup: Connection and this (the rest is under Advanced).
   const rp = resumeRow();
@@ -3229,13 +3241,63 @@ function placeSections() {
   SECT.want('ai', val(ai) !== 'on', val(ai) === 'on' ? '' : 'off');
   SECT.want('journal', cooking, 'past cooks');
 }
+// ---------------------------------------------------------------- test grill (this page only; docs/test-grill.md)
+// The Smoker integration's simulated grill: switch.smoker_test_grill carries its readings and settings; the controls
+// go through the admin-only smoker.test_grill action. Shown only while it's on (started from Setup › Maintenance).
+function tgEntity() { return byName('Smoker test grill', ['switch']) || (S('switch.smoker_test_grill') ? 'switch.smoker_test_grill' : null); }
+function renderTestGrill() {
+  const el = $('testgrill'); if (!el) return;
+  const t = tgEntity(), st = t && S(t), on = !!st && st.state === 'on';
+  el.style.display = on ? '' : 'none';
+  if (!on) { put('testgrill', ''); return; }
+  const a = st.attributes || {}, F = v => v == null ? '--' : Math.round(v) + '°F';
+  const tog = (k, label) => `<div class="row"><span>${esc(label)}</span><button class="tg ${a[k] ? 'on' : ''}" role="switch" aria-checked="${!!a[k]}" data-act="tg" data-a="flag" data-b="${esc(k)}" aria-label="${esc(label)}"></button></div>`;
+  const speeds = (a.speeds || [1, 10, 30, 60]).filter(x => x <= 60);
+  const sc = a.scenarios || {};
+  const ends = a.ends ? clock(a.ends * 1000) : '--';
+  const pointed = (a.pointed || []).length;
+  const cmds = (a.commands || []).slice(0, 4).map(c => `<div class="row"><span class="small">${esc(c.what || '')}</span><span class="r muted small">${esc(c.hex || '')}</span></div>`).join('');
+  const cooks = (a.test_cooks || []).slice(-2).reverse().map(c => `<div class="row"><span class="small">Test cook: ${esc(c.name || c.profile || 'food')}${c.total_h != null ? ' · ' + esc(String(c.total_h)) + ' h' : ''}</span><span class="r muted small">kept out of the journal</span></div>`).join('');
+  put('testgrill', `<h3><span>Test grill</span><span class="chip warn">simulated readings</span>${a.scenario && sc[a.scenario] ? `<span class="chip">${esc(sc[a.scenario])}</span>` : ''}</h3>
+    <p class="small muted" style="margin:0 0 6px">Home Assistant is playing the grill on ${esc(a.address || '--')}:${esc(String(a.port || 3333))}${a.client ? ' · controller connected from ' + esc(a.client) : ' · the controller isn\'t connected to it yet'}. Cooks stay out of the journal and sharing, notifications say "TEST:". Off by itself at ${esc(ends)}.</p>
+    <div class="row"><span>Pit · food 1 · food 2</span><span class="r tgread">${F(a.pit_f)} · ${F(a.food1_f)} · ${F(a.food2_f)}${a.food1_stalling ? ' <span class="chip">stalling</span>' : ''}</span></div>
+    <div class="row"><span>Targets</span><span class="r small">pit ${F(a.pit_target_f)} · food 1 ${F(a.food1_target_f)} · food 2 ${F(a.food2_target_f)} · ${a.on ? 'on' : 'off'}${a.turbo ? ' · turbo' : ''}</span></div>
+    ${pointed ? '' : `<div class="row"><span>The controller still reads the real grill's address</span><button type="button" class="btn pri" data-act="tg" data-a="point">Point the controller at the test grill</button></div>`}
+    <div class="row"><span>Speed</span><span class="seg" role="group" aria-label="Test grill speed">${speeds.map(x => `<button type="button" aria-pressed="${a.speed === x}" data-act="tg" data-a="speed" data-b="${x}">${x}×</button>`).join('')}</span></div>
+    <div class="row"><span>Scenarios</span><span class="btns">${Object.entries(sc).map(([k, v]) => `<button type="button" class="btn" data-act="tg" data-a="scenario" data-b="${esc(k)}">${esc(v)}</button>`).join('')}</span></div>
+    <div class="row"><span>Hold the pit at</span><span class="btns"><input id="tgpit" type="number" inputmode="numeric" min="0" max="900" placeholder="°F" aria-label="Hold the pit at (°F)"><button type="button" class="btn" data-act="tg" data-a="pit">Hold</button>${a.pit_held ? '<button type="button" class="btn" data-act="tg" data-a="pitfree">Let it follow its target</button>' : ''}</span></div>
+    <div class="row"><span>Food now</span><span class="btns"><input id="tgf1" type="number" inputmode="numeric" min="0" max="400" placeholder="food 1" aria-label="Food 1 now (°F)"><input id="tgf2" type="number" inputmode="numeric" min="0" max="400" placeholder="food 2" aria-label="Food 2 now (°F)"><button type="button" class="btn" data-act="tg" data-a="food">Set</button></span></div>
+    ${tog('lid_open', 'Lid open')}${tog('fuel_out', 'Out of charcoal (the pit falls)')}${tog('fire_out', 'Fire out')}${tog('silent', 'Silent (connected, no readings)')}
+    <div class="row"><span>Connection</span><span class="btns"><button type="button" class="btn" data-act="tg" data-a="drop">Drop the connection</button><button type="button" class="btn" data-act="tg" data-a="reset">Start over</button><button type="button" class="btn" data-act="tg" data-a="stop">Stop the test grill</button></span></div>
+    ${cmds ? '<h3 style="margin-top:10px">Commands from the controller</h3>' + cmds : ''}${cooks}`);
+}
+act.tg = function (what, arg) {
+  const t = tgEntity(); const a = (t && S(t) && S(t).attributes) || {};
+  const call = (d, msg) => H().service('smoker', 'test_grill', d).then(() => msg && toast(msg)).catch(fail);
+  const n = id => { const f = $(id); const v = f ? parseFloat(f.value) : NaN; if (f) { f.value = ''; clean(id); } return isFinite(v) ? v : null; };
+  if (what === 'start') return call({ action: 'start', point: true }, 'Test grill on: the controller connects to it in a few seconds');
+  if (what === 'stop') return call({ action: 'stop' }, 'Test grill off: the controller\'s Grill IP address is put back');
+  if (what === 'point') return call({ action: 'point' }, 'The controller now reads the test grill');
+  if (what === 'reset') return call({ action: 'reset' });
+  if (what === 'drop') return call({ action: 'set', drop: true }, 'Connection dropped: the controller reconnects by itself');
+  if (what === 'speed') return call({ action: 'set', speed: parseInt(arg, 10) });
+  if (what === 'scenario') return call({ action: 'scenario', scenario: arg }, 'Scenario loaded');
+  if (what === 'flag' && ['lid_open', 'fuel_out', 'fire_out', 'silent'].indexOf(arg) >= 0) return call({ action: 'set', [arg]: !a[arg] });
+  if (what === 'pitfree') return call({ action: 'set', pit_f: null });
+  if (what === 'pit') { const v = n('tgpit'); return v == null ? fail('Type a pit temperature (°F)') : call({ action: 'set', pit_f: v }); }
+  if (what === 'food') {
+    const d = { action: 'set' }, f1 = n('tgf1'), f2 = n('tgf2');
+    if (f1 != null) d.food1_f = f1; if (f2 != null) d.food2_f = f2;
+    return f1 == null && f2 == null ? fail('Type a food temperature (°F)') : call(d);
+  }
+};
 // Setup's line about the controller's own page links to it (its address from Home Assistant's device registry).
 function renderCtlPage() {
   const u = H() && H().controllerPage ? H().controllerPage() : null;
   put('ctlpage', u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">Open the controller's page</a>` : '');
 }
 function render() {
-  placeSections(); renderCtlPage();
+  placeSections(); renderCtlPage(); renderTestGrill();
   findPhoto(); renderPhotoCard(); renderTop(); renderHero(); renderGrill(); renderRecs(); renderFuel();
   loadJournal().catch(e => console.warn('journal', e)); renderProgram(); renderAI(); renderProbes(); renderControl(); renderPlan(); renderScan(); renderLearn(); renderDiag(); renderRange(); renderShare(); renderSupplies();
   renderBest().catch(e => console.warn('best', e));

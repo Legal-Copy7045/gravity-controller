@@ -21,9 +21,11 @@ from .journal import async_setup_journal, async_unload_journal
 from .sharing import async_setup_sharing, async_unload_sharing
 from .package_install import async_setup_package_install
 from .panel import async_remove_panel, async_setup_panel
+from .test_grill import async_setup_test_grill, async_unload_test_grill
 from .watchdog import async_setup_watchdog, async_unload_watchdog
 
 DOMAIN = "smoker"
+PLATFORMS = ["switch", "button"]  # the test grill's switch and its "point the controller" button (test_grill.py)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -41,10 +43,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_setup_watchdog(hass)
     # Set or clear the controller's device page PIN from Home Assistant (admin).
     await async_setup_device_pin(hass)
+    # The test grill (off until switched on; docs/test-grill.md).
+    await async_setup_test_grill(hass)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    await async_unload_test_grill(hass)  # stopped, the controller's Grill IP address put back
     async_unload_controller_events(hass)
     async_unload_display_events(hass)
     async_unload_journal(hass)

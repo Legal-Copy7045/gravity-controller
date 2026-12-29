@@ -4,12 +4,12 @@
   "codeowners": ["@suspicious-goose"],
   "config_flow": true,
   "dependencies": ["http"],
-  "after_dependencies": ["frontend", "panel_custom", "esphome", "ai_task", "media_source", "recorder"],
+  "after_dependencies": ["frontend", "panel_custom", "esphome", "ai_task", "media_source", "recorder", "network"],
   "documentation": "https://github.com/suspicious-goose/gravity-controller/blob/main/docs/install.md",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/suspicious-goose/gravity-controller/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.14.0"
+  "version": "1.15.0"
 }

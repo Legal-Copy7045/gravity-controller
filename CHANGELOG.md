@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.15.0] - 2026-12-28
+
+### Added
+- **Test grill: try everything without the real grill.** The Smoker integration can now play the grill: switch on
+  **Smoker test grill** (Setup › Maintenance on the Smoker page) and Home Assistant runs a simulated Gravity 980 on
+  its own home-network address; the controller is pointed at it (its Grill IP address is recorded and put back when
+  the test grill stops). A card at the top of the page sets the speed (1× to 60×), the pit and food temperatures,
+  the lid, running out of charcoal, the fire going out and a dropped connection, and loads a scenario: a brisket with
+  a stall, hot and fast, or a fire that goes out. It turns itself off after 3 hours and is never on after a restart.
+  Test cooks stay out of the journal and are never shared, and the package's notifications start with "TEST:" while
+  it runs. The controller can't tell a test grill from the real one, so it keeps a test cook in its own history:
+  [docs/test-grill.md](docs/test-grill.md) says how to avoid that. Admin only; update the Smoker package with the
+  integration as usual (it adds the "TEST:" prefix).
+
+### Changed
+- `tools/fake_grill.py` now runs the integration's copy of the simulated grill (`custom_components/smoker/grill_model.py`),
+  so the project's tests and the test grill behave the same.
+
 ## [1.14.0] - 2026-12-28
 
 ### Added

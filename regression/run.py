@@ -552,6 +552,7 @@ PAGE_CHECKS = [
     ("power off needs a second tap", r"^power off"),
     ("works without the integration's API or the package", r"^without the integration API|^no-package cards"),
     ("shim allows only smoker entities (no lock, no other switches, no /api/config)", r"^shim allowed|^shim api allowed"),
+    ("test grill card (Home Assistant page only)", r"^test grill"),
 ]
 
 

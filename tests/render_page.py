@@ -52,6 +52,7 @@ STATES = dict([
     st("sensor.smoker_grill_link", "wifi", "Smoker Grill link"),
     st("sensor.smoker_grill_link_status", "Connected over Wi-Fi", "Smoker Grill link status"),
     st("sensor.smoker_release", "0.2.20", "Smoker Release"),
+    st("switch.smoker_test_grill", "off", "Smoker test grill", minutes=180),  # the integration's test grill (off)
     st("binary_sensor.smoker_grill_on_wi_fi", "on", "Smoker Grill on Wi-Fi"),
     st("binary_sensor.smoker_grill_on_bluetooth", "on", "Smoker Grill on Bluetooth"),
     st("sensor.smoker_grill_bluetooth_signal", "-67", "Smoker Grill Bluetooth signal", unit_of_measurement="dBm"),
@@ -773,6 +774,61 @@ def replay_and_picture(pg, fr, tag, dark):
     return fails
 
 
+def test_grill_card(pg, fr):
+    """The Smoker integration's test grill (HA page only, outside the shared blocks): hidden while off, a card at the
+    top while on, its controls call the admin-only smoker.test_grill action, and Setup › Maintenance starts it."""
+    fails = []
+    if fr.evaluate("document.getElementById('testgrill').offsetParent !== null"):
+        fails.append("test grill: card shown while off")
+    if "Start the test grill" not in fr.evaluate("document.getElementById('diag').textContent"):
+        fails.append("test grill: no start in Maintenance")
+    pg.evaluate("""() => { const st = window.__smHass.states;
+        st['switch.smoker_test_grill'] = {entity_id: 'switch.smoker_test_grill', state: 'on', last_changed: '2026-11-22T10:00:00Z',
+          attributes: {friendly_name: 'Smoker test grill', minutes: 180, port: 3333, pointed: [], test_cooks: [{profile: 'Brisket', total_h: 11.5, test: true}],
+            scenarios: {brisket: 'Brisket with a stall', hot_and_fast: 'Hot and fast (chicken)', fire_out: 'Fire goes out mid-cook'},
+            speeds: [1, 10, 30, 60, 120], address: '192.0.2.5', speed: 60, scenario: 'brisket', client: '192.0.2.10', ends: Date.now() / 1000 + 3600,
+            commands: [{hex: 'ff 00 00 e1', what: 'set target id 0x00 = 225 F'}], pit_f: 226.4, pit_target_f: 225, food1_f: 158.2,
+            food1_target_f: 203, food2_f: null, food2_target_f: null, on: true, turbo: false, lid_open: false, silent: false,
+            pit_held: false, fuel_out: false, fire_out: false, food1_stalling: true}};
+        window.__smHass = Object.assign({}, window.__smHass, {states: Object.assign({}, st)});
+        document.getElementById('f').contentWindow.__smOnHass(); }""")
+    time.sleep(0.6)
+    if fr.evaluate("document.getElementById('testgrill').offsetParent === null"):
+        return fails + ["test grill: card not shown while on"]
+    txt = fr.inner_text("#testgrill")
+    for want in ("Test grill", "simulated readings", "226°F", "158°F", "stalling", "Brisket with a stall", "Point the controller",
+                 "kept out of the journal", "set target id 0x00 = 225 F"):
+        if want not in txt:
+            fails.append(f"test grill: card lacks {want!r}")
+    n0 = len(pg.evaluate("window.calls"))
+    fr.click('#testgrill [data-act=tg][data-a=speed][data-b="10"]'); time.sleep(0.2)
+    fr.click('#testgrill [data-act=tg][data-a=scenario][data-b=hot_and_fast]'); time.sleep(0.2)
+    fr.click('#testgrill [data-act=tg][data-a=flag][data-b=fire_out]'); time.sleep(0.2)
+    fr.fill("#tgpit", "410"); fr.click('#testgrill [data-act=tg][data-a=pit]'); time.sleep(0.2)
+    fr.fill("#tgf1", "150"); fr.click('#testgrill [data-act=tg][data-a=food]'); time.sleep(0.2)
+    fr.click('#testgrill [data-act=tg][data-a=point]'); time.sleep(0.2)
+    fr.click('#testgrill [data-act=tg][data-a=stop]'); time.sleep(0.2)
+    sent = [c[2].get("service_data") for c in pg.evaluate("window.calls")[n0:]
+            if c[0] == "ws" and c[2].get("domain") == "smoker" and c[2].get("service") == "test_grill"]
+    want = [{"action": "set", "speed": 10}, {"action": "scenario", "scenario": "hot_and_fast"}, {"action": "set", "fire_out": True},
+            {"action": "set", "pit_f": 410}, {"action": "set", "food1_f": 150}, {"action": "point"}, {"action": "stop"}]
+    if sent != want:
+        fails.append(f"test grill: actions sent {sent}")
+    wide = fr.evaluate("""() => [...document.querySelectorAll('#testgrill *')].filter(e => e.getBoundingClientRect().right >
+        document.getElementById('testgrill').getBoundingClientRect().right + 1).length""")
+    if wide:
+        fails.append(f"test grill: {wide} parts stick out of the card")
+    if EDITOR_SHOTS:
+        fr.locator("#testgrill").screenshot(path=os.path.join(EDITOR_SHOTS, "ha-test-grill.png"))
+    pg.evaluate("""(keep) => { const st = window.__smHass.states; st['switch.smoker_test_grill'] = keep;
+        window.__smHass = Object.assign({}, window.__smHass, {states: Object.assign({}, st)});
+        document.getElementById('f').contentWindow.__smOnHass(); }""", STATES["switch.smoker_test_grill"])
+    time.sleep(0.6)
+    if fr.evaluate("document.getElementById('testgrill').offsetParent !== null"):
+        fails.append("test grill: card still shown after it was switched off")
+    return fails
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
@@ -1311,6 +1367,7 @@ def main():
                 failures += [f"{scheme}/{name}: {f}" for f in hero_and_cook(pg, fr)]
                 failures += [f"{scheme}/{name}: {f}" for f in serve_together(pg, fr, f"{name}-{scheme}")]
                 failures += [f"{scheme}/{name}: {f}" for f in replay_and_picture(pg, fr, f"{name}-{scheme}", scheme == "dark")]
+                failures += [f"{scheme}/{name}: {f}" for f in test_grill_card(pg, fr)]
                 if errors[n_err:]:
                     failures.append(f"{scheme}/{name}: JS errors in the header/Cook checks, serve together or replay {errors[n_err:]}")
                 ctx.close()
