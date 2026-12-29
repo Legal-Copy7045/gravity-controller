@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.15.1] - 2026-12-29
+
+### Added
+- **Pair by address when the units don't find each other.** Setup › Second unit has a new "Other unit's address"
+  field and a **Look** button: type the other unit's IP address (on its screen, its page or your router's device
+  list) and it shows up in the list as if it had been found, then Pair, the code and Allow on the other unit work as
+  before. Only a home-network IPv4 address is taken, it needs the page's PIN like any other Setup change, and it is
+  kept through restarts. Once paired, each unit also remembers where the other last answered and looks there every
+  round, so a restart doesn't depend on discovery again. Pairing itself is unchanged: the address only says where to
+  look.
+- **Why a unit keeps falling off the Wi-Fi.** A new "Wi-Fi drops" diagnostic (how often the Wi-Fi dropped since the
+  start, and the router's or chip's reason for the last drop) and the existing "Last restart reason" now show on the
+  device page under This controller / This Smoker Companion, so a drop and a restart can be told apart. The log (USB
+  or Home Assistant) now says what discovery sees: each change in what mDNS finds (and once a minute), each typed or
+  remembered address that doesn't answer and why, and each Wi-Fi drop with its reason.
+
+### Changed
+- When nothing is found, the second-unit status says what to do: "Not paired · no other unit found. If it's on, type
+  its address on this unit's page under Setup › Second unit" (or that nothing answers at the address typed).
+- The Smoker Companion keeps its Wi-Fi awake (no power saving): light sleep, ESPHome's default on the ESP32, can miss
+  the other unit's discovery answers. The bridge and the Smoker Box keep the default, which ESP-IDF needs while
+  Bluetooth shares the radio.
+
 ## [1.15.0] - 2026-12-28
 
 ### Added

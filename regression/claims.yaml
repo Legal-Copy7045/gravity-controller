@@ -84,3 +84,7 @@
   claim: The integration's test grill listens on the LAN only while its switch is on (off by default, never on after a restart, off by itself after at most 12 hours), only on Home Assistant's own home-network address at port 3333; it speaks only the 980's 16-byte status / 4-byte command protocol (anything else closes the connection), serves one controller at a time from a private address, opens no connections of its own (so it never sends anything to the real grill), changes only the smoker units' Grill IP address (to Home Assistant's address and back), and its controls are admin-only.
   where: [docs/security.md, docs/test-grill.md]
   code: ["custom_components/smoker/test_grill.py", "custom_components/smoker/grill_model.py", "custom_components/smoker/switch.py", "custom_components/smoker/button.py", "custom_components/smoker/__init__.py"]
+- id: CLM-022
+  claim: A unit looks for the other unit only at home-network addresses - what mDNS finds, an IPv4 address typed under Setup › Second unit (refused unless it is 10.x, 172.16-31.x, 192.168.x or 169.254.x; typing it needs the page's PIN) and the paired unit's last working address - on the peer port only; a typed or remembered address only says where to look, so pairing still needs the code and Allow on the other unit.
+  where: [docs/two-units.md, docs/security.md]
+  code: ["components/peer/*", "components/standalone/standalone.cpp", "firmware/device-ui/ui.js"]

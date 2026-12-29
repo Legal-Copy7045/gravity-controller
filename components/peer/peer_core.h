@@ -29,6 +29,31 @@ using Key = std::array<uint8_t, 32>;
 inline bool home_v4(unsigned a, unsigned b) {
   return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 169 && b == 254);
 }
+/// A typed IPv4 address ("192.168.1.20", four plain decimal parts 0-255, nothing else): its four parts, or false.
+inline bool parse_v4(const std::string &s, unsigned out[4]) {
+  if (s.empty() || s.size() > 15)
+    return false;
+  unsigned part = 0, n = 0, digits = 0;
+  for (size_t i = 0; i <= s.size(); i++) {
+    const char ch = i < s.size() ? s[i] : '.';
+    if (ch >= '0' && ch <= '9') {
+      if (++digits > 3)
+        return false;
+      part = part * 10 + unsigned(ch - '0');
+      continue;
+    }
+    if (ch != '.' || digits == 0 || part > 255 || n >= 4)
+      return false;
+    out[n++] = part;
+    part = digits = 0;
+  }
+  return n == 4;
+}
+/// A typed address the page may ask this unit to look at: a home-network IPv4 address (the same rule as mDNS's).
+inline bool typed_home_v4(const std::string &s) {
+  unsigned v[4];
+  return parse_v4(s, v) && home_v4(v[0], v[1]);
+}
 using Nonce = std::array<uint8_t, 16>;
 
 // ---- primitives ----
